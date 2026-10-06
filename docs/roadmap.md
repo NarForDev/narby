@@ -1,0 +1,94 @@
+# Product roadmap
+
+All 74 features are retained. Every entry is currently **planned**; this scaffold implements only the development foundation.
+
+The machine-readable source is `internal/roadmap/features.json`. Account integration requires the supported provider approval path. Companion features may use local editors/viewers/engines.
+
+| ID | Feature | Delivery | Status | Implementation direction |
+| --- | --- | --- | --- | --- |
+| 1 | Parallel agents | Native | planned | Run concurrent sessions with separate workspaces, concurrency limits, and an attention queue. |
+| 2 | Own Claude/Codex accounts | Conditional | planned | Supported provider sign-in flows; account eligibility and third-party permissions must be resolved. |
+| 3 | Local Ollama | Native | planned | Detect the local server, discover models, and run Suki’s tool loop against it. |
+| 4 | Own API keys | Conditional | planned | Local credential profiles for supported provider paths; secure storage and explicit authentication selection. |
+| 5 | Model picker | Conditional | planned | Interactive selector using provider discovery where available; validated configuration otherwise. |
+| 6 | Model/effort presets | Native + conditional | planned | Named presets storing provider, model, supported effort, permissions, and context preferences. |
+| 7 | Import/export presets | Native | planned | Versioned JSON files. Exclude credentials; reject unsupported fields or versions clearly. |
+| 8 | Repository import | Native | planned | Register an existing repository; optionally clone through an explicit command. |
+| 9 | Isolated task workspaces | Native | planned | Each editing task gets a separate working directory. Explain shared external resources. |
+| 10 | Git worktrees + branches | Native | planned | Create, inspect, and manage worktrees and task branches through Git. |
+| 11 | Multiple chats per workspace | Native | planned | Several persisted conversations attached to one workspace; coordinate concurrent writers. |
+| 12 | Start from branch/PR/issue | Native + integration | planned | Select a branch or fetch PR context through the user’s GitHub connection. Issues supply context; users select a base branch. |
+| 13 | Local backlog | Native | planned | Tasks with descriptions, priorities, labels, dependencies, and provider preferences. |
+| 14 | Archive/restore workspaces | Native | planned | Archive task records and retain workspaces by default. Removing files is a separate operation. |
+| 15 | Preferred editor | Companion | planned | Open the workspace or a selected file in the configured editor. |
+| 16 | Plan mode + approval | Native + conditional | planned | Store a proposed plan and approval. Enforce read-oriented access using supported runtime controls. |
+| 17 | Fast/reasoning controls | Conditional | planned | Expose only settings actually supported by the selected provider and model. |
+| 18 | Agent personalities | Conditional | planned | Named instruction profiles; native personality controls where available. |
+| 19 | Persistent task goals | Native | planned | Store objective, constraints, acceptance criteria, progress, and next steps across sessions. |
+| 20 | Repository instructions | Native + conditional | planned | Discover applicable instructions and show what was loaded; preserve provider-specific precedence. |
+| 21 | Local skills/slash commands | Native + conditional | planned | Searchable local commands and reusable prompts; integrate native provider skills separately. |
+| 22 | Own MCP servers | Conditional | planned | Configure local or remote MCP connections, capabilities, authentication, and permissions. |
+| 23 | Checkpoints + restore | Native | planned | Snapshot selected source state, compare, preview restoration, and protect subsequent edits. |
+| 24 | Streaming chat | Native | planned | Incremental conversation rendering with scrollback and bounded updates. |
+| 25 | Tool activity/logs | Native | planned | Structured tool entries, output inspection, filtering, and diagnostic views. |
+| 26 | Approve/deny operations | Native + conditional | planned | Central approval queue; decisions routed to the corresponding runtime request. |
+| 27 | Stop/resume agents | Conditional | planned | Native interruption and resume where supported; otherwise explicit restart with preserved context. |
+| 28 | Follow-up queue/live steering | Native + conditional | planned | Queue messages universally; inject into active turns only where supported. |
+| 29 | Fork conversations | Native + conditional | planned | Native forks where supported. Otherwise create a new session with selected history and label the difference. |
+| 30 | File/context attachments | Native + conditional | planned | Attach files, line ranges, patches, and piped input. Images require a capable model/runtime. |
+| 31 | Chat search | Native | planned | Search local conversations by text, project, provider, task, and date. |
+| 32 | Transcript export | Native | planned | Markdown, JSON, or NDJSON, with selectable tool output and sensitive-data exclusions. |
+| 33 | Prompt snippets | Native | planned | Named snippets with parameters and searchable insertion. |
+| 34 | Local speech-to-text | Companion | planned | Record or import audio, transcribe locally, then let the user edit before sending. |
+| 35 | Attention queue | Native | planned | Aggregate approvals, questions, failures, completed checks, and changes ready for review. |
+| 36 | File tree + quick-open | Native | planned | Keyboard-driven tree and fuzzy filename picker. |
+| 37 | Editing/editor handoff | Companion initially | planned | Open the configured editor at a file/location. A small terminal editor is optional later. |
+| 38 | Cross-file search | Native | planned | Repository search with filters, bounded results, and navigation to matches. |
+| 39 | CSV/JSON previews | Native | planned | CSV table view; expandable JSON with search and size limits. |
+| 40 | Image/video previews | Companion | planned | Open local viewers. Optional inline images on compatible terminals; video handoff is the reliable default. |
+| 41 | Diagram rendering | Native + companion | planned | Text diagrams in the terminal; render richer diagrams to local files and open a viewer. |
+| 42 | Terminal sessions | Native | planned | Shell sessions and attach/detach controls. Start with full-terminal handoff rather than embedded panes. |
+| 43 | Command output/search | Native | planned | Persist bounded logs, follow output, search, and filter stdout/stderr. |
+| 44 | Setup/run/cleanup scripts | Native | planned | Named project commands with working directory, environment, approval, and lifecycle rules. |
+| 45 | Concurrent/exclusive execution | Native | planned | Per-workspace execution coordination and named resource locks. |
+| 46 | Local port management | Native | planned | Allocate suggested ports, pass environment values, inspect conflicts, and track owned processes. |
+| 47 | Copy env/config files | Native | planned | Explicit allowlist and preview; preserve permissions and avoid automatically exposing secrets to agents. |
+| 48 | Tests/builds/lint | Native | planned | Named checks recording output, exit status, duration, and the workspace state tested. |
+| 49 | Shared repository config | Native | planned | Versioned project configuration, with machine-specific and secret values kept local. |
+| 50 | Monorepo/multi-directory access | Native | planned | Select scoped roots and project commands; validate permissions separately for each root. |
+| 51 | Diff viewer | Native | planned | Unified diff first; optional side-by-side view on sufficiently wide terminals. |
+| 52 | Commit-filtered diffs | Native | planned | Select commits, ranges, task base, or working-tree changes. |
+| 53 | Inline comments → agent | Native | planned | Select a diff line/hunk, add feedback, and send it with file and revision context. |
+| 54 | Mark files reviewed | Native | planned | Persist reviewed content fingerprints; invalidate status when the content changes. |
+| 55 | Agent code review | Conditional | planned | Review a fixed diff snapshot through the selected provider using read-oriented permissions. |
+| 56 | Commit/push/update branch | Native | planned | Explicit Git actions with status previews and conflict handling. |
+| 57 | PR creation/descriptions | Conditional | planned | User-authenticated GitHub integration; generate descriptions from actual changes and checks. |
+| 58 | PR comments/review threads | Conditional | planned | Read and respond through the user’s authorized GitHub connection. |
+| 59 | CI/deployment status | Conditional | planned | Retrieve status from configured integrations; display “unknown” when unavailable. |
+| 60 | Fix checks/respond to reviews | Native + integration | planned | Import failures/findings, create corrective turns, rerun checks, and draft responses. |
+| 61 | Merge-blocking todos | Native + integration | planned | Block Suki’s merge action locally. Enforcing the block outside Suki requires a GitHub-side check or rule. |
+| 62 | Merge/automerge | Conditional | planned | Request supported GitHub merge actions; respect repository permissions and protections. |
+| 63 | Stacked PRs | Native + integration | planned | Track branch dependencies, PR relationships, base changes, and deliberate restacking. |
+| 64 | Task dashboard/status | Native | planned | TUI dashboard plus list/status commands with JSON output. |
+| 65 | Pins/custom groups | Native | planned | Local grouping, pinning, ordering, and filtered views. |
+| 66 | Shortcuts/command palette | Native | planned | Keyboard bindings and searchable actions, with conflicts resolved by focused view. |
+| 67 | Themes/focus mode | Native | planned | Terminal color themes, reduced-motion preferences, and focused conversation views. |
+| 68 | Notifications/sounds | Native + OS integration | planned | Attention indicators; optional OS notifications and sound where supported. |
+| 69 | Diagnostics/resource monitoring | Native | planned | Runtime versions, process state, CPU/memory signals, errors, and local diagnostic export. |
+| 70 | Provider usage/limits | Conditional | planned | Display reported values; distinguish estimates and unavailable information. |
+| 71 | Scheduled routines | Native with background execution | planned | Persist schedules and execute through a local supervisor or OS scheduler. |
+| 72 | GitHub-triggered local polling | Native + integration | planned | Poll with the user’s credentials; deduplicate events and handle rate limits. |
+| 73 | CLI/JSON automation | Native | planned | Stable commands, JSON results, NDJSON events, documented exit codes. |
+| 74 | Local MCP control interface | Native | planned | Expose selected Suki operations through a local MCP server, subject to permissions. |
+
+## Delivery sequence
+
+1. Runtime feasibility and approved authentication paths.
+2. Supervisor/IPC/storage and task workspaces.
+3. Complete Codex, Claude, and Ollama workflows.
+4. Daily conversations, context, files, scripts, checks and review.
+5. Recovery, checkpoints and background execution.
+6. GitHub, MCP, schedules, polling and stacked PRs.
+7. Optional local companions and distribution.
+
+Review/check results must become stale when their source state changes. Local schedules require a running machine and supervisor. Worktrees do not isolate ports, databases, or independent processes.

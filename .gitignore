@@ -1,0 +1,9 @@
+/bin/
+/dist/
+/coverage.out
+/.suki/
+.env
+.env.*
+!.env.example
+*.test
+*.test.exe

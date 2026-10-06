@@ -1,0 +1,37 @@
+# Security and provider access
+
+## Current scaffold
+
+No provider processes, sign-in flows, credential storage, filesystem mutations,
+inference calls, supervisor, or public control endpoint are implemented. `doctor`
+only resolves PATH entries. Do not treat an installed executable as trusted or
+authenticated. The TUI currently renders only the embedded catalog and fixed status.
+
+## Required boundaries for later milestones
+
+- All mutating entry points use common permission checks and workspace coordination.
+- Approvals bind task/session/operation/scope and expire when the request changes.
+- Repository scripts/configuration are untrusted until explicitly approved.
+- Root checks are not shell sandboxes. Symlinks, junctions, multiple drives and
+  concurrent file replacement require validation and platform tests.
+- Preserve provider credential ownership; use OS storage for Suki-owned secrets.
+- User-restricted local IPC is not protection against all same-user malware.
+- Ordinary logs/chat sanitize terminal escape sequences. PTY display is distinct.
+- MCP clients cannot silently approve operations or create recursive task loops.
+- Source checkpoints cannot restore external side effects.
+- Export controls must cover private content in transcripts/logs, not just keys.
+
+## Authentication and release gates
+
+Use each provider's approved third-party path, including required partner
+applications, registrations and approvals. Technical CLI access is not proof of
+authorization to redistribute a subscription integration.
+
+- [Anthropic third-party guidance](https://code.claude.com/docs/en/agent-sdk/overview)
+- [Codex account integration](https://learn.chatgpt.com/docs/app-server)
+- [Sign in with ChatGPT](https://developers.openai.com/siwc)
+
+The repository remains private until explicitly authorized otherwise. No public
+license is selected by this scaffold. Publishable releases require review of
+dependency/runtime licenses, credential handling, provider authorization, and
+actual supported-platform tests.

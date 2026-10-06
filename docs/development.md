@@ -1,0 +1,60 @@
+# Development
+
+## Prerequisites
+
+- Go 1.26 or newer and Git.
+- An interactive terminal for `suki ui`; command/JSON output works without one.
+- Claude, Codex, Ollama, GitHub CLI, and ripgrep are optional discovery targets.
+  No provider account, key, or running model is required for tests or the scaffold.
+
+## Commands
+
+```sh
+go mod download
+go mod verify
+gofmt -w cmd internal
+go vet ./...
+go test ./...
+go build -o bin/suki ./cmd/suki
+```
+
+Use `bin/suki.exe` as the build output on Windows. `go test -race ./...` is an
+additional check where the race detector and required C toolchain are available.
+CI performs that check on Linux. A cross-compile is not proof of runtime behavior.
+
+For versioned builds:
+
+```sh
+go build -ldflags "-X main.version=0.1.0-dev" -o bin/suki ./cmd/suki
+```
+
+## Repository ownership
+
+- `cmd/suki`: executable entry point and process exit behavior.
+- `internal/cli`: command contracts, argument validation and output formats.
+- `internal/tui`: terminal navigation and rendering.
+- `internal/runtimecheck`: nonexecuting PATH discovery.
+- `internal/roadmap`: embedded product catalog and searching.
+- `docs`: approved direction, planned implementation, and developer guidance.
+
+The machine-readable source of feature definitions is
+`internal/roadmap/features.json`. Generate or update the Markdown table from that
+catalog when a feature's status changes. Do not mark a feature implemented until
+its documented acceptance checks pass.
+
+## Test boundaries
+
+Tests use temporary directories and controlled PATH values. They must not inspect
+real credentials, make inference requests, post to GitHub, or alter real repos.
+Test observable command output/errors and session transitions rather than framework
+internals. Add protocol fixtures and temporary-Git integration tests with their
+owning milestones.
+
+CI uses pinned action commits, read-only permissions, Go version from go.mod, module
+verification, formatting, vet, tests, and builds on Linux/Windows/macOS.
+
+## Scope
+
+No package scaffold for unimplemented domains, no global service locator, no
+unneeded dependencies. Changes to provider policy, public licensing, distribution,
+autoupdates, and repository visibility require explicit decisions.

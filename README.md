@@ -1,0 +1,71 @@
+# Suki
+
+Suki is a local-first Go CLI and terminal interface for personal coding agents,
+isolated task workspaces, and review workflows.
+
+**Status: foundation scaffold.** The executable, terminal interface, read-only
+runtime discovery, and searchable 74-feature product catalog are implemented.
+Agent execution, provider sign-in, worktrees, persistence, the local supervisor,
+and integrations are planned. The interface does not pretend these features work.
+
+The repository is private during development. Making it public, selecting a
+public license, and releasing binaries are separate decisions.
+
+## Run
+
+Requires Go 1.26 or newer.
+
+```sh
+go run ./cmd/suki --help
+go run ./cmd/suki doctor
+go run ./cmd/suki doctor --json
+go run ./cmd/suki roadmap --query ollama
+go run ./cmd/suki roadmap --json
+go run ./cmd/suki version
+go run ./cmd/suki
+```
+
+With interactive stdin and stdout, the last command opens the TUI. With redirected
+input or output it prints help. `suki ui` explicitly requires an interactive
+terminal. In the TUI, Tab switches between the foundation and roadmap; `/` filters
+the roadmap; `q` quits outside filter entry; Ctrl+C always quits.
+
+`doctor` only resolves installed executable paths. It does not run providers,
+read credentials, verify authentication, contact a server, or start Ollama.
+An installed runtime is not a connected account.
+
+## Build and verify
+
+```sh
+go build -o bin/suki ./cmd/suki
+go vet ./...
+go test ./...
+```
+
+On Windows, build with `go build -o bin/suki.exe ./cmd/suki`.
+See [development](docs/development.md) for the race detector and CI details.
+
+## Product commitments
+
+- Go CLI/TUI with one local supervisor, introduced when its milestone is built.
+- Users bring their own provider accounts, API keys, Ollama models, GitHub access,
+  and MCP servers. Requests go directly to those services from their machine.
+- Tasks, chats, goals, and workspace metadata stay local. No Suki-hosted inference
+  backend is required.
+- Provider-dependent controls are explicitly capability-checked.
+- Provider approval and supported authentication paths are release dependencies.
+- All 74 features are retained in the [roadmap](docs/roadmap.md).
+- Editors, media viewers, and speech engines are optional local companions.
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [74-feature roadmap](docs/roadmap.md)
+- [First engineering milestone](docs/first-milestone.md)
+- [Development](docs/development.md)
+- [Security and provider access](docs/security.md)
+- [Terminal design](design.md)
+
+Only dependencies used by the current scaffold are included. SQLite, MCP, terminal
+process bindings, schedulers, and provider SDKs will be introduced with their
+features after the required review and approval.

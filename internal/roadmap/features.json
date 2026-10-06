@@ -1,0 +1,520 @@
+[
+  {
+    "id": 1,
+    "name": "Parallel agents",
+    "delivery": "Native",
+    "description": "Run concurrent sessions with separate workspaces, concurrency limits, and an attention queue.",
+    "status": "planned"
+  },
+  {
+    "id": 2,
+    "name": "Own Claude/Codex accounts",
+    "delivery": "Conditional",
+    "description": "Supported provider sign-in flows; account eligibility and third-party permissions must be resolved.",
+    "status": "planned"
+  },
+  {
+    "id": 3,
+    "name": "Local Ollama",
+    "delivery": "Native",
+    "description": "Detect the local server, discover models, and run Suki’s tool loop against it.",
+    "status": "planned"
+  },
+  {
+    "id": 4,
+    "name": "Own API keys",
+    "delivery": "Conditional",
+    "description": "Local credential profiles for supported provider paths; secure storage and explicit authentication selection.",
+    "status": "planned"
+  },
+  {
+    "id": 5,
+    "name": "Model picker",
+    "delivery": "Conditional",
+    "description": "Interactive selector using provider discovery where available; validated configuration otherwise.",
+    "status": "planned"
+  },
+  {
+    "id": 6,
+    "name": "Model/effort presets",
+    "delivery": "Native + conditional",
+    "description": "Named presets storing provider, model, supported effort, permissions, and context preferences.",
+    "status": "planned"
+  },
+  {
+    "id": 7,
+    "name": "Import/export presets",
+    "delivery": "Native",
+    "description": "Versioned JSON files. Exclude credentials; reject unsupported fields or versions clearly.",
+    "status": "planned"
+  },
+  {
+    "id": 8,
+    "name": "Repository import",
+    "delivery": "Native",
+    "description": "Register an existing repository; optionally clone through an explicit command.",
+    "status": "planned"
+  },
+  {
+    "id": 9,
+    "name": "Isolated task workspaces",
+    "delivery": "Native",
+    "description": "Each editing task gets a separate working directory. Explain shared external resources.",
+    "status": "planned"
+  },
+  {
+    "id": 10,
+    "name": "Git worktrees + branches",
+    "delivery": "Native",
+    "description": "Create, inspect, and manage worktrees and task branches through Git.",
+    "status": "planned"
+  },
+  {
+    "id": 11,
+    "name": "Multiple chats per workspace",
+    "delivery": "Native",
+    "description": "Several persisted conversations attached to one workspace; coordinate concurrent writers.",
+    "status": "planned"
+  },
+  {
+    "id": 12,
+    "name": "Start from branch/PR/issue",
+    "delivery": "Native + integration",
+    "description": "Select a branch or fetch PR context through the user’s GitHub connection. Issues supply context; users select a base branch.",
+    "status": "planned"
+  },
+  {
+    "id": 13,
+    "name": "Local backlog",
+    "delivery": "Native",
+    "description": "Tasks with descriptions, priorities, labels, dependencies, and provider preferences.",
+    "status": "planned"
+  },
+  {
+    "id": 14,
+    "name": "Archive/restore workspaces",
+    "delivery": "Native",
+    "description": "Archive task records and retain workspaces by default. Removing files is a separate operation.",
+    "status": "planned"
+  },
+  {
+    "id": 15,
+    "name": "Preferred editor",
+    "delivery": "Companion",
+    "description": "Open the workspace or a selected file in the configured editor.",
+    "status": "planned"
+  },
+  {
+    "id": 16,
+    "name": "Plan mode + approval",
+    "delivery": "Native + conditional",
+    "description": "Store a proposed plan and approval. Enforce read-oriented access using supported runtime controls.",
+    "status": "planned"
+  },
+  {
+    "id": 17,
+    "name": "Fast/reasoning controls",
+    "delivery": "Conditional",
+    "description": "Expose only settings actually supported by the selected provider and model.",
+    "status": "planned"
+  },
+  {
+    "id": 18,
+    "name": "Agent personalities",
+    "delivery": "Conditional",
+    "description": "Named instruction profiles; native personality controls where available.",
+    "status": "planned"
+  },
+  {
+    "id": 19,
+    "name": "Persistent task goals",
+    "delivery": "Native",
+    "description": "Store objective, constraints, acceptance criteria, progress, and next steps across sessions.",
+    "status": "planned"
+  },
+  {
+    "id": 20,
+    "name": "Repository instructions",
+    "delivery": "Native + conditional",
+    "description": "Discover applicable instructions and show what was loaded; preserve provider-specific precedence.",
+    "status": "planned"
+  },
+  {
+    "id": 21,
+    "name": "Local skills/slash commands",
+    "delivery": "Native + conditional",
+    "description": "Searchable local commands and reusable prompts; integrate native provider skills separately.",
+    "status": "planned"
+  },
+  {
+    "id": 22,
+    "name": "Own MCP servers",
+    "delivery": "Conditional",
+    "description": "Configure local or remote MCP connections, capabilities, authentication, and permissions.",
+    "status": "planned"
+  },
+  {
+    "id": 23,
+    "name": "Checkpoints + restore",
+    "delivery": "Native",
+    "description": "Snapshot selected source state, compare, preview restoration, and protect subsequent edits.",
+    "status": "planned"
+  },
+  {
+    "id": 24,
+    "name": "Streaming chat",
+    "delivery": "Native",
+    "description": "Incremental conversation rendering with scrollback and bounded updates.",
+    "status": "planned"
+  },
+  {
+    "id": 25,
+    "name": "Tool activity/logs",
+    "delivery": "Native",
+    "description": "Structured tool entries, output inspection, filtering, and diagnostic views.",
+    "status": "planned"
+  },
+  {
+    "id": 26,
+    "name": "Approve/deny operations",
+    "delivery": "Native + conditional",
+    "description": "Central approval queue; decisions routed to the corresponding runtime request.",
+    "status": "planned"
+  },
+  {
+    "id": 27,
+    "name": "Stop/resume agents",
+    "delivery": "Conditional",
+    "description": "Native interruption and resume where supported; otherwise explicit restart with preserved context.",
+    "status": "planned"
+  },
+  {
+    "id": 28,
+    "name": "Follow-up queue/live steering",
+    "delivery": "Native + conditional",
+    "description": "Queue messages universally; inject into active turns only where supported.",
+    "status": "planned"
+  },
+  {
+    "id": 29,
+    "name": "Fork conversations",
+    "delivery": "Native + conditional",
+    "description": "Native forks where supported. Otherwise create a new session with selected history and label the difference.",
+    "status": "planned"
+  },
+  {
+    "id": 30,
+    "name": "File/context attachments",
+    "delivery": "Native + conditional",
+    "description": "Attach files, line ranges, patches, and piped input. Images require a capable model/runtime.",
+    "status": "planned"
+  },
+  {
+    "id": 31,
+    "name": "Chat search",
+    "delivery": "Native",
+    "description": "Search local conversations by text, project, provider, task, and date.",
+    "status": "planned"
+  },
+  {
+    "id": 32,
+    "name": "Transcript export",
+    "delivery": "Native",
+    "description": "Markdown, JSON, or NDJSON, with selectable tool output and sensitive-data exclusions.",
+    "status": "planned"
+  },
+  {
+    "id": 33,
+    "name": "Prompt snippets",
+    "delivery": "Native",
+    "description": "Named snippets with parameters and searchable insertion.",
+    "status": "planned"
+  },
+  {
+    "id": 34,
+    "name": "Local speech-to-text",
+    "delivery": "Companion",
+    "description": "Record or import audio, transcribe locally, then let the user edit before sending.",
+    "status": "planned"
+  },
+  {
+    "id": 35,
+    "name": "Attention queue",
+    "delivery": "Native",
+    "description": "Aggregate approvals, questions, failures, completed checks, and changes ready for review.",
+    "status": "planned"
+  },
+  {
+    "id": 36,
+    "name": "File tree + quick-open",
+    "delivery": "Native",
+    "description": "Keyboard-driven tree and fuzzy filename picker.",
+    "status": "planned"
+  },
+  {
+    "id": 37,
+    "name": "Editing/editor handoff",
+    "delivery": "Companion initially",
+    "description": "Open the configured editor at a file/location. A small terminal editor is optional later.",
+    "status": "planned"
+  },
+  {
+    "id": 38,
+    "name": "Cross-file search",
+    "delivery": "Native",
+    "description": "Repository search with filters, bounded results, and navigation to matches.",
+    "status": "planned"
+  },
+  {
+    "id": 39,
+    "name": "CSV/JSON previews",
+    "delivery": "Native",
+    "description": "CSV table view; expandable JSON with search and size limits.",
+    "status": "planned"
+  },
+  {
+    "id": 40,
+    "name": "Image/video previews",
+    "delivery": "Companion",
+    "description": "Open local viewers. Optional inline images on compatible terminals; video handoff is the reliable default.",
+    "status": "planned"
+  },
+  {
+    "id": 41,
+    "name": "Diagram rendering",
+    "delivery": "Native + companion",
+    "description": "Text diagrams in the terminal; render richer diagrams to local files and open a viewer.",
+    "status": "planned"
+  },
+  {
+    "id": 42,
+    "name": "Terminal sessions",
+    "delivery": "Native",
+    "description": "Shell sessions and attach/detach controls. Start with full-terminal handoff rather than embedded panes.",
+    "status": "planned"
+  },
+  {
+    "id": 43,
+    "name": "Command output/search",
+    "delivery": "Native",
+    "description": "Persist bounded logs, follow output, search, and filter stdout/stderr.",
+    "status": "planned"
+  },
+  {
+    "id": 44,
+    "name": "Setup/run/cleanup scripts",
+    "delivery": "Native",
+    "description": "Named project commands with working directory, environment, approval, and lifecycle rules.",
+    "status": "planned"
+  },
+  {
+    "id": 45,
+    "name": "Concurrent/exclusive execution",
+    "delivery": "Native",
+    "description": "Per-workspace execution coordination and named resource locks.",
+    "status": "planned"
+  },
+  {
+    "id": 46,
+    "name": "Local port management",
+    "delivery": "Native",
+    "description": "Allocate suggested ports, pass environment values, inspect conflicts, and track owned processes.",
+    "status": "planned"
+  },
+  {
+    "id": 47,
+    "name": "Copy env/config files",
+    "delivery": "Native",
+    "description": "Explicit allowlist and preview; preserve permissions and avoid automatically exposing secrets to agents.",
+    "status": "planned"
+  },
+  {
+    "id": 48,
+    "name": "Tests/builds/lint",
+    "delivery": "Native",
+    "description": "Named checks recording output, exit status, duration, and the workspace state tested.",
+    "status": "planned"
+  },
+  {
+    "id": 49,
+    "name": "Shared repository config",
+    "delivery": "Native",
+    "description": "Versioned project configuration, with machine-specific and secret values kept local.",
+    "status": "planned"
+  },
+  {
+    "id": 50,
+    "name": "Monorepo/multi-directory access",
+    "delivery": "Native",
+    "description": "Select scoped roots and project commands; validate permissions separately for each root.",
+    "status": "planned"
+  },
+  {
+    "id": 51,
+    "name": "Diff viewer",
+    "delivery": "Native",
+    "description": "Unified diff first; optional side-by-side view on sufficiently wide terminals.",
+    "status": "planned"
+  },
+  {
+    "id": 52,
+    "name": "Commit-filtered diffs",
+    "delivery": "Native",
+    "description": "Select commits, ranges, task base, or working-tree changes.",
+    "status": "planned"
+  },
+  {
+    "id": 53,
+    "name": "Inline comments → agent",
+    "delivery": "Native",
+    "description": "Select a diff line/hunk, add feedback, and send it with file and revision context.",
+    "status": "planned"
+  },
+  {
+    "id": 54,
+    "name": "Mark files reviewed",
+    "delivery": "Native",
+    "description": "Persist reviewed content fingerprints; invalidate status when the content changes.",
+    "status": "planned"
+  },
+  {
+    "id": 55,
+    "name": "Agent code review",
+    "delivery": "Conditional",
+    "description": "Review a fixed diff snapshot through the selected provider using read-oriented permissions.",
+    "status": "planned"
+  },
+  {
+    "id": 56,
+    "name": "Commit/push/update branch",
+    "delivery": "Native",
+    "description": "Explicit Git actions with status previews and conflict handling.",
+    "status": "planned"
+  },
+  {
+    "id": 57,
+    "name": "PR creation/descriptions",
+    "delivery": "Conditional",
+    "description": "User-authenticated GitHub integration; generate descriptions from actual changes and checks.",
+    "status": "planned"
+  },
+  {
+    "id": 58,
+    "name": "PR comments/review threads",
+    "delivery": "Conditional",
+    "description": "Read and respond through the user’s authorized GitHub connection.",
+    "status": "planned"
+  },
+  {
+    "id": 59,
+    "name": "CI/deployment status",
+    "delivery": "Conditional",
+    "description": "Retrieve status from configured integrations; display “unknown” when unavailable.",
+    "status": "planned"
+  },
+  {
+    "id": 60,
+    "name": "Fix checks/respond to reviews",
+    "delivery": "Native + integration",
+    "description": "Import failures/findings, create corrective turns, rerun checks, and draft responses.",
+    "status": "planned"
+  },
+  {
+    "id": 61,
+    "name": "Merge-blocking todos",
+    "delivery": "Native + integration",
+    "description": "Block Suki’s merge action locally. Enforcing the block outside Suki requires a GitHub-side check or rule.",
+    "status": "planned"
+  },
+  {
+    "id": 62,
+    "name": "Merge/automerge",
+    "delivery": "Conditional",
+    "description": "Request supported GitHub merge actions; respect repository permissions and protections.",
+    "status": "planned"
+  },
+  {
+    "id": 63,
+    "name": "Stacked PRs",
+    "delivery": "Native + integration",
+    "description": "Track branch dependencies, PR relationships, base changes, and deliberate restacking.",
+    "status": "planned"
+  },
+  {
+    "id": 64,
+    "name": "Task dashboard/status",
+    "delivery": "Native",
+    "description": "TUI dashboard plus list/status commands with JSON output.",
+    "status": "planned"
+  },
+  {
+    "id": 65,
+    "name": "Pins/custom groups",
+    "delivery": "Native",
+    "description": "Local grouping, pinning, ordering, and filtered views.",
+    "status": "planned"
+  },
+  {
+    "id": 66,
+    "name": "Shortcuts/command palette",
+    "delivery": "Native",
+    "description": "Keyboard bindings and searchable actions, with conflicts resolved by focused view.",
+    "status": "planned"
+  },
+  {
+    "id": 67,
+    "name": "Themes/focus mode",
+    "delivery": "Native",
+    "description": "Terminal color themes, reduced-motion preferences, and focused conversation views.",
+    "status": "planned"
+  },
+  {
+    "id": 68,
+    "name": "Notifications/sounds",
+    "delivery": "Native + OS integration",
+    "description": "Attention indicators; optional OS notifications and sound where supported.",
+    "status": "planned"
+  },
+  {
+    "id": 69,
+    "name": "Diagnostics/resource monitoring",
+    "delivery": "Native",
+    "description": "Runtime versions, process state, CPU/memory signals, errors, and local diagnostic export.",
+    "status": "planned"
+  },
+  {
+    "id": 70,
+    "name": "Provider usage/limits",
+    "delivery": "Conditional",
+    "description": "Display reported values; distinguish estimates and unavailable information.",
+    "status": "planned"
+  },
+  {
+    "id": 71,
+    "name": "Scheduled routines",
+    "delivery": "Native with background execution",
+    "description": "Persist schedules and execute through a local supervisor or OS scheduler.",
+    "status": "planned"
+  },
+  {
+    "id": 72,
+    "name": "GitHub-triggered local polling",
+    "delivery": "Native + integration",
+    "description": "Poll with the user’s credentials; deduplicate events and handle rate limits.",
+    "status": "planned"
+  },
+  {
+    "id": 73,
+    "name": "CLI/JSON automation",
+    "delivery": "Native",
+    "description": "Stable commands, JSON results, NDJSON events, documented exit codes.",
+    "status": "planned"
+  },
+  {
+    "id": 74,
+    "name": "Local MCP control interface",
+    "delivery": "Native",
+    "description": "Expose selected Suki operations through a local MCP server, subject to permissions.",
+    "status": "planned"
+  }
+]

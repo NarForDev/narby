@@ -1,0 +1,112 @@
+# Architecture
+
+## Current implementation
+
+The repository contains one Go module and executable. Cobra handles commands;
+Bubble Tea, Bubbles, and Lip Gloss handle the TUI. The runtime checker resolves
+executable paths without running commands. An embedded JSON catalog retains all
+74 planned features and drives both roadmap views. No agent or supervisor runs.
+
+## Target design
+
+One executable will have CLI, TUI, local-supervisor, and MCP-server modes. Clients
+reach the supervisor through a versioned user-restricted local transport. The
+supervisor owns durable state, agent sessions, approvals, workspace coordination,
+commands, and routines. It connects directly to user-selected services; there is
+no Suki-hosted inference proxy or hosted task database.
+
+Windows is the first target. Unix implementations must be tested before claiming
+support for the full application. Current CI checks the scaffold on all three OSes.
+
+## Boundaries
+
+| Boundary | Ownership |
+| --- | --- |
+| CLI/TUI | Parse user intent; render results; never own background operations |
+| Local IPC | Handshake, requests, subscriptions, bounds, cancellation |
+| Supervisor | Task/session lifecycle, shared permissions and execution coordination |
+| Provider adapters | Native protocols, external IDs, capabilities, interruption |
+| Workspaces | Git worktrees, branches, scoped roots, state inspection |
+| Execution | Commands, terminals, owned process trees, checks, resource locks |
+| Persistence | SQLite records, migrations, bounded artifacts, consistent backups |
+| Integrations | User's GitHub, MCP servers, optional local companions |
+
+Introduce packages when there is implemented ownership, not by generating the
+entire proposed package tree now.
+
+## Domain records
+
+Project, workspace, task, goal, conversation, native agent session, turn, tool run,
+approval, check, review, checkpoint, preset, routine, and routine run are distinct.
+A provider change starts a distinct session with explicit context handoff. Multiple
+chats may share a workspace, but initially only one managed mutating turn may run
+there at once. External editors/processes remain outside this coordination.
+
+## Provider strategy
+
+- Codex: documented app-server protocol; initialization, threads, turns, approvals,
+  events, interruption and supported resume. Maintain versioned compatibility tests.
+- Claude: supported structured CLI integration first. Investigate the documented
+  MCP permission-prompt tool as a Go-native approval bridge. Validate restrictions
+  and version requirements before adopting it. Subscription authorization is a
+  separate release dependency. A direct API client is not the full Claude harness.
+- Ollama: local HTTP inference plus Suki-owned context/tool loop, permissions,
+  bounded outputs, loop limits, version-checked writes, and actual command results.
+- API keys: supported native provider path where available; explicit separate
+  harness path when needed. Preserve authentication identity and usage distinctions.
+
+Capabilities are reported per runtime/model: resume, native fork, live steering,
+planning, effort, personalities, image input, usage, MCP, and sandbox enforcement.
+Unsupported settings are rejected or explained, never silently simulated.
+
+## Concurrency and events
+
+Each session coordinator owns turn transitions and pending approvals. Protocol
+readers send bounded messages to it. Serialize protocol writes. Coordinate per
+workspace, provider, local inference capacity, and shared external resources.
+
+Events identify task/workspace/session/turn, sequence and type. Batch text deltas,
+but persist approvals and final outcomes promptly. Clients reconnect using snapshots
+and cursors; a gap requires refresh. This is not an event-sourced architecture.
+
+## Data and recovery
+
+SQLite is proposed for records; large logs/media belong in bounded artifact storage.
+Credentials remain outside transcripts/config exports. Prefer explicit SQL and
+migrations over an ORM. Evaluate a CGO-free driver with packaged binaries first.
+
+On restart, reconcile records, owned processes, native sessions, and Git state.
+Mark uncertainty interrupted, invalidate stale approvals, and offer supported
+resume. Do not blindly replay commands: external side effects may already exist.
+Routine deduplication is not a guarantee of exactly-once external mutations.
+
+## Git, reviews and checks
+
+Create task branches/worktrees with recoverable intent records and verification.
+Never force existing branches or overwrite destinations silently. Coordinate shared
+Git state separately from workspace state. Worktrees do not isolate ports/databases.
+
+Reviews and checks identify the content/revision they validated. Later edits make
+them stale. Checkpoint restoration is selected source-file recovery; it is not
+restoration of external databases, installed dependencies, or running services.
+Prototype temporary-index/private-reference snapshots before committing that design.
+
+## Automation
+
+Local schedules and GitHub polling require a running supervisor. Persist timezone,
+missed-run behavior, allowed actions, concurrency and deduplication. Background
+approval requests wait in the attention queue. Sleeping machines cannot execute jobs.
+The local MCP server must use the same permission boundary as human-facing clients.
+
+## Sources and dependency candidates
+
+- [Codex app server](https://learn.chatgpt.com/docs/app-server)
+- [Claude CLI](https://code.claude.com/docs/en/cli-reference)
+- [Claude Agent SDK access guidance](https://code.claude.com/docs/en/agent-sdk/overview)
+- [Ollama tools](https://docs.ollama.com/capabilities/tool-calling)
+- [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk)
+- [SQLite driver](https://pkg.go.dev/modernc.org/sqlite)
+- [Windows named pipes](https://github.com/Microsoft/go-winio)
+
+These additional dependencies are candidates, not installed components or approved
+future changes. Provider documentation and authorization requirements can change.
