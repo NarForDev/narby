@@ -1,0 +1,304 @@
+// Package supervisor owns Suki's long-lived local process: one instance per
+// user, holding the database and answering clients over internal/ipc.
+//
+// It is crash-only: correctness never depends on a clean shutdown. The OS
+// releases the instance lock when the process dies, and every start marks a
+// previous unfinished run as crashed.
+package supervisor
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sync"
+	"time"
+
+	"github.com/NarForDev/suki/internal/ipc"
+	"github.com/NarForDev/suki/internal/store"
+)
+
+// IdleTimeout is how long a supervisor with no clients keeps running.
+const IdleTimeout = 10 * time.Minute
+
+var (
+	ErrAlreadyRunning = errors.New("another supervisor is already running")
+	ErrNotRunning     = errors.New("supervisor is not running")
+)
+
+type Config struct {
+	Dir         string
+	Version     string
+	IdleTimeout time.Duration
+}
+
+// Status is the "status" response: identity, health, and resource use.
+type Status struct {
+	PID           int        `json:"pid"`
+	Version       string     `json:"version"`
+	Protocol      int        `json:"protocol"`
+	StartedAt     time.Time  `json:"started_at"`
+	UptimeSeconds int64      `json:"uptime_seconds"`
+	StateDir      string     `json:"state_dir"`
+	Goroutines    int        `json:"goroutines"`
+	HeapBytes     uint64     `json:"heap_bytes"`
+	LastCrash     *time.Time `json:"last_crash"`
+}
+
+func socketPath(dir string) string { return filepath.Join(dir, "supervisor.sock") }
+func lockPath(dir string) string   { return filepath.Join(dir, "supervisor.lock") }
+func logPath(dir string) string    { return filepath.Join(dir, "supervisor.log") }
+
+// DefaultDir is SUKI_STATE_DIR if set, otherwise the per-user local state
+// directory (%LOCALAPPDATA%\suki on Windows, $XDG_STATE_HOME/suki or
+// ~/.local/state/suki elsewhere).
+func DefaultDir() (string, error) {
+	if dir := os.Getenv("SUKI_STATE_DIR"); dir != "" {
+		return dir, nil
+	}
+	if runtime.GOOS == "windows" {
+		base, err := os.UserCacheDir() // %LOCALAPPDATA%: local, not roaming
+		return filepath.Join(base, "suki"), err
+	}
+	if base := os.Getenv("XDG_STATE_HOME"); base != "" {
+		return filepath.Join(base, "suki"), nil
+	}
+	home, err := os.UserHomeDir()
+	return filepath.Join(home, ".local", "state", "suki"), err
+}
+
+type supervisor struct {
+	cfg       Config
+	store     *store.Store
+	startedAt time.Time
+	stopOnce  sync.Once
+	stop      chan struct{}
+}
+
+// Run serves until ctx is cancelled, a client requests shutdown, or no client
+// has connected for cfg.IdleTimeout.
+func Run(ctx context.Context, cfg Config) (err error) {
+	if err := os.MkdirAll(cfg.Dir, 0o700); err != nil {
+		return err
+	}
+	lock, err := acquireInstance(lockPath(cfg.Dir))
+	if errors.Is(err, errLocked) {
+		return ErrAlreadyRunning
+	}
+	if err != nil {
+		return fmt.Errorf("lock %s: %w", lockPath(cfg.Dir), err)
+	}
+	defer lock.release()
+	if err := lock.writePID(os.Getpid()); err != nil {
+		return err
+	}
+
+	// Holding the lock proves any socket file is left over from a crash.
+	if err := os.Remove(socketPath(cfg.Dir)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	db, err := store.Open(filepath.Join(cfg.Dir, "suki.db"))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	s := &supervisor{cfg: cfg, store: db, startedAt: time.Now(), stop: make(chan struct{})}
+	runID, err := db.StartRun(os.Getpid(), cfg.Version, s.startedAt)
+	if err != nil {
+		return err
+	}
+	// Every return from here on is a clean exit, including startup failures.
+	defer func() {
+		if endErr := db.EndRun(runID, time.Now()); err == nil {
+			err = endErr
+		}
+	}()
+	listener, err := net.Listen("unix", socketPath(cfg.Dir))
+	if err != nil {
+		return err
+	}
+	defer os.Remove(socketPath(cfg.Dir))
+
+	server := ipc.NewServer(s.handle)
+	served := make(chan error, 1)
+	go func() { served <- server.Serve(listener) }()
+	log.Printf("supervisor %s (pid %d) serving %s", cfg.Version, os.Getpid(), socketPath(cfg.Dir))
+
+	err = s.wait(ctx, server, served)
+	server.Close(5 * time.Second)
+	log.Printf("supervisor stopped")
+	return err
+}
+
+// acquireInstance retries briefly because `suki supervisor stop` probes the
+// lock by holding it for a moment; only a lock held throughout means another
+// supervisor is running.
+func acquireInstance(path string) (*instanceLock, error) {
+	for attempt := 1; ; attempt++ {
+		lock, err := lockInstance(path)
+		if !errors.Is(err, errLocked) || attempt == 5 {
+			return lock, err
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func (s *supervisor) wait(ctx context.Context, server *ipc.Server, served <-chan error) error {
+	var tick <-chan time.Time // nil when idle exit is disabled: never fires
+	if s.cfg.IdleTimeout > 0 {
+		ticker := time.NewTicker(min(max(s.cfg.IdleTimeout/2, 10*time.Millisecond), 30*time.Second))
+		defer ticker.Stop()
+		tick = ticker.C
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-s.stop:
+			return nil
+		case err := <-served:
+			return err
+		case now := <-tick:
+			if server.IdleFor(now) >= s.cfg.IdleTimeout {
+				log.Printf("no clients for %s; exiting", s.cfg.IdleTimeout)
+				return nil
+			}
+		}
+	}
+}
+
+func (s *supervisor) handle(method string, _ json.RawMessage) (any, error) {
+	switch method {
+	case "status":
+		return s.status()
+	case "shutdown":
+		s.stopOnce.Do(func() { close(s.stop) })
+		return struct{}{}, nil
+	}
+	return nil, ipc.Errorf("unknown_method", "unknown method %q", method)
+}
+
+func (s *supervisor) status() (Status, error) {
+	var mem runtime.MemStats
+	runtime.ReadMemStats(&mem)
+	st := Status{
+		PID:           os.Getpid(),
+		Version:       s.cfg.Version,
+		Protocol:      ipc.ProtocolVersion,
+		StartedAt:     s.startedAt,
+		UptimeSeconds: int64(time.Since(s.startedAt).Seconds()),
+		StateDir:      s.cfg.Dir,
+		Goroutines:    runtime.NumGoroutine(),
+		HeapBytes:     mem.HeapAlloc,
+	}
+	crash, ok, err := s.store.LastCrash()
+	if err != nil {
+		return Status{}, err
+	}
+	if ok {
+		st.LastCrash = &crash
+	}
+	return st, nil
+}
+
+// Connect returns a client for the supervisor in dir, calling launch to start
+// one if none is reachable. A handshake rejection is returned without launching.
+func Connect(ctx context.Context, dir string, launch func() error) (*ipc.Client, error) {
+	client, err := dial(ctx, dir)
+	if err == nil || isRejection(err) {
+		return client, err
+	}
+	if err := launch(); err != nil {
+		return nil, fmt.Errorf("start supervisor: %w", err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		time.Sleep(50 * time.Millisecond)
+		client, err = dial(ctx, dir)
+		if err == nil || isRejection(err) {
+			return client, err
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("supervisor did not respond within 5s (log: %s): %w", logPath(dir), err)
+		}
+	}
+}
+
+func dial(ctx context.Context, dir string) (*ipc.Client, error) {
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	return ipc.Dial(ctx, socketPath(dir))
+}
+
+func isRejection(err error) bool {
+	var ipcErr *ipc.Error
+	return errors.As(err, &ipcErr)
+}
+
+// Stop asks the supervisor in dir to shut down and waits until it has exited.
+// With force, it kills the process holding the instance lock instead.
+func Stop(ctx context.Context, dir string, force bool) error {
+	pid, running, err := lockOwner(dir)
+	if err != nil {
+		return err
+	}
+	if !running {
+		return ErrNotRunning
+	}
+	if force {
+		process, err := os.FindProcess(pid)
+		if err != nil {
+			return err
+		}
+		if err := process.Kill(); err != nil {
+			return fmt.Errorf("kill supervisor pid %d: %w", pid, err)
+		}
+	} else {
+		client, err := dial(ctx, dir)
+		if isRejection(err) {
+			return fmt.Errorf("supervisor pid %d is from an incompatible suki version (%w); use --force", pid, err)
+		}
+		if err != nil {
+			return fmt.Errorf("supervisor pid %d is not responding (%w); use --force", pid, err)
+		}
+		err = client.Call(ctx, "shutdown", nil, nil)
+		client.Close()
+		if err != nil {
+			return err
+		}
+	}
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if _, running, err := lockOwner(dir); err != nil || !running {
+			return err
+		}
+	}
+	return fmt.Errorf("supervisor pid %d did not exit within 10s", pid)
+}
+
+// lockOwner reports whether a supervisor holds the lock in dir, and its pid.
+func lockOwner(dir string) (int, bool, error) {
+	lock, err := lockInstance(lockPath(dir))
+	if err == nil {
+		lock.release()
+		return 0, false, nil
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, false, nil
+	}
+	if !errors.Is(err, errLocked) {
+		return 0, false, err
+	}
+	// The owner writes its PID just after locking; allow for that moment.
+	for attempt := 1; ; attempt++ {
+		pid, err := readLockPID(lockPath(dir))
+		if err == nil || attempt == 20 {
+			return pid, true, err
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}

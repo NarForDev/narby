@@ -3,10 +3,11 @@
 Suki is a local-first Go CLI and terminal interface for personal coding agents,
 isolated task workspaces, and review workflows.
 
-**Status: foundation scaffold.** The executable, terminal interface, read-only
-runtime discovery, and searchable 74-feature product catalog are implemented.
-Agent execution, provider sign-in, worktrees, persistence, the local supervisor,
-and integrations are planned. The interface does not pretend these features work.
+**Status: core runtime (Phase 1).** The executable, terminal interface, read-only
+runtime discovery, searchable 74-feature product catalog, and the local supervisor
+with its SQLite state are implemented. Agent execution, provider sign-in,
+worktrees, and integrations are planned. The interface does not pretend these
+features work. See [Phase 1 design](docs/phase-1-design.md).
 
 The repository is private during development. Making it public, selecting a
 public license, and releasing binaries are separate decisions.
@@ -24,6 +25,11 @@ go run ./cmd/suki roadmap --json
 go run ./cmd/suki version
 go run ./cmd/suki
 ```
+
+`suki status [--json]` starts the per-user supervisor if needed and reports its
+health. `suki supervisor stop [--force]` stops it; it also exits after 10 minutes
+without clients. State lives in `%LOCALAPPDATA%\suki` (or `SUKI_STATE_DIR`).
+Use a built binary for these commands: `go run` binaries are temporary.
 
 With interactive stdin and stdout, the last command opens the TUI. With redirected
 input or output it prints help. `suki ui` explicitly requires an interactive

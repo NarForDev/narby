@@ -91,7 +91,7 @@ func (m model) View() tea.View {
 		var b strings.Builder
 		fmt.Fprintf(&b, "SUKI %s\n\nFoundation\n\n", m.version)
 		b.WriteString("Go CLI/TUI initialized. All 74 product features remain planned.\n")
-		b.WriteString("Agent execution, sign-in, workspaces, and supervisor are not active.\n\n")
+		b.WriteString("Agent execution, sign-in, and workspaces are not active.\n\n")
 		b.WriteString("Executable availability (not authentication or connectivity):\n")
 		for _, check := range m.checks {
 			status := "missing"

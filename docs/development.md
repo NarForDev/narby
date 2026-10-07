@@ -35,6 +35,10 @@ go build -ldflags "-X main.version=0.1.0-dev" -o bin/suki ./cmd/suki
 - `internal/tui`: terminal navigation and rendering.
 - `internal/runtimecheck`: nonexecuting PATH discovery.
 - `internal/roadmap`: embedded product catalog and searching.
+- `internal/supervisor`: supervisor lifecycle, instance lock, launch and stop.
+- `internal/ipc`: local socket protocol, handshake, client and server.
+- `internal/store`: SQLite database, migrations and queries.
+- `internal/proc`: owned process trees that cannot outlive their owner.
 - `docs`: approved direction, planned implementation, and developer guidance.
 
 The machine-readable source of feature definitions is
@@ -51,7 +55,8 @@ internals. Add protocol fixtures and temporary-Git integration tests with their
 owning milestones.
 
 CI uses pinned action commits, read-only permissions, Go version from go.mod, module
-verification, formatting, vet, tests, and builds on Linux/Windows/macOS.
+verification, formatting, vet, tests, and builds on Linux/Windows/macOS. It runs
+on pushes to every branch and on pull requests.
 
 ## Scope
 
