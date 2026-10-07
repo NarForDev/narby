@@ -2,9 +2,13 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
+
+	"github.com/NarForDev/suki/internal/supervisor"
 )
 
 func execute(args ...string) (string, string, error) {
@@ -88,4 +92,64 @@ func TestUIRejectsNoninteractiveInput(t *testing.T) {
 	if _, _, err := execute("ui"); err == nil {
 		t.Fatal("UI accepted noninteractive input")
 	}
+}
+
+func TestStatusJSONReportsRunningSupervisor(t *testing.T) {
+	dir := shortStateDir(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- supervisor.Run(ctx, supervisor.Config{Dir: dir, Version: "test-version"}) }()
+	t.Cleanup(func() { cancel(); <-done })
+
+	// Wait until it serves, so `status` never launches a supervisor: in a test,
+	// launching would re-execute the test binary.
+	ready, err := supervisor.Connect(context.Background(), dir, func() error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	ready.Close()
+	out, _, err := execute("status", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st struct {
+		PID       int     `json:"pid"`
+		Version   string  `json:"version"`
+		LastCrash *string `json:"last_crash"`
+	}
+	if err := json.Unmarshal([]byte(out), &st); err != nil {
+		t.Fatalf("invalid JSON: %v; output=%q", err, out)
+	}
+	if st.PID != os.Getpid() || st.Version != "test-version" || st.LastCrash != nil {
+		t.Fatalf("unexpected status: %+v", st)
+	}
+}
+
+func TestSupervisorStopWithoutSupervisor(t *testing.T) {
+	shortStateDir(t)
+	out, _, err := execute("supervisor", "stop")
+	if err != nil || !strings.Contains(out, "not running") {
+		t.Fatalf("out=%q err=%v", out, err)
+	}
+}
+
+func TestSupervisorCommandsRejectUnexpectedArguments(t *testing.T) {
+	shortStateDir(t)
+	for _, args := range [][]string{{"status", "extra"}, {"supervisor", "run", "extra"}, {"supervisor", "stop", "extra"}} {
+		if _, _, err := execute(args...); err == nil {
+			t.Errorf("accepted unexpected arguments: %v", args)
+		}
+	}
+}
+
+// shortStateDir points SUKI_STATE_DIR at a short temporary path; Unix socket
+// paths are limited to ~104 bytes.
+func shortStateDir(t *testing.T) string {
+	dir, err := os.MkdirTemp("", "suki")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	t.Setenv("SUKI_STATE_DIR", dir)
+	return dir
 }

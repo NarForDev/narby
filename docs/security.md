@@ -2,8 +2,10 @@
 
 ## Current scaffold
 
-No provider processes, sign-in flows, credential storage, filesystem mutations,
-inference calls, supervisor, or public control endpoint are implemented. `doctor`
+No provider processes, sign-in flows, credential storage, workspace mutations,
+inference calls, or public control endpoint are implemented. The supervisor
+writes only its own state directory and exposes status and shutdown on a socket
+whose access comes from that per-user directory; it executes no commands. `doctor`
 only resolves PATH entries. Do not treat an installed executable as trusted or
 authenticated. The TUI currently renders only the embedded catalog and fixed status.
 

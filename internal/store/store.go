@@ -1,0 +1,134 @@
+// Package store owns Suki's SQLite database: opening, migrating, and the
+// typed queries used by the supervisor. Only the supervisor opens it.
+package store
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"os"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+// migrations are applied in order; PRAGMA user_version records how many ran.
+// Never edit an applied migration; append a new one.
+var migrations = []string{
+	`CREATE TABLE supervisor_runs (
+		id         INTEGER PRIMARY KEY,
+		pid        INTEGER NOT NULL,
+		version    TEXT    NOT NULL,
+		started_at INTEGER NOT NULL,
+		ended_at   INTEGER,
+		crashed    INTEGER NOT NULL DEFAULT 0
+	)`,
+}
+
+type Store struct {
+	db *sql.DB
+}
+
+// Open opens or creates the database, verifies it, and applies pending
+// migrations after backing up an existing database to path+".bak".
+func Open(path string) (*Store, error) {
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1) // single writer; the supervisor is the only client
+	s := &Store{db: db}
+	if err := s.init(path); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+func (s *Store) init(path string) error {
+	var check string
+	if err := s.db.QueryRow(`PRAGMA quick_check`).Scan(&check); err != nil {
+		return fmt.Errorf("check database: %w", err)
+	}
+	if check != "ok" {
+		return fmt.Errorf("database %s failed integrity check: %s", path, check)
+	}
+	var applied int
+	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&applied); err != nil {
+		return err
+	}
+	if applied > len(migrations) {
+		return fmt.Errorf("database schema %d is newer than this suki build (%d)", applied, len(migrations))
+	}
+	if applied > 0 && applied < len(migrations) {
+		backup := path + ".bak"
+		if err := os.Remove(backup); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if _, err := s.db.Exec(`VACUUM INTO ?`, backup); err != nil {
+			return fmt.Errorf("back up database before migration: %w", err)
+		}
+	}
+	for i := applied; i < len(migrations); i++ {
+		tx, err := s.db.Begin()
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(migrations[i]); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("migration %d: %w", i+1, err)
+		}
+		if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, i+1)); err != nil {
+			tx.Rollback()
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) Close() error { return s.db.Close() }
+
+// StartRun records a new supervisor run. Any earlier run without an end time
+// cannot still be alive (the caller holds the instance lock), so it is marked
+// crashed in the same transaction.
+func (s *Store) StartRun(pid int, version string, now time.Time) (int64, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`UPDATE supervisor_runs SET ended_at = ?, crashed = 1 WHERE ended_at IS NULL`, now.UnixMilli()); err != nil {
+		return 0, err
+	}
+	result, err := tx.Exec(`INSERT INTO supervisor_runs (pid, version, started_at) VALUES (?, ?, ?)`, pid, version, now.UnixMilli())
+	if err != nil {
+		return 0, err
+	}
+	id, err := result.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	return id, tx.Commit()
+}
+
+// EndRun marks a run as cleanly finished.
+func (s *Store) EndRun(id int64, now time.Time) error {
+	_, err := s.db.Exec(`UPDATE supervisor_runs SET ended_at = ? WHERE id = ?`, now.UnixMilli(), id)
+	return err
+}
+
+// LastCrash returns the start time of the most recent crashed run, if any.
+func (s *Store) LastCrash() (time.Time, bool, error) {
+	var ms int64
+	err := s.db.QueryRow(`SELECT started_at FROM supervisor_runs WHERE crashed = 1 ORDER BY id DESC LIMIT 1`).Scan(&ms)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	return time.UnixMilli(ms), true, nil
+}
