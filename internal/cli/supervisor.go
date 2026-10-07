@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"text/tabwriter"
@@ -11,22 +12,30 @@ import (
 	"github.com/NarForDev/suki/internal/supervisor"
 )
 
-func statusCommand() *cobra.Command {
+// callSupervisor calls method on the supervisor, starting it, or replacing an
+// idle one from another build, as needed.
+func callSupervisor(cmd *cobra.Command, version string, timeout time.Duration, method string, params, out any) error {
+	dir, err := supervisor.DefaultDir()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(cmd.Context(), timeout)
+	defer cancel()
+	client, err := supervisor.Connect(ctx, dir, version, func() error { return supervisor.Launch(dir) })
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	return client.Call(ctx, method, params, out)
+}
+
+func statusCommand(version string) *cobra.Command {
 	var asJSON bool
 	command := &cobra.Command{
 		Use: "status", Short: "Show local supervisor health, starting it if needed", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			dir, err := supervisor.DefaultDir()
-			if err != nil {
-				return err
-			}
-			client, err := supervisor.Connect(cmd.Context(), dir, func() error { return supervisor.Launch(dir) })
-			if err != nil {
-				return err
-			}
-			defer client.Close()
 			var st supervisor.Status
-			if err := client.Call(cmd.Context(), "status", nil, &st); err != nil {
+			if err := callSupervisor(cmd, version, 30*time.Second, "status", nil, &st); err != nil {
 				return err
 			}
 			if asJSON {
@@ -43,6 +52,7 @@ func statusCommand() *cobra.Command {
 			fmt.Fprintf(w, "Goroutines\t%d\n", st.Goroutines)
 			fmt.Fprintf(w, "Heap\t%.1f MiB\n", float64(st.HeapBytes)/(1<<20))
 			fmt.Fprintf(w, "Last crash\t%s\n", lastCrash)
+			fmt.Fprintf(w, "Operations\t%d in progress\n", st.Operations)
 			return w.Flush()
 		},
 	}

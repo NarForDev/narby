@@ -6,8 +6,10 @@ The repository contains one Go module and executable. Cobra handles commands;
 Bubble Tea, Bubbles, and Lip Gloss handle the TUI. The runtime checker resolves
 executable paths without running commands. An embedded JSON catalog retains all
 74 planned features and drives both roadmap views. A per-user supervisor owns
-the SQLite database and serves clients over a local socket; it runs no agents
-or commands yet. See [Phase 1 design](phase-1-design.md).
+the SQLite database and serves clients over a local socket. It registers
+repositories, stores tasks and goals, and creates and removes task worktrees by
+running git; it runs no agents yet. See the [Phase 1](phase-1-design.md) and
+[Phase 2](phase-2-design.md) designs.
 
 ## Target design
 

@@ -49,7 +49,8 @@ func NewCommand(version string) *cobra.Command {
 			return tui.Run(cmd.Context(), version, cmd.InOrStdin(), cmd.OutOrStdout())
 		},
 	})
-	root.AddCommand(doctorCommand(), roadmapCommand(), statusCommand(), supervisorCommand(version))
+	root.AddCommand(doctorCommand(), roadmapCommand(), statusCommand(version), supervisorCommand(version),
+		repoCommand(version), taskCommand(version), workspaceCommand(version))
 	return root
 }
 

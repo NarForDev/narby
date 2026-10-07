@@ -30,7 +30,7 @@ func serve(t *testing.T, handle Handler) (*Server, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := NewServer(handle)
+	server := NewServer("v-test", handle)
 	go server.Serve(listener)
 	t.Cleanup(func() { server.Close(time.Second) })
 	return server, path
@@ -62,6 +62,9 @@ func testHandler(method string, params json.RawMessage) (any, error) {
 func TestCallRoundTripAndErrorCodes(t *testing.T) {
 	_, path := serve(t, testHandler)
 	client := dial(t, path)
+	if client.ServerVersion != "v-test" {
+		t.Fatalf("server version %q", client.ServerVersion)
+	}
 	var out map[string]int
 	if err := client.Call(context.Background(), "echo", map[string]int{"n": 7}, &out); err != nil || out["n"] != 7 {
 		t.Fatalf("echo: %v %v", out, err)

@@ -53,7 +53,7 @@ func startServing(t *testing.T, dir string) *running {
 
 func status(t *testing.T, dir string, launch func() error) Status {
 	t.Helper()
-	client, err := Connect(context.Background(), dir, launch)
+	client, err := Connect(context.Background(), dir, "test", launch)
 	if err != nil {
 		t.Fatal(err)
 	}

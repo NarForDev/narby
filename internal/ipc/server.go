@@ -17,6 +17,7 @@ import (
 type Handler func(method string, params json.RawMessage) (any, error)
 
 type Server struct {
+	version    string
 	handle     Handler
 	mu         sync.Mutex
 	listener   net.Listener
@@ -26,8 +27,9 @@ type Server struct {
 	lastActive atomic.Int64
 }
 
-func NewServer(handle Handler) *Server {
-	s := &Server{handle: handle, conns: map[net.Conn]struct{}{}}
+// NewServer answers requests with handle; version is reported in the handshake.
+func NewServer(version string, handle Handler) *Server {
+	s := &Server{version: version, handle: handle, conns: map[net.Conn]struct{}{}}
 	s.lastActive.Store(time.Now().UnixNano())
 	return s
 }
@@ -89,6 +91,13 @@ func (s *Server) Close(timeout time.Duration) {
 	}
 }
 
+// OpenConns reports how many client connections are open.
+func (s *Server) OpenConns() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.conns)
+}
+
 // IdleFor reports how long the server has had no open connections.
 func (s *Server) IdleFor(now time.Time) time.Duration {
 	s.mu.Lock()
@@ -125,7 +134,7 @@ func (s *Server) serveConn(conn net.Conn) {
 				return
 			}
 			greeted = true
-			if !s.write(conn, result(req.ID, hello{Proto: ProtocolVersion})) {
+			if !s.write(conn, result(req.ID, hello{Proto: ProtocolVersion, Version: s.version})) {
 				return
 			}
 			continue
