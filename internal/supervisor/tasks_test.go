@@ -74,7 +74,9 @@ func TestTaskLifecycleOverIPC(t *testing.T) {
 
 	var project ProjectView
 	must(t, call(t, dir, "project.add", projectAddParams{Path: sub}, &project))
-	if !strings.EqualFold(filepath.Clean(project.Root), filepath.Clean(repo)) {
+	realRepo, err := filepath.EvalSymlinks(repo) // the root is stored resolved, as git reports it
+	must(t, err)
+	if !strings.EqualFold(project.Root, realRepo) {
 		t.Fatalf("root %q, want %q", project.Root, repo)
 	}
 	if err := call(t, dir, "project.add", projectAddParams{Path: repo}, nil); errCode(err) != "conflict" {

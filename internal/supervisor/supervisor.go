@@ -278,12 +278,7 @@ func Connect(ctx context.Context, dir, version string, launch func() error) (*ip
 		if client.ServerVersion == version {
 			return client, nil
 		}
-		err = client.Call(ctx, "shutdown", shutdownParams{IfIdle: true}, nil)
-		client.Close()
-		if err != nil {
-			return nil, fmt.Errorf("supervisor %q is running and cannot be replaced by %q yet: %w", client.ServerVersion, version, err)
-		}
-		if err := waitExit(dir); err != nil {
+		if err := replace(ctx, dir, client, version); err != nil {
 			return nil, err
 		}
 	}
@@ -299,6 +294,29 @@ func Connect(ctx context.Context, dir, version string, launch func() error) (*ip
 		}
 		if time.Now().After(deadline) {
 			return nil, fmt.Errorf("supervisor did not respond within 5s (log: %s): %w", logPath(dir), err)
+		}
+	}
+}
+
+// replace asks an idle supervisor from another build to exit, then waits for
+// it to go. A client that disconnected a moment ago can still count as
+// connected, so a busy refusal is retried briefly before giving up.
+func replace(ctx context.Context, dir string, client *ipc.Client, version string) error {
+	old := client.ServerVersion
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		err := client.Call(ctx, "shutdown", shutdownParams{IfIdle: true}, nil)
+		client.Close()
+		var ipcErr *ipc.Error
+		if err == nil || !errors.As(err, &ipcErr) || ipcErr.Code != "busy" || time.Now().After(deadline) {
+			if err != nil {
+				return fmt.Errorf("supervisor %q is running and cannot be replaced by %q yet: %w", old, version, err)
+			}
+			return waitExit(dir)
+		}
+		time.Sleep(100 * time.Millisecond)
+		if client, err = dial(ctx, dir); err != nil {
+			return waitExit(dir) // it exited on its own meanwhile
 		}
 	}
 }

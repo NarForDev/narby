@@ -28,8 +28,17 @@ func newRepo(t *testing.T) string {
 	return dir
 }
 
+// samePath compares paths as git reports them: with symlinks (macOS /var)
+// and Windows short names (RUNNER~1) resolved.
 func samePath(a, b string) bool {
-	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
+	return strings.EqualFold(resolved(a), resolved(b))
+}
+
+func resolved(path string) string {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	return filepath.Clean(path)
 }
 
 func TestTopLevelFromSubdirectory(t *testing.T) {
