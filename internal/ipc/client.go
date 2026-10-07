@@ -23,6 +23,8 @@ type Client struct {
 	scanner *bufio.Scanner
 	nextID  int
 	broken  error
+	// ServerVersion is the build version the server reported in the handshake.
+	ServerVersion string
 }
 
 // Dial connects to the socket at path and performs the hello handshake.
@@ -36,10 +38,12 @@ func Dial(ctx context.Context, path string) (*Client, error) {
 	scanner := bufio.NewScanner(conn)
 	scanner.Buffer(make([]byte, 0, 64<<10), MaxFrame)
 	c := &Client{conn: conn, scanner: scanner}
-	if err := c.Call(ctx, "hello", hello{Proto: ProtocolVersion}, nil); err != nil {
+	var reply hello
+	if err := c.Call(ctx, "hello", hello{Proto: ProtocolVersion}, &reply); err != nil {
 		conn.Close()
 		return nil, err
 	}
+	c.ServerVersion = reply.Version
 	return c, nil
 }
 

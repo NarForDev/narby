@@ -17,10 +17,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/NarForDev/suki/internal/ipc"
 	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/suki/internal/workspace"
 )
 
 // IdleTimeout is how long a supervisor with no clients keeps running.
@@ -48,6 +50,7 @@ type Status struct {
 	Goroutines    int        `json:"goroutines"`
 	HeapBytes     uint64     `json:"heap_bytes"`
 	LastCrash     *time.Time `json:"last_crash"`
+	Operations    int64      `json:"operations_in_progress"`
 }
 
 func socketPath(dir string) string { return filepath.Join(dir, "supervisor.sock") }
@@ -75,9 +78,16 @@ func DefaultDir() (string, error) {
 type supervisor struct {
 	cfg       Config
 	store     *store.Store
+	ws        *workspace.Manager
 	startedAt time.Time
 	stopOnce  sync.Once
 	stop      chan struct{}
+	// ops is cancelled at shutdown so long operations (git) stop promptly;
+	// whatever they leave half-done is reconciled on the next start.
+	ops      context.Context
+	busy     atomic.Int64
+	server   *ipc.Server
+	handlers map[string]func(json.RawMessage) (any, error)
 }
 
 // Run serves until ctx is cancelled, a client requests shutdown, or no client
@@ -107,7 +117,14 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		return err
 	}
 	defer db.Close()
-	s := &supervisor{cfg: cfg, store: db, startedAt: time.Now(), stop: make(chan struct{})}
+	ops, cancelOps := context.WithCancel(context.Background())
+	defer cancelOps()
+	ws, err := workspace.New(db, filepath.Join(cfg.Dir, "wt"))
+	if err != nil {
+		return err
+	}
+	s := &supervisor{cfg: cfg, store: db, ws: ws, startedAt: time.Now(), stop: make(chan struct{}), ops: ops}
+	s.handlers = s.taskHandlers()
 	runID, err := db.StartRun(os.Getpid(), cfg.Version, s.startedAt)
 	if err != nil {
 		return err
@@ -124,13 +141,28 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	}
 	defer os.Remove(socketPath(cfg.Dir))
 
-	server := ipc.NewServer(s.handle)
+	server := ipc.NewServer(cfg.Version, s.handle)
+	s.server = server
 	served := make(chan error, 1)
 	go func() { served <- server.Serve(listener) }()
+
+	// Reconcile after serving so clients are not kept waiting on slow git. It
+	// counts as busy, and per-repository locks order it with new requests.
+	reconciled := make(chan struct{})
+	done := s.track()
+	go func() {
+		defer close(reconciled)
+		defer done()
+		if err := s.ws.Reconcile(ops); err != nil {
+			log.Printf("reconcile workspaces: %v", err) // left pending; retried next start
+		}
+	}()
 	log.Printf("supervisor %s (pid %d) serving %s", cfg.Version, os.Getpid(), socketPath(cfg.Dir))
 
 	err = s.wait(ctx, server, served)
+	cancelOps()
 	server.Close(5 * time.Second)
+	<-reconciled
 	log.Printf("supervisor stopped")
 	return err
 }
@@ -164,7 +196,7 @@ func (s *supervisor) wait(ctx context.Context, server *ipc.Server, served <-chan
 		case err := <-served:
 			return err
 		case now := <-tick:
-			if server.IdleFor(now) >= s.cfg.IdleTimeout {
+			if server.IdleFor(now) >= s.cfg.IdleTimeout && s.busy.Load() == 0 {
 				log.Printf("no clients for %s; exiting", s.cfg.IdleTimeout)
 				return nil
 			}
@@ -172,15 +204,41 @@ func (s *supervisor) wait(ctx context.Context, server *ipc.Server, served <-chan
 	}
 }
 
-func (s *supervisor) handle(method string, _ json.RawMessage) (any, error) {
+type shutdownParams struct {
+	// IfIdle refuses while operations are in progress (used for upgrades).
+	IfIdle bool `json:"if_idle"`
+}
+
+func (s *supervisor) handle(method string, params json.RawMessage) (any, error) {
 	switch method {
 	case "status":
 		return s.status()
 	case "shutdown":
+		var p shutdownParams
+		if len(params) > 0 {
+			if err := decode(params, &p); err != nil {
+				return nil, err
+			}
+		}
+		// The requester's own connection is one; any other client, even one
+		// whose request has not reached track() yet, means not idle.
+		if n, others := s.busy.Load(), s.server.OpenConns()-1; p.IfIdle && (n > 0 || others > 0) {
+			return nil, ipc.Errorf("busy", "%d operation(s) in progress, %d other client(s) connected", n, others)
+		}
 		s.stopOnce.Do(func() { close(s.stop) })
 		return struct{}{}, nil
 	}
+	if handler, ok := s.handlers[method]; ok {
+		result, err := handler(params)
+		return result, translate(err)
+	}
 	return nil, ipc.Errorf("unknown_method", "unknown method %q", method)
+}
+
+// track counts an operation that must finish before an idle exit or upgrade.
+func (s *supervisor) track() func() {
+	s.busy.Add(1)
+	return func() { s.busy.Add(-1) }
 }
 
 func (s *supervisor) status() (Status, error) {
@@ -195,6 +253,7 @@ func (s *supervisor) status() (Status, error) {
 		StateDir:      s.cfg.Dir,
 		Goroutines:    runtime.NumGoroutine(),
 		HeapBytes:     mem.HeapAlloc,
+		Operations:    s.busy.Load(),
 	}
 	crash, ok, err := s.store.LastCrash()
 	if err != nil {
@@ -206,12 +265,22 @@ func (s *supervisor) status() (Status, error) {
 	return st, nil
 }
 
-// Connect returns a client for the supervisor in dir, calling launch to start
-// one if none is reachable. A handshake rejection is returned without launching.
-func Connect(ctx context.Context, dir string, launch func() error) (*ipc.Client, error) {
+// Connect returns a client for a supervisor of the given build version in dir,
+// calling launch to start one if none is reachable. A supervisor from another
+// build is asked to exit if it is idle, then replaced. A handshake rejection
+// is returned without launching.
+func Connect(ctx context.Context, dir, version string, launch func() error) (*ipc.Client, error) {
 	client, err := dial(ctx, dir)
-	if err == nil || isRejection(err) {
-		return client, err
+	if isRejection(err) {
+		return nil, err
+	}
+	if err == nil {
+		if client.ServerVersion == version {
+			return client, nil
+		}
+		if err := replace(ctx, dir, client, version); err != nil {
+			return nil, err
+		}
 	}
 	if err := launch(); err != nil {
 		return nil, fmt.Errorf("start supervisor: %w", err)
@@ -225,6 +294,29 @@ func Connect(ctx context.Context, dir string, launch func() error) (*ipc.Client,
 		}
 		if time.Now().After(deadline) {
 			return nil, fmt.Errorf("supervisor did not respond within 5s (log: %s): %w", logPath(dir), err)
+		}
+	}
+}
+
+// replace asks an idle supervisor from another build to exit, then waits for
+// it to go. A client that disconnected a moment ago can still count as
+// connected, so a busy refusal is retried briefly before giving up.
+func replace(ctx context.Context, dir string, client *ipc.Client, version string) error {
+	old := client.ServerVersion
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		err := client.Call(ctx, "shutdown", shutdownParams{IfIdle: true}, nil)
+		client.Close()
+		var ipcErr *ipc.Error
+		if err == nil || !errors.As(err, &ipcErr) || ipcErr.Code != "busy" || time.Now().After(deadline) {
+			if err != nil {
+				return fmt.Errorf("supervisor %q is running and cannot be replaced by %q yet: %w", old, version, err)
+			}
+			return waitExit(dir)
+		}
+		time.Sleep(100 * time.Millisecond)
+		if client, err = dial(ctx, dir); err != nil {
+			return waitExit(dir) // it exited on its own meanwhile
 		}
 	}
 }
@@ -272,12 +364,17 @@ func Stop(ctx context.Context, dir string, force bool) error {
 			return err
 		}
 	}
+	return waitExit(dir)
+}
+
+// waitExit waits until no supervisor holds the lock in dir.
+func waitExit(dir string) error {
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
 		if _, running, err := lockOwner(dir); err != nil || !running {
 			return err
 		}
 	}
-	return fmt.Errorf("supervisor pid %d did not exit within 10s", pid)
+	return errors.New("supervisor did not exit within 10s")
 }
 
 // lockOwner reports whether a supervisor holds the lock in dir, and its pid.

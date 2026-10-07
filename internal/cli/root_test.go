@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -103,7 +104,7 @@ func TestStatusJSONReportsRunningSupervisor(t *testing.T) {
 
 	// Wait until it serves, so `status` never launches a supervisor: in a test,
 	// launching would re-execute the test binary.
-	ready, err := supervisor.Connect(context.Background(), dir, func() error { return nil })
+	ready, err := supervisor.Connect(context.Background(), dir, "test-version", func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,4 +153,73 @@ func shortStateDir(t *testing.T) string {
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	t.Setenv("SUKI_STATE_DIR", dir)
 	return dir
+}
+
+func TestRepoAndTaskCommandsEndToEnd(t *testing.T) {
+	dir := shortStateDir(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- supervisor.Run(ctx, supervisor.Config{Dir: dir, Version: "test-version"}) }()
+	t.Cleanup(func() { cancel(); <-done })
+	ready, err := supervisor.Connect(context.Background(), dir, "test-version", func() error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	ready.Close()
+
+	repo := t.TempDir()
+	for _, args := range [][]string{
+		{"init", "-q", "-b", "main"},
+		{"-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q", "--allow-empty", "-m", "initial"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	run := func(args ...string) string {
+		t.Helper()
+		out, _, err := execute(args...)
+		if err != nil {
+			t.Fatalf("suki %v: %v", args, err)
+		}
+		return out
+	}
+	if out := run("repo", "add", repo); !strings.Contains(out, "Registered repo 1") {
+		t.Fatalf("repo add: %q", out)
+	}
+	run("task", "new", "1", "Fix login", "--objective", "Works offline", "--criterion", "tests pass")
+	if out := run("task", "start", "1"); !strings.Contains(out, "suki/1-fix-login") {
+		t.Fatalf("task start: %q", out)
+	}
+	var tasks []struct {
+		State     string `json:"state"`
+		Workspace struct {
+			State string `json:"state"`
+		} `json:"workspace"`
+	}
+	if err := json.Unmarshal([]byte(run("task", "list", "--json")), &tasks); err != nil {
+		t.Fatal(err)
+	}
+	if len(tasks) != 1 || tasks[0].State != "active" || tasks[0].Workspace.State != "ready" {
+		t.Fatalf("task list: %+v", tasks)
+	}
+	if out := run("task", "show", "1"); !strings.Contains(out, "[ ] tests pass") || !strings.Contains(out, "Works offline") {
+		t.Fatalf("task show: %q", out)
+	}
+	if out := run("workspace", "remove", "1"); !strings.Contains(out, "is kept") {
+		t.Fatalf("workspace remove: %q", out)
+	}
+	run("task", "done", "1")
+}
+
+func TestTaskCommandsValidateArguments(t *testing.T) {
+	shortStateDir(t)
+	for _, args := range [][]string{
+		{"task", "start", "abc"}, {"task", "start", "0"}, {"task", "new", "1"},
+		{"repo", "add"}, {"workspace", "remove", "1", "2"}, {"task", "list", "extra"},
+	} {
+		if _, _, err := execute(args...); err == nil {
+			t.Errorf("accepted %v", args)
+		}
+	}
 }

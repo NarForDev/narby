@@ -3,11 +3,12 @@
 Suki is a local-first Go CLI and terminal interface for personal coding agents,
 isolated task workspaces, and review workflows.
 
-**Status: core runtime (Phase 1).** The executable, terminal interface, read-only
-runtime discovery, searchable 74-feature product catalog, and the local supervisor
-with its SQLite state are implemented. Agent execution, provider sign-in,
-worktrees, and integrations are planned. The interface does not pretend these
-features work. See [Phase 1 design](docs/phase-1-design.md).
+**Status: repositories and tasks (Phase 2).** The executable, terminal interface,
+read-only runtime discovery, searchable 74-feature product catalog, the local
+supervisor with its SQLite state, and CLI repository/task/worktree management are
+implemented. Agent execution, provider sign-in, and integrations are planned. The
+interface does not pretend these features work. See the
+[Phase 1](docs/phase-1-design.md) and [Phase 2](docs/phase-2-design.md) designs.
 
 The repository is private during development. Making it public, selecting a
 public license, and releasing binaries are separate decisions.
@@ -30,6 +31,18 @@ go run ./cmd/suki
 health. `suki supervisor stop [--force]` stops it; it also exits after 10 minutes
 without clients. State lives in `%LOCALAPPDATA%\suki` (or `SUKI_STATE_DIR`).
 Use a built binary for these commands: `go run` binaries are temporary.
+
+```sh
+suki repo add .                       # register the repository you are in
+suki task new 1 "Fix login timeout" --objective "Login works on slow networks" --criterion "tests pass"
+suki task start 1                     # new worktree on branch suki/1-fix-login-timeout
+suki task list                        # every task, its state, and its workspace
+suki workspace remove 1               # remove a clean worktree; the branch is kept
+                                      # (add --discard-ignored to also delete .env, build output)
+```
+
+Worktrees live under `%LOCALAPPDATA%\suki\wt`. Your main checkout is never
+modified. Repository git hooks run as they would for plain git.
 
 With interactive stdin and stdout, the last command opens the TUI. With redirected
 input or output it prints help. `suki ui` explicitly requires an interactive

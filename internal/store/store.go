@@ -23,6 +23,51 @@ var migrations = []string{
 		ended_at   INTEGER,
 		crashed    INTEGER NOT NULL DEFAULT 0
 	)`,
+	`CREATE TABLE projects (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT, -- ids name worktree paths: never reuse
+		name       TEXT    NOT NULL,
+		root       TEXT    NOT NULL UNIQUE,
+		created_at INTEGER NOT NULL
+	);
+	CREATE TABLE tasks (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT, -- ids name branches: never reuse
+		project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+		title      TEXT    NOT NULL,
+		slug       TEXT    NOT NULL,
+		state      TEXT    NOT NULL CHECK (state IN ('backlog', 'active', 'done')),
+		created_at INTEGER NOT NULL,
+		updated_at INTEGER NOT NULL
+	);
+	CREATE TABLE goals (
+		task_id    INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+		objective  TEXT    NOT NULL,
+		updated_at INTEGER NOT NULL
+	);
+	CREATE TABLE criteria (
+		id       INTEGER PRIMARY KEY,
+		task_id  INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+		position INTEGER NOT NULL,
+		text     TEXT    NOT NULL,
+		met      INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE TABLE progress (
+		id      INTEGER PRIMARY KEY,
+		task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+		at      INTEGER NOT NULL,
+		note    TEXT    NOT NULL
+	);
+	CREATE TABLE workspaces (
+		id          INTEGER PRIMARY KEY,
+		task_id     INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+		path        TEXT    NOT NULL,
+		branch      TEXT    NOT NULL,
+		base_commit TEXT    NOT NULL,
+		state       TEXT    NOT NULL CHECK (state IN ('creating', 'ready', 'removing', 'removed', 'failed')),
+		error       TEXT    NOT NULL DEFAULT '',
+		created_at  INTEGER NOT NULL,
+		updated_at  INTEGER NOT NULL
+	);
+	CREATE UNIQUE INDEX one_live_workspace ON workspaces(task_id) WHERE state NOT IN ('removed', 'failed');`,
 }
 
 type Store struct {
@@ -32,7 +77,7 @@ type Store struct {
 // Open opens or creates the database, verifies it, and applies pending
 // migrations after backing up an existing database to path+".bak".
 func Open(path string) (*Store, error) {
-	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)")
 	if err != nil {
 		return nil, err
 	}

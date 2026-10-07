@@ -1,0 +1,358 @@
+package supervisor
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/NarForDev/suki/internal/git"
+	"github.com/NarForDev/suki/internal/ipc"
+	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/suki/internal/workspace"
+)
+
+// ProjectView is a registered repository; Missing is checked when read.
+type ProjectView struct {
+	store.Project
+	Missing bool `json:"missing"`
+}
+
+// TaskView is a task with its latest workspace. Goal and Progress are set
+// only by task.show. WorkspaceMissing is checked when read.
+type TaskView struct {
+	store.Task
+	Workspace        *store.Workspace `json:"workspace"`
+	WorkspaceMissing bool             `json:"workspace_missing"`
+	Goal             *store.Goal      `json:"goal,omitempty"`
+	Progress         []store.Note     `json:"progress,omitempty"`
+}
+
+type idParams struct {
+	ID int64 `json:"id"`
+}
+
+type projectAddParams struct {
+	Path string `json:"path"`
+}
+
+type taskCreateParams struct {
+	Project   int64    `json:"project"`
+	Title     string   `json:"title"`
+	Objective string   `json:"objective"`
+	Criteria  []string `json:"criteria"`
+}
+
+type taskStartParams struct {
+	ID   int64  `json:"id"`
+	Base string `json:"base"`
+}
+
+type goalSetParams struct {
+	ID        int64    `json:"id"`
+	Objective string   `json:"objective"`
+	Criteria  []string `json:"criteria"`
+}
+
+type workspaceRemoveParams struct {
+	ID             int64 `json:"id"`
+	DiscardIgnored bool  `json:"discard_ignored"`
+}
+
+type noteParams struct {
+	ID   int64  `json:"id"`
+	Note string `json:"note"`
+}
+
+const maxText = 2000
+
+func (s *supervisor) taskHandlers() map[string]func(json.RawMessage) (any, error) {
+	return map[string]func(json.RawMessage) (any, error){
+		"project.add":      with(s.addProject),
+		"project.list":     func(json.RawMessage) (any, error) { return s.listProjects() },
+		"project.remove":   with(s.removeProject),
+		"task.create":      with(s.createTask),
+		"task.list":        func(json.RawMessage) (any, error) { return s.listTasks() },
+		"task.show":        with(func(p idParams) (any, error) { return s.taskView(p.ID, true) }),
+		"task.start":       with(s.startTask),
+		"task.done":        with(s.finishTask),
+		"goal.set":         with(s.setGoal),
+		"goal.progress":    with(s.addProgress),
+		"workspace.remove": with(s.removeWorkspace),
+	}
+}
+
+// with decodes a handler's parameters.
+func with[P any](handler func(P) (any, error)) func(json.RawMessage) (any, error) {
+	return func(raw json.RawMessage) (any, error) {
+		var p P
+		if err := decode(raw, &p); err != nil {
+			return nil, err
+		}
+		return handler(p)
+	}
+}
+
+func decode(raw json.RawMessage, v any) error {
+	if err := json.Unmarshal(raw, v); err != nil {
+		return ipc.Errorf("bad_request", "invalid parameters: %v", err)
+	}
+	return nil
+}
+
+func badRequest(format string, args ...any) error {
+	return ipc.Errorf("bad_request", format, args...)
+}
+
+// translate maps domain errors to stable IPC error codes.
+func translate(err error) error {
+	var ipcErr *ipc.Error
+	var gitErr *git.Error
+	switch {
+	case err == nil, errors.As(err, &ipcErr):
+		return err
+	case errors.Is(err, store.ErrNotFound):
+		return ipc.Errorf("not_found", "%v", err)
+	case errors.Is(err, workspace.ErrDirty):
+		return ipc.Errorf("dirty", "%v", err)
+	case errors.Is(err, workspace.ErrIgnored):
+		return ipc.Errorf("ignored_files", "%v; commit them, delete them, or use --discard-ignored", err)
+	case errors.Is(err, store.ErrConflict), errors.Is(err, workspace.ErrConflict):
+		// The code already says "conflict"; do not repeat it in the message.
+		return ipc.Errorf("conflict", "%s", strings.TrimPrefix(err.Error(), workspace.ErrConflict.Error()+": "))
+	case errors.As(err, &gitErr):
+		return ipc.Errorf("git", "%v", err)
+	}
+	return err
+}
+
+// missing reports a path that is known not to exist. A stat error such as
+// permission denied is not reported as missing.
+func missing(path string) bool {
+	exists, err := workspace.PathExists(path)
+	return err == nil && !exists
+}
+
+func (s *supervisor) addProject(p projectAddParams) (any, error) {
+	if !filepath.IsAbs(p.Path) {
+		return nil, badRequest("path must be absolute: %q", p.Path)
+	}
+	root, err := git.TopLevel(s.ops, p.Path)
+	if err != nil {
+		return nil, badRequest("%s is not a git working tree: %v", p.Path, err)
+	}
+	if real, err := filepath.EvalSymlinks(root); err == nil {
+		root = real
+	}
+	if workspace.Within(root, s.ws.Root()) {
+		return nil, badRequest("%s is a Suki task worktree, not a repository", root)
+	}
+	projects, err := s.store.Projects()
+	if err != nil {
+		return nil, err
+	}
+	for _, existing := range projects {
+		if workspace.SamePath(existing.Root, root) {
+			return nil, ipc.Errorf("conflict", "%s is already registered as repo %d", root, existing.ID)
+		}
+	}
+	project, err := s.store.AddProject(filepath.Base(root), root, time.Now())
+	return ProjectView{Project: project}, err
+}
+
+func (s *supervisor) listProjects() ([]ProjectView, error) {
+	projects, err := s.store.Projects()
+	if err != nil {
+		return nil, err
+	}
+	views := make([]ProjectView, len(projects))
+	for i, p := range projects {
+		views[i] = ProjectView{Project: p, Missing: missing(p.Root)}
+	}
+	return views, nil
+}
+
+func (s *supervisor) removeProject(p idParams) (any, error) {
+	deleted, err := s.store.RemoveProject(p.ID)
+	if errors.Is(err, store.ErrConflict) {
+		return nil, ipc.Errorf("conflict", "repo %d has task workspaces; remove them first", p.ID)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("repo %d: %w", p.ID, err)
+	}
+	return map[string]int64{"deleted_tasks": deleted}, nil
+}
+
+func (s *supervisor) createTask(p taskCreateParams) (any, error) {
+	title := strings.TrimSpace(p.Title)
+	if title == "" || utf8.RuneCountInString(title) > 200 {
+		return nil, badRequest("title must be 1 to 200 characters")
+	}
+	goal, err := goalFrom(p.Objective, p.Criteria)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.store.Project(p.Project); err != nil {
+		return nil, fmt.Errorf("repo %d: %w", p.Project, err)
+	}
+	id, err := s.store.CreateTask(p.Project, title, slugify(title), goal, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	return s.taskView(id, true)
+}
+
+func goalFrom(objective string, criteria []string) (store.Goal, error) {
+	goal := store.Goal{Objective: strings.TrimSpace(objective)}
+	if len(goal.Objective) > maxText {
+		return goal, badRequest("objective is longer than %d bytes", maxText)
+	}
+	for _, c := range criteria {
+		c = strings.TrimSpace(c)
+		if c == "" || len(c) > maxText {
+			return goal, badRequest("each criterion must be 1 to %d bytes", maxText)
+		}
+		goal.Criteria = append(goal.Criteria, store.Criterion{Text: c})
+	}
+	return goal, nil
+}
+
+// slugify makes the branch-safe part of a task's branch name: lowercase ASCII
+// letters, digits and single dashes, at most 40 characters.
+func slugify(title string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(title) {
+		if b.Len() >= 40 {
+			break
+		}
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			b.WriteRune(r)
+			dash = false
+		} else if !dash && b.Len() > 0 {
+			b.WriteByte('-')
+			dash = true
+		}
+	}
+	if slug := strings.Trim(b.String(), "-"); slug != "" {
+		return slug
+	}
+	return "task"
+}
+
+func (s *supervisor) listTasks() ([]TaskView, error) {
+	tasks, err := s.store.Tasks()
+	if err != nil {
+		return nil, err
+	}
+	latest, err := s.store.LatestWorkspaces()
+	if err != nil {
+		return nil, err
+	}
+	views := make([]TaskView, 0, len(tasks))
+	for _, t := range tasks {
+		view := TaskView{Task: t}
+		if w, ok := latest[t.ID]; ok {
+			view.Workspace = &w
+			view.WorkspaceMissing = w.State == "ready" && missing(w.Path)
+		}
+		views = append(views, view)
+	}
+	return views, nil
+}
+
+func (s *supervisor) taskView(id int64, detail bool) (TaskView, error) {
+	task, err := s.store.Task(id)
+	if err != nil {
+		return TaskView{}, fmt.Errorf("task %d: %w", id, err)
+	}
+	view, err := s.withWorkspace(task)
+	if err != nil || !detail {
+		return view, err
+	}
+	goal, err := s.store.Goal(id)
+	if err != nil {
+		return TaskView{}, err
+	}
+	view.Goal = &goal
+	view.Progress, err = s.store.Progress(id)
+	return view, err
+}
+
+func (s *supervisor) withWorkspace(task store.Task) (TaskView, error) {
+	view := TaskView{Task: task}
+	w, ok, err := s.store.LatestWorkspace(task.ID)
+	if err != nil || !ok {
+		return view, err
+	}
+	view.Workspace = &w
+	view.WorkspaceMissing = w.State == "ready" && missing(w.Path)
+	return view, nil
+}
+
+func (s *supervisor) startTask(p taskStartParams) (any, error) {
+	task, err := s.store.Task(p.ID)
+	if err != nil {
+		return nil, fmt.Errorf("task %d: %w", p.ID, err)
+	}
+	if task.State != "backlog" {
+		return nil, ipc.Errorf("conflict", "task %d is %s; only backlog tasks can start", task.ID, task.State)
+	}
+	if exists, err := workspace.PathExists(task.ProjectRoot); err != nil {
+		return nil, err
+	} else if !exists {
+		return nil, ipc.Errorf("conflict", "repository %s is missing", task.ProjectRoot)
+	}
+	if p.Base == "" {
+		p.Base = "HEAD"
+	}
+	defer s.track()()
+	if _, err := s.ws.Create(s.ops, task, p.Base); err != nil {
+		return nil, err
+	}
+	return s.taskView(task.ID, false)
+}
+
+func (s *supervisor) finishTask(p idParams) (any, error) {
+	if err := s.store.FinishTask(p.ID, time.Now()); err != nil {
+		return nil, fmt.Errorf("task %d: %w", p.ID, err)
+	}
+	return s.taskView(p.ID, false)
+}
+
+func (s *supervisor) setGoal(p goalSetParams) (any, error) {
+	goal, err := goalFrom(p.Objective, p.Criteria)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.store.SetGoal(p.ID, goal, time.Now()); err != nil {
+		return nil, fmt.Errorf("task %d: %w", p.ID, err)
+	}
+	return s.taskView(p.ID, true)
+}
+
+func (s *supervisor) addProgress(p noteParams) (any, error) {
+	note := strings.TrimSpace(p.Note)
+	if note == "" || len(note) > maxText {
+		return nil, badRequest("note must be 1 to %d bytes", maxText)
+	}
+	if err := s.store.AddProgress(p.ID, note, time.Now()); err != nil {
+		return nil, fmt.Errorf("task %d: %w", p.ID, err)
+	}
+	return s.taskView(p.ID, true)
+}
+
+func (s *supervisor) removeWorkspace(p workspaceRemoveParams) (any, error) {
+	task, err := s.store.Task(p.ID)
+	if err != nil {
+		return nil, fmt.Errorf("task %d: %w", p.ID, err)
+	}
+	defer s.track()()
+	if err := s.ws.Remove(s.ops, task, p.DiscardIgnored); err != nil {
+		return nil, err
+	}
+	return s.taskView(task.ID, false)
+}

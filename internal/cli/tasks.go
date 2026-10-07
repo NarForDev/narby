@@ -1,0 +1,267 @@
+package cli
+
+import (
+	"fmt"
+	"io"
+	"path/filepath"
+	"strconv"
+	"text/tabwriter"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/NarForDev/suki/internal/supervisor"
+)
+
+const (
+	quickTimeout = 30 * time.Second
+	// gitTimeout covers a checkout of a large repository (git allows 10 minutes).
+	gitTimeout = 15 * time.Minute
+)
+
+// command is one supervisor request with text and JSON output.
+type command struct {
+	use, short string
+	args       cobra.PositionalArgs
+	timeout    time.Duration
+	method     string
+	params     func(args []string) (any, error)
+	// print writes the human-readable form of result.
+	print  func(w io.Writer, result any) error
+	result func() any
+	flags  func(*cobra.Command)
+}
+
+func (c command) build(version string) *cobra.Command {
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use: c.use, Short: c.short, Args: c.args,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			params, err := c.params(args)
+			if err != nil {
+				return err
+			}
+			result := c.result()
+			if err := callSupervisor(cmd, version, c.timeout, c.method, params, result); err != nil {
+				return err
+			}
+			if asJSON {
+				return writeJSON(cmd.OutOrStdout(), result)
+			}
+			return c.print(cmd.OutOrStdout(), result)
+		},
+	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "Write structured JSON")
+	if c.flags != nil {
+		c.flags(cmd)
+	}
+	return cmd
+}
+
+func parseID(kind, arg string) (int64, error) {
+	id, err := strconv.ParseInt(arg, 10, 64)
+	if err != nil || id <= 0 {
+		return 0, fmt.Errorf("invalid %s id %q", kind, arg)
+	}
+	return id, nil
+}
+
+func idParams(kind string) func([]string) (any, error) {
+	return func(args []string) (any, error) {
+		id, err := parseID(kind, args[0])
+		return map[string]int64{"id": id}, err
+	}
+}
+
+func newTask() any    { return &supervisor.TaskView{} }
+func newProject() any { return &supervisor.ProjectView{} }
+func newMap() any     { return &map[string]any{} }
+func printLine(format string, field func(any) []any) func(io.Writer, any) error {
+	return func(w io.Writer, result any) error {
+		_, err := fmt.Fprintf(w, format+"\n", field(result)...)
+		return err
+	}
+}
+
+func repoCommand(version string) *cobra.Command {
+	repo := &cobra.Command{Use: "repo", Short: "Register local git repositories", Args: cobra.NoArgs}
+	repo.AddCommand(
+		command{
+			use: "add <path>", short: "Register the repository containing path", args: cobra.ExactArgs(1),
+			timeout: quickTimeout, method: "project.add", result: newProject,
+			params: func(args []string) (any, error) {
+				path, err := filepath.Abs(args[0]) // the supervisor has its own working directory
+				return map[string]string{"path": path}, err
+			},
+			print: printLine("Registered repo %d: %s (%s)", func(r any) []any {
+				p := r.(*supervisor.ProjectView)
+				return []any{p.ID, p.Name, p.Root}
+			}),
+		}.build(version),
+		command{
+			use: "list", short: "List registered repositories", args: cobra.NoArgs,
+			timeout: quickTimeout, method: "project.list", result: func() any { return &[]supervisor.ProjectView{} },
+			params: func([]string) (any, error) { return nil, nil },
+			print: func(w io.Writer, r any) error {
+				t := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
+				fmt.Fprintln(t, "ID\tNAME\tROOT")
+				for _, p := range *r.(*[]supervisor.ProjectView) {
+					root := p.Root
+					if p.Missing {
+						root += "  (missing)"
+					}
+					fmt.Fprintf(t, "%d\t%s\t%s\n", p.ID, p.Name, root)
+				}
+				return t.Flush()
+			},
+		}.build(version),
+		command{
+			use: "remove <repo-id>", short: "Unregister a repository and delete its tasks (files are untouched)", args: cobra.ExactArgs(1),
+			timeout: quickTimeout, method: "project.remove", result: newMap, params: idParams("repo"),
+			print: printLine("Unregistered; deleted %v task(s). No files were changed.", func(r any) []any {
+				return []any{(*r.(*map[string]any))["deleted_tasks"]}
+			}),
+		}.build(version),
+	)
+	return repo
+}
+
+func taskCommand(version string) *cobra.Command {
+	task := &cobra.Command{Use: "task", Short: "Plan tasks and start them in isolated worktrees", Args: cobra.NoArgs}
+	var objective, base string
+	var criteria []string
+	goalFlags := func(cmd *cobra.Command) {
+		cmd.Flags().StringVar(&objective, "objective", "", "What the task must achieve")
+		cmd.Flags().StringArrayVar(&criteria, "criterion", nil, "A completion criterion (repeatable)")
+	}
+	task.AddCommand(
+		command{
+			use: "new <repo-id> <title>", short: "Add a task to the backlog", args: cobra.ExactArgs(2),
+			timeout: quickTimeout, method: "task.create", result: newTask, flags: goalFlags,
+			params: func(args []string) (any, error) {
+				repo, err := parseID("repo", args[0])
+				return map[string]any{"project": repo, "title": args[1], "objective": objective, "criteria": criteria}, err
+			},
+			print: printLine("Created task %d in the backlog: %s", func(r any) []any {
+				t := r.(*supervisor.TaskView)
+				return []any{t.ID, t.Title}
+			}),
+		}.build(version),
+		command{
+			use: "list", short: "Show every task and its workspace", args: cobra.NoArgs,
+			timeout: quickTimeout, method: "task.list", result: func() any { return &[]supervisor.TaskView{} },
+			params: func([]string) (any, error) { return nil, nil },
+			print: func(w io.Writer, r any) error {
+				t := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
+				fmt.Fprintln(t, "ID\tREPO\tSTATE\tWORKSPACE\tTITLE")
+				for _, task := range *r.(*[]supervisor.TaskView) {
+					fmt.Fprintf(t, "%d\t%s\t%s\t%s\t%s\n", task.ID, task.ProjectName, task.State, workspaceLabel(task), task.Title)
+				}
+				return t.Flush()
+			},
+		}.build(version),
+		command{
+			use: "show <task-id>", short: "Show a task's goal, progress, and workspace", args: cobra.ExactArgs(1),
+			timeout: quickTimeout, method: "task.show", result: newTask, params: idParams("task"),
+			print: func(w io.Writer, r any) error { return printTask(w, r.(*supervisor.TaskView)) },
+		}.build(version),
+		command{
+			use: "start <task-id>", short: "Create the task's worktree and branch", args: cobra.ExactArgs(1),
+			timeout: gitTimeout, method: "task.start", result: newTask,
+			flags: func(cmd *cobra.Command) {
+				cmd.Flags().StringVar(&base, "base", "HEAD", "Commit or branch a new task branch starts from")
+			},
+			params: func(args []string) (any, error) {
+				id, err := parseID("task", args[0])
+				return map[string]any{"id": id, "base": base}, err
+			},
+			print: printLine("Task %d started on branch %s\n%s", func(r any) []any {
+				t := r.(*supervisor.TaskView)
+				return []any{t.ID, t.Workspace.Branch, t.Workspace.Path}
+			}),
+		}.build(version),
+		command{
+			use: "done <task-id>", short: "Mark a task done (its workspace is kept)", args: cobra.ExactArgs(1),
+			timeout: quickTimeout, method: "task.done", result: newTask, params: idParams("task"),
+			print: printLine("Task %d is done", func(r any) []any { return []any{r.(*supervisor.TaskView).ID} }),
+		}.build(version),
+		command{
+			use: "goal <task-id>", short: "Replace a task's objective and criteria", args: cobra.ExactArgs(1),
+			timeout: quickTimeout, method: "goal.set", result: newTask, flags: goalFlags,
+			params: func(args []string) (any, error) {
+				id, err := parseID("task", args[0])
+				return map[string]any{"id": id, "objective": objective, "criteria": criteria}, err
+			},
+			print: func(w io.Writer, r any) error { return printTask(w, r.(*supervisor.TaskView)) },
+		}.build(version),
+		command{
+			use: "note <task-id> <text>", short: "Append a progress note", args: cobra.ExactArgs(2),
+			timeout: quickTimeout, method: "goal.progress", result: newTask,
+			params: func(args []string) (any, error) {
+				id, err := parseID("task", args[0])
+				return map[string]any{"id": id, "note": args[1]}, err
+			},
+			print: printLine("Noted on task %d", func(r any) []any { return []any{r.(*supervisor.TaskView).ID} }),
+		}.build(version),
+	)
+	return task
+}
+
+func workspaceCommand(version string) *cobra.Command {
+	ws := &cobra.Command{Use: "workspace", Short: "Manage task worktrees", Args: cobra.NoArgs}
+	var discardIgnored bool
+	ws.AddCommand(command{
+		use: "remove <task-id>", short: "Remove a task's clean worktree; its branch is kept", args: cobra.ExactArgs(1),
+		timeout: gitTimeout, method: "workspace.remove", result: newTask,
+		flags: func(cmd *cobra.Command) {
+			cmd.Flags().BoolVar(&discardIgnored, "discard-ignored", false, "Also delete gitignored files (such as .env or build output)")
+		},
+		params: func(args []string) (any, error) {
+			id, err := parseID("task", args[0])
+			return map[string]any{"id": id, "discard_ignored": discardIgnored}, err
+		},
+		print: printLine("Removed the worktree for task %d; branch %s is kept", func(r any) []any {
+			t := r.(*supervisor.TaskView)
+			return []any{t.ID, t.Workspace.Branch}
+		}),
+	}.build(version))
+	return ws
+}
+
+func workspaceLabel(t supervisor.TaskView) string {
+	switch {
+	case t.Workspace == nil:
+		return "-"
+	case t.WorkspaceMissing:
+		return "missing"
+	}
+	return t.Workspace.State
+}
+
+func printTask(w io.Writer, t *supervisor.TaskView) error {
+	fmt.Fprintf(w, "Task %d: %s\n", t.ID, t.Title)
+	fmt.Fprintf(w, "Repo:      %s (%s)\n", t.ProjectName, t.ProjectRoot)
+	fmt.Fprintf(w, "State:     %s\n", t.State)
+	if t.Workspace != nil {
+		fmt.Fprintf(w, "Workspace: %s on %s\n           %s\n", workspaceLabel(*t), t.Workspace.Branch, t.Workspace.Path)
+		if t.Workspace.Error != "" {
+			fmt.Fprintf(w, "Error:     %s\n", t.Workspace.Error)
+		}
+	}
+	if t.Goal != nil {
+		if t.Goal.Objective != "" {
+			fmt.Fprintf(w, "Objective: %s\n", t.Goal.Objective)
+		}
+		for _, c := range t.Goal.Criteria {
+			mark := " "
+			if c.Met {
+				mark = "x"
+			}
+			fmt.Fprintf(w, "  [%s] %s\n", mark, c.Text)
+		}
+	}
+	for _, n := range t.Progress {
+		fmt.Fprintf(w, "  %s  %s\n", n.At.Local().Format(time.DateTime), n.Note)
+	}
+	return nil
+}

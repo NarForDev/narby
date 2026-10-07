@@ -41,5 +41,6 @@ func Errorf(code, format string, args ...any) *Error {
 }
 
 type hello struct {
-	Proto int `json:"proto"`
+	Proto   int    `json:"proto"`
+	Version string `json:"version,omitempty"` // build version of the sender
 }

@@ -2,10 +2,13 @@
 
 ## Current scaffold
 
-No provider processes, sign-in flows, credential storage, workspace mutations,
-inference calls, or public control endpoint are implemented. The supervisor
-writes only its own state directory and exposes status and shutdown on a socket
-whose access comes from that per-user directory; it executes no commands. `doctor`
+No provider processes, sign-in flows, credential storage, inference calls, or
+public control endpoint are implemented. The supervisor serves a socket whose
+access comes from its per-user state directory. The only commands it runs are
+git operations the user requests explicitly: it creates branches and worktrees
+under its state directory and removes clean worktrees; it never deletes branches
+or modifies the main checkout. Repository git hooks run during these operations,
+exactly as they would for plain git, with the user's privileges. `doctor`
 only resolves PATH entries. Do not treat an installed executable as trusted or
 authenticated. The TUI currently renders only the embedded catalog and fixed status.
 
