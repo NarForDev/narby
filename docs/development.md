@@ -55,7 +55,8 @@ internals. Add protocol fixtures and temporary-Git integration tests with their
 owning milestones.
 
 CI uses pinned action commits, read-only permissions, Go version from go.mod, module
-verification, formatting, vet, tests, and builds on Linux/Windows/macOS.
+verification, formatting, vet, tests, and builds on Linux/Windows/macOS. It runs
+on pushes to every branch and on pull requests.
 
 ## Scope
 
