@@ -21,6 +21,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/NarForDev/suki/internal/agent"
 	"github.com/NarForDev/suki/internal/ipc"
 	"github.com/NarForDev/suki/internal/store"
 	"github.com/NarForDev/suki/internal/workspace"
@@ -92,6 +93,7 @@ type supervisor struct {
 	busy     atomic.Int64
 	server   *ipc.Server
 	handlers map[string]func(json.RawMessage) (any, error)
+	agents   *agent.Manager
 
 	loginMu sync.Mutex
 	login   *signIn // the latest sign-in, finished or not
@@ -130,9 +132,18 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	if err != nil {
 		return err
 	}
+	// Turns left running by a crashed supervisor cannot continue: their
+	// app-servers died with it.
+	if n, err := db.RecoverTurns(time.Now()); err != nil {
+		return err
+	} else if n > 0 {
+		log.Printf("marked %d interrupted turn(s) as lost", n)
+	}
 	s := &supervisor{cfg: cfg, store: db, ws: ws, startedAt: time.Now(), stop: make(chan struct{}), ops: ops}
+	s.agents = agent.New(agent.Config{Store: db, Codex: cfg.Codex, SukiVersion: cfg.Version, Ops: ops, Track: s.track})
 	s.handlers = s.taskHandlers()
 	maps.Copy(s.handlers, s.codexHandlers())
+	maps.Copy(s.handlers, s.agentHandlers())
 	runID, err := db.StartRun(os.Getpid(), cfg.Version, s.startedAt)
 	if err != nil {
 		return err
@@ -169,6 +180,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 
 	err = s.wait(ctx, server, served)
 	cancelOps()
+	s.agents.Wait() // running turns end, closing their followers' streams
 	server.Close(5 * time.Second)
 	<-reconciled
 	log.Printf("supervisor stopped")

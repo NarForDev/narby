@@ -187,3 +187,88 @@ func TestCancelInterruptsBlockedCall(t *testing.T) {
 		t.Fatalf("cancel did not interrupt: err=%v after %v", err, time.Since(started))
 	}
 }
+
+func streamHandler(stopped chan<- error) Handler {
+	return func(method string, params json.RawMessage) (any, error) {
+		switch method {
+		case "count":
+			return Stream(func(send func(any) error) error {
+				for i := 1; i <= 3; i++ {
+					if err := send(i); err != nil {
+						return err
+					}
+				}
+				return nil
+			}), nil
+		case "fail":
+			return Stream(func(send func(any) error) error {
+				_ = send("partial")
+				return Errorf("boom", "failed mid-stream")
+			}), nil
+		case "forever":
+			return Stream(func(send func(any) error) error {
+				for {
+					if err := send("tick"); err != nil {
+						stopped <- err
+						return err
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+			}), nil
+		}
+		return testHandler(method, params)
+	}
+}
+
+func TestStreamDeliversEventsThenResult(t *testing.T) {
+	_, path := serve(t, streamHandler(nil))
+	client := dial(t, path)
+	var got []string
+	err := client.Stream(context.Background(), "count", nil, func(e json.RawMessage) error {
+		got = append(got, string(e))
+		return nil
+	})
+	if err != nil || strings.Join(got, ",") != "1,2,3" {
+		t.Fatalf("events %v, err %v", got, err)
+	}
+	if err := client.Call(context.Background(), "echo", "after", nil); err != nil {
+		t.Fatalf("connection unusable after a stream: %v", err)
+	}
+}
+
+func TestStreamErrorAfterEvents(t *testing.T) {
+	_, path := serve(t, streamHandler(nil))
+	client := dial(t, path)
+	var got []string
+	err := client.Stream(context.Background(), "fail", nil, func(e json.RawMessage) error {
+		got = append(got, string(e))
+		return nil
+	})
+	var ipcErr *Error
+	if !errors.As(err, &ipcErr) || ipcErr.Code != "boom" || len(got) != 1 {
+		t.Fatalf("events %v, err %v", got, err)
+	}
+}
+
+func TestCallRejectsAStream(t *testing.T) {
+	_, path := serve(t, streamHandler(nil))
+	if err := dial(t, path).Call(context.Background(), "count", nil, nil); err == nil || !strings.Contains(err.Error(), "unexpected stream") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestStreamEndsWhenClientLeaves(t *testing.T) {
+	stopped := make(chan error, 1)
+	_, path := serve(t, streamHandler(stopped))
+	client := dial(t, path)
+	leave := errors.New("leaving")
+	if err := client.Stream(context.Background(), "forever", nil, func(json.RawMessage) error { return leave }); !errors.Is(err, leave) {
+		t.Fatalf("got %v", err)
+	}
+	client.Close()
+	select {
+	case <-stopped:
+	case <-time.After(15 * time.Second):
+		t.Fatal("server kept streaming to a closed connection")
+	}
+}

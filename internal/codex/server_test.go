@@ -19,7 +19,7 @@ func start(t *testing.T, opts codextest.Options, notify func(Notification)) *Ser
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	s, err := Start(ctx, codextest.Command(t, opts), "test", notify)
+	s, err := Start(ctx, Options{Command: codextest.Command(t, opts), SukiVersion: "test", Notify: notify})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestDeviceCodeSignIn(t *testing.T) {
 
 func TestStartRejectsUnsupportedVersions(t *testing.T) {
 	for _, version := range []string{"0.158.9", "garbage"} {
-		_, err := Start(context.Background(), codextest.Command(t, codextest.Options{Version: version}), "test", nil)
+		_, err := Start(context.Background(), Options{Command: codextest.Command(t, codextest.Options{Version: version})})
 		if !errors.Is(err, ErrUnsupported) {
 			t.Errorf("version %q: %v", version, err)
 		}
@@ -79,7 +79,7 @@ func TestStartRejectsUnsupportedVersions(t *testing.T) {
 }
 
 func TestStartReportsMissingCodex(t *testing.T) {
-	if _, err := Start(context.Background(), []string{"suki-no-such-codex"}, "test", nil); !errors.Is(err, ErrNotInstalled) {
+	if _, err := Start(context.Background(), Options{Command: []string{"suki-no-such-codex"}}); !errors.Is(err, ErrNotInstalled) {
 		t.Fatalf("got %v", err)
 	}
 }
