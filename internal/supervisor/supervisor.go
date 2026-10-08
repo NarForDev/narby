@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -37,6 +38,9 @@ type Config struct {
 	Dir         string
 	Version     string
 	IdleTimeout time.Duration
+	// Codex is the command that starts `codex app-server`; nil means
+	// codex.DefaultCommand. Tests substitute a fake.
+	Codex []string
 }
 
 // Status is the "status" response: identity, health, and resource use.
@@ -88,6 +92,9 @@ type supervisor struct {
 	busy     atomic.Int64
 	server   *ipc.Server
 	handlers map[string]func(json.RawMessage) (any, error)
+
+	loginMu sync.Mutex
+	login   *signIn // the latest sign-in, finished or not
 }
 
 // Run serves until ctx is cancelled, a client requests shutdown, or no client
@@ -125,6 +132,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	}
 	s := &supervisor{cfg: cfg, store: db, ws: ws, startedAt: time.Now(), stop: make(chan struct{}), ops: ops}
 	s.handlers = s.taskHandlers()
+	maps.Copy(s.handlers, s.codexHandlers())
 	runID, err := db.StartRun(os.Getpid(), cfg.Version, s.startedAt)
 	if err != nil {
 		return err
