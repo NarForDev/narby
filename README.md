@@ -3,11 +3,12 @@
 Suki is a local-first Go CLI and terminal interface for personal coding agents,
 isolated task workspaces, and review workflows.
 
-**Status: Codex sign-in (Phase 3, in progress).** The executable, terminal interface,
-read-only runtime discovery, searchable 74-feature product catalog, the local
-supervisor with its SQLite state, CLI repository/task/worktree management, and
-Codex sign-in through Codex's app server are implemented. Agent execution, other
-providers, and integrations are planned. The interface does not pretend these
+**Status: Codex chat with approvals (Phase 3, in progress).** The executable, terminal
+interface, read-only runtime discovery, searchable 74-feature product catalog, the
+local supervisor with its SQLite state, CLI repository/task/worktree management,
+Codex sign-in, and Codex turns in task worktrees with streaming output and
+approvals are implemented. Stopping a turn, diffs, checks, other providers, and
+integrations are planned. The interface does not pretend these
 features work. See the [Phase 1](docs/phase-1-design.md),
 [Phase 2](docs/phase-2-design.md) and [Phase 3](docs/phase-3-design.md) designs.
 
@@ -50,6 +51,19 @@ suki codex logout
 
 Codex runs the sign-in and stores the credentials; Suki only sees the account
 type, plan and email that Codex reports.
+
+```sh
+suki chat 1 "add a test for the login timeout"   # Codex works in task 1's worktree; output streams
+suki chat 1                           # show the latest turn; follow it if still running
+suki chat 1 "..." --detach            # send and return; --json streams one event per line
+suki approvals                        # requests waiting for an answer
+suki approve 3                        # allow; or: suki deny 3 [--cancel-turn]
+```
+
+Codex may edit files inside the task's worktree; network access is off. It asks
+before anything else, such as a command that needs the network. In a terminal,
+`chat` asks inline; otherwise answer with `approve` or `deny`. Closing `chat` does
+not stop the agent.
 
 Worktrees live under `%LOCALAPPDATA%\suki\wt`. Your main checkout is never
 modified. Repository git hooks run as they would for plain git.

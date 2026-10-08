@@ -12,6 +12,8 @@ import (
 	"time"
 )
 
+var errClientGone = errors.New("client disconnected")
+
 // Handler answers one request. Returning an *Error sends its code; any other
 // error is reported as "internal".
 type Handler func(method string, params json.RawMessage) (any, error)
@@ -139,7 +141,7 @@ func (s *Server) serveConn(conn net.Conn) {
 			}
 			continue
 		}
-		if !s.write(conn, s.dispatch(req)) {
+		if !s.write(conn, s.dispatch(conn, req)) {
 			return
 		}
 	}
@@ -156,8 +158,9 @@ func checkHello(req Request) *Error {
 	return nil
 }
 
-// dispatch runs the handler; a panic becomes an "internal" error response.
-func (s *Server) dispatch(req Request) (resp Response) {
+// dispatch runs the handler, and a returned Stream; a panic becomes an
+// "internal" error response.
+func (s *Server) dispatch(conn net.Conn, req Request) (resp Response) {
 	defer func() {
 		if r := recover(); r != nil {
 			log.Printf("panic handling %q: %v\n%s", req.Method, r, debug.Stack())
@@ -165,6 +168,18 @@ func (s *Server) dispatch(req Request) (resp Response) {
 		}
 	}()
 	value, err := s.handle(req.Method, req.Params)
+	if stream, ok := value.(Stream); ok && err == nil {
+		value, err = struct{}{}, stream(func(event any) error {
+			data, err := json.Marshal(event)
+			if err != nil {
+				return err
+			}
+			if !s.write(conn, Response{ID: req.ID, Event: data}) {
+				return errClientGone
+			}
+			return nil
+		})
+	}
 	if err != nil {
 		var ipcErr *Error
 		if !errors.As(err, &ipcErr) {

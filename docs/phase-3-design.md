@@ -13,7 +13,7 @@ stay `planned` in the catalog until their full descriptions are met.
 | --- | --- |
 | Interface | Streaming CLI commands; no TUI chat view yet |
 | Protocol | `codex app-server` over stdio: JSON-RPC, one message per line, no `jsonrpc` field |
-| Processes | One app-server per active session, inside the supervisor's Job Object |
+| Processes | One app-server per turn, inside the supervisor's Job Object; the next turn resumes the thread |
 | Authentication | Owned by Codex (`account/read`, `account/login/start`); Suki never sees a token |
 | Safety default | `approvalPolicy: on-request`, sandbox `workspace-write` rooted at the worktree, network off |
 | Refused | `danger-full-access` and approval policy `never` |
@@ -60,18 +60,19 @@ otherwise approvals wait for `suki approve` or `suki deny`.
 | `internal/git` | Adds diff against a base and worktree fingerprints |
 | `internal/store` | Sessions, turns, events, approvals, checks, check runs (migration 3) |
 | `internal/supervisor` | Request validation, task rules, busy tracking, wiring |
-| `internal/ipc` | Adds event streaming on a connection (protocol 2) |
+| `internal/ipc` | Adds event streaming on a connection (additive, so protocol 1 still) |
 | `internal/cli` | Commands, streaming output, approval prompts |
 
-Each session has one coordinator goroutine. It is the only writer of that
-session's state: IPC requests and Codex messages arrive in its inbox, and it
-persists a change before publishing it to clients.
+Each session has one lock guarding its state. A change is stored, then
+published to followers, under that lock, so stored sequence and delivery order
+agree. The lock is never held while waiting on Codex, whose replies arrive on
+the same goroutine that delivers its notifications.
 
 ## Records
 
 | Table | Fields |
 | --- | --- |
-| `sessions` | task (unique), provider, Codex thread id, state |
+| `sessions` | task (unique), provider, Codex thread id |
 | `turns` | session, Codex turn id, prompt, state, error, start and end times |
 | `events` | sequence, session, turn, type, JSON payload (at most 64 KiB) |
 | `approvals` | turn, kind (command or file change), JSON-RPC request id, command, cwd, reason, state |
@@ -84,9 +85,9 @@ bounded in-memory buffer for live clients.
 
 ## States
 
-Session: `idle -> running -> idle`, or `failed` when its app-server exits
-unexpectedly; the next message starts a new app-server and resumes the thread.
-Turn: `running -> completed | interrupted | failed`, or `lost` when the
+A session is running while one of its turns is; this is not stored. Each
+turn starts its own app-server and stops it when the turn ends; the next turn
+resumes the thread, or starts a new one if Codex cannot find it. Turn: `running -> completed | interrupted | failed`, or `lost` when the
 supervisor stopped during it. Approval: `pending -> accepted | declined |
 cancelled`, or `expired` when its turn ends or its app-server exits first.
 
@@ -188,9 +189,11 @@ only with `SUKI_LIVE_CODEX=1` and never in CI.
 
 ## Delivery
 
-Six pull requests into `dev`: (a) Codex client, fake server, `codex`
-commands; (b) sessions, events, streaming and `chat`; (c) approvals; (d) stop,
-resume and recovery; (e) diff; (f) checks.
+Pull requests into `dev`: (a) Codex client, fake server, `codex` commands
+(done); (b+c) sessions, events, streaming, `chat` and approvals, together
+because a chat without approvals cannot answer Codex's requests (done); (d)
+stop and interrupt; (e) diff; (f) checks. Startup recovery (running turns
+become `lost`, pending approvals `expired`) shipped with (b+c).
 
 ## Known limits
 

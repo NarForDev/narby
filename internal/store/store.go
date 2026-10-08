@@ -68,6 +68,43 @@ var migrations = []string{
 		updated_at  INTEGER NOT NULL
 	);
 	CREATE UNIQUE INDEX one_live_workspace ON workspaces(task_id) WHERE state NOT IN ('removed', 'failed');`,
+	`CREATE TABLE sessions (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		task_id    INTEGER NOT NULL UNIQUE REFERENCES tasks(id) ON DELETE CASCADE,
+		provider   TEXT    NOT NULL,
+		thread_id  TEXT    NOT NULL DEFAULT '', -- the provider's conversation, once started
+		created_at INTEGER NOT NULL
+	);
+	CREATE TABLE turns (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+		codex_id   TEXT    NOT NULL DEFAULT '',
+		prompt     TEXT    NOT NULL,
+		state      TEXT    NOT NULL CHECK (state IN ('running', 'completed', 'interrupted', 'failed', 'lost')),
+		error      TEXT    NOT NULL DEFAULT '',
+		started_at INTEGER NOT NULL,
+		ended_at   INTEGER
+	);
+	CREATE TABLE events (
+		seq        INTEGER PRIMARY KEY AUTOINCREMENT, -- clients resume from a sequence: never reuse
+		session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+		turn_id    INTEGER REFERENCES turns(id) ON DELETE CASCADE,
+		type       TEXT    NOT NULL,
+		data       TEXT    NOT NULL,
+		at         INTEGER NOT NULL
+	);
+	CREATE INDEX events_by_session ON events(session_id, seq);
+	CREATE TABLE approvals (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT, -- users type these ids: never reuse
+		turn_id    INTEGER NOT NULL REFERENCES turns(id) ON DELETE CASCADE,
+		kind       TEXT    NOT NULL CHECK (kind IN ('command', 'file_change')),
+		detail     TEXT    NOT NULL,
+		cwd        TEXT    NOT NULL DEFAULT '',
+		reason     TEXT    NOT NULL DEFAULT '',
+		state      TEXT    NOT NULL CHECK (state IN ('pending', 'accepted', 'declined', 'cancelled', 'expired')),
+		created_at INTEGER NOT NULL,
+		decided_at INTEGER
+	);`,
 }
 
 type Store struct {

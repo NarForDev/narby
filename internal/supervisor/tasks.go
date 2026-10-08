@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/NarForDev/suki/internal/agent"
 	"github.com/NarForDev/suki/internal/codex"
 	"github.com/NarForDev/suki/internal/git"
 	"github.com/NarForDev/suki/internal/ipc"
@@ -130,6 +131,10 @@ func translate(err error) error {
 		return ipc.Errorf("codex_missing", "%v", err)
 	case errors.Is(err, codex.ErrUnsupported):
 		return ipc.Errorf("unsupported", "%v", err)
+	case errors.Is(err, agent.ErrConflict):
+		return ipc.Errorf("conflict", "%s", strings.Replace(err.Error(), agent.ErrConflict.Error()+": ", "", 1))
+	case errors.Is(err, agent.ErrLagged):
+		return ipc.Errorf("lagged", "%v", err)
 	}
 	return err
 }
@@ -322,6 +327,10 @@ func (s *supervisor) startTask(p taskStartParams) (any, error) {
 }
 
 func (s *supervisor) finishTask(p idParams) (any, error) {
+	if err := s.agents.Hold(p.ID); err != nil {
+		return nil, err
+	}
+	defer s.agents.Release(p.ID)
 	if err := s.store.FinishTask(p.ID, time.Now()); err != nil {
 		return nil, fmt.Errorf("task %d: %w", p.ID, err)
 	}
@@ -355,6 +364,10 @@ func (s *supervisor) removeWorkspace(p workspaceRemoveParams) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("task %d: %w", p.ID, err)
 	}
+	if err := s.agents.Hold(task.ID); err != nil {
+		return nil, err
+	}
+	defer s.agents.Release(task.ID)
 	defer s.track()()
 	if err := s.ws.Remove(s.ops, task, p.DiscardIgnored); err != nil {
 		return nil, err

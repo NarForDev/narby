@@ -21,19 +21,39 @@ const schemaDir = "testdata/schema"
 // schemaTypes pairs each message type Suki sends or decodes with its file in
 // the output of `codex app-server generate-json-schema`.
 var schemaTypes = map[string]any{
-	"v1/InitializeParams.json":                  initializeParams{},
-	"v1/InitializeResponse.json":                initializeResponse{},
-	"v2/GetAccountParams.json":                  getAccountParams{},
-	"v2/GetAccountResponse.json":                AccountStatus{},
-	"v2/LoginAccountParams.json":                loginAccountParams{},
-	"v2/LoginAccountResponse.json":              Login{},
-	"v2/AccountLoginCompletedNotification.json": LoginCompleted{},
+	"v1/InitializeParams.json":                     initializeParams{},
+	"v1/InitializeResponse.json":                   initializeResponse{},
+	"v2/GetAccountParams.json":                     getAccountParams{},
+	"v2/GetAccountResponse.json":                   AccountStatus{},
+	"v2/LoginAccountParams.json":                   loginAccountParams{},
+	"v2/LoginAccountResponse.json":                 Login{},
+	"v2/AccountLoginCompletedNotification.json":    LoginCompleted{},
+	"v2/ThreadStartParams.json":                    threadStartParams{},
+	"v2/ThreadResumeParams.json":                   threadResumeParams{},
+	"v2/ThreadStartResponse.json":                  threadResponse{},
+	"v2/TurnStartParams.json":                      turnStartParams{},
+	"v2/TurnStartResponse.json":                    turnResponse{},
+	"v2/WindowsSandboxReadinessResponse.json":      readinessResponse{},
+	"v2/ItemStartedNotification.json":              ItemNotification{},
+	"v2/ItemCompletedNotification.json":            ItemNotification{},
+	"v2/AgentMessageDeltaNotification.json":        Delta{},
+	"v2/TurnCompletedNotification.json":            TurnNotification{},
+	"v2/ErrorNotification.json":                    ErrorNotification{},
+	"v2/ServerRequestResolvedNotification.json":    RequestResolved{},
+	"CommandExecutionRequestApprovalParams.json":   CommandApproval{},
+	"CommandExecutionRequestApprovalResponse.json": ApprovalDecision{},
+	"FileChangeRequestApprovalParams.json":         FileChangeApproval{},
+	"FileChangeRequestApprovalResponse.json":       ApprovalDecision{},
 }
 
 // usedMethods is every method Suki sends or handles.
 var usedMethods = []string{
 	"request initialize", "request account/read", "request account/login/start", "request account/logout",
+	"request thread/start", "request thread/resume", "request turn/start", "request windowsSandbox/readiness",
 	"client-notification initialized", "notification account/login/completed",
+	"notification item/started", "notification item/completed", "notification item/agentMessage/delta",
+	"notification turn/completed", "notification error", "notification serverRequest/resolved",
+	"server-request item/commandExecution/requestApproval", "server-request item/fileChange/requestApproval",
 }
 
 // TestSchemaMatchesCodex checks Suki's messages against a committed slice of
@@ -86,6 +106,14 @@ func checkFields(t *testing.T, path string, schema, defs map[string]any, typ ref
 		inner := field.Type
 		if inner.Kind() == reflect.Pointer {
 			inner = inner.Elem()
+		}
+		if inner.Kind() == reflect.Slice {
+			inner = inner.Elem()
+			for _, v := range variants(prop, defs) {
+				if items, ok := v["items"].(map[string]any); ok {
+					prop = items
+				}
+			}
 		}
 		if inner.Kind() == reflect.Struct {
 			checkFields(t, path+"."+name, prop, defs, inner)

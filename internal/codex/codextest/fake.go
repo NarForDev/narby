@@ -1,6 +1,15 @@
 // Package codextest is a scripted stand-in for `codex app-server`, so tests
 // never start the real Codex or make inference requests. The fake is the test
 // binary itself, re-executed: a package's TestMain must call Main first.
+//
+// A turn follows a script chosen by words in its prompt:
+//
+//	(default)  streams a message, reports a web search, completes
+//	"run"      asks to approve `go test ./...`, then runs it or not
+//	"edit"     asks to approve a change to main.go
+//	"resolve"  asks to approve a command, then withdraws the request
+//	"fail"     reports a model error and fails the turn
+//	"crash"    exits in the middle of the turn
 package codextest
 
 import (
@@ -9,7 +18,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 const marker = "suki-fake-codex"
@@ -24,6 +36,13 @@ type Options struct {
 	// StateFile holds the sign-in state, so it survives across processes as
 	// Codex's own credentials do.
 	StateFile string
+	// Sandbox is the Windows sandbox readiness reported; "ready" if empty.
+	Sandbox string
+	// ResumeFails makes thread/resume fail, as for a deleted conversation.
+	ResumeFails bool
+	// LogFile, if set, receives every request the fake gets, one JSON object
+	// per line; see ReadLog.
+	LogFile string
 }
 
 // Command returns the command that runs a fake app-server with opts. Unset
@@ -42,11 +61,27 @@ func Command(t testing.TB, opts Options) []string {
 	return []string{os.Args[0], marker, string(encoded)}
 }
 
-// SignIn marks the fake's state file as signed in.
-func SignIn(t testing.TB, stateFile string) {
-	if err := os.WriteFile(stateFile, []byte("signed-in"), 0o600); err != nil {
+// Logged is one request the fake received.
+type Logged struct {
+	Method string          `json:"method"`
+	Params json.RawMessage `json:"params"`
+}
+
+// ReadLog returns the requests logged to path, oldest first.
+func ReadLog(t testing.TB, path string) []Logged {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
+	var logged []Logged
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		var l Logged
+		if line != "" && json.Unmarshal([]byte(line), &l) == nil {
+			logged = append(logged, l)
+		}
+	}
+	return logged
 }
 
 // Main serves as a fake app-server and exits if this process was started by
@@ -60,77 +95,271 @@ func Main() {
 		fmt.Fprintln(os.Stderr, "bad fake options:", err)
 		os.Exit(2)
 	}
-	serve(opts)
+	f := &fake{opts: opts, out: json.NewEncoder(os.Stdout), waiting: map[string]chan json.RawMessage{}}
+	f.serve()
 	os.Exit(0)
 }
 
-type request struct {
+type message struct {
 	ID     json.RawMessage `json:"id"`
 	Method string          `json:"method"`
 	Params json.RawMessage `json:"params"`
+	Result json.RawMessage `json:"result"`
+	Error  json.RawMessage `json:"error"`
 }
 
-func serve(opts Options) {
-	out := json.NewEncoder(os.Stdout)
-	send := func(v map[string]any) { _ = out.Encode(v) }
-	reply := func(id json.RawMessage, result any) { send(map[string]any{"id": id, "result": result}) }
-	notify := func(method string, params any) {
-		send(map[string]any{"method": method, "params": params, "emittedAtMs": 1})
-	}
-	signedIn := func() bool {
-		data, _ := os.ReadFile(opts.StateFile)
-		return string(data) == "signed-in"
-	}
+type fake struct {
+	opts Options
 
+	mu      sync.Mutex
+	out     *json.Encoder
+	next    int
+	waiting map[string]chan json.RawMessage // our requests awaiting Suki's reply
+	thread  string
+}
+
+func (f *fake) send(v map[string]any) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	_ = f.out.Encode(v)
+}
+
+func (f *fake) reply(id json.RawMessage, result any) {
+	f.send(map[string]any{"id": id, "result": result})
+}
+
+func (f *fake) notify(method string, params any) {
+	f.send(map[string]any{"method": method, "params": params, "emittedAtMs": 1})
+}
+
+// ask sends a request to Suki and waits for the reply's result; an error
+// reply returns nil.
+func (f *fake) ask(method string, params map[string]any) (string, json.RawMessage) {
+	f.mu.Lock()
+	f.next++
+	id := fmt.Sprintf("srv-%d", f.next)
+	reply := make(chan json.RawMessage, 1)
+	f.waiting[`"`+id+`"`] = reply
+	f.mu.Unlock()
+	f.send(map[string]any{"id": id, "method": method, "params": params})
+	return id, <-reply
+}
+
+func (f *fake) log(m message) {
+	if f.opts.LogFile == "" {
+		return
+	}
+	line, _ := json.Marshal(Logged{Method: m.Method, Params: m.Params})
+	file, err := os.OpenFile(f.opts.LogFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err == nil {
+		file.Write(append(line, '\n'))
+		file.Close()
+	}
+}
+
+func (f *fake) serve() {
 	in := bufio.NewScanner(os.Stdin)
 	in.Buffer(make([]byte, 64<<10), 16<<20)
 	for in.Scan() {
-		var req request
-		if json.Unmarshal(in.Bytes(), &req) != nil || req.ID == nil {
-			continue // notifications, and replies to requests the fake never sends
+		var m message
+		if json.Unmarshal(in.Bytes(), &m) != nil || m.ID == nil {
+			continue // notifications such as initialized
 		}
+		if m.Method == "" { // Suki's reply to one of our requests
+			f.mu.Lock()
+			reply, ok := f.waiting[string(m.ID)]
+			delete(f.waiting, string(m.ID))
+			f.mu.Unlock()
+			if ok {
+				if m.Error != nil {
+					reply <- nil
+				} else {
+					reply <- m.Result
+				}
+			}
+			continue
+		}
+		f.log(m)
 		// Like the real server, interleave unrelated notifications.
-		notify("remoteControl/status/changed", map[string]any{"status": "disabled"})
-		switch req.Method {
-		case "initialize":
-			reply(req.ID, map[string]any{
-				"userAgent": "suki/" + opts.Version + " (fake)", "codexHome": filepath.Dir(opts.StateFile),
-				"platformFamily": "test", "platformOs": "test",
-			})
-		case "account/read":
-			var account any
-			if signedIn() {
-				account = map[string]any{"type": "chatgpt", "email": "dev@example.test", "planType": "plus"}
-			}
-			reply(req.ID, map[string]any{"account": account, "requiresOpenaiAuth": true})
-		case "account/login/start":
-			var p struct {
-				Type string `json:"type"`
-			}
-			_ = json.Unmarshal(req.Params, &p)
-			id := fmt.Sprintf("login-%d", os.Getpid()) // unique, as Codex's are
-			login := map[string]any{"type": p.Type, "loginId": id}
-			if p.Type == "chatgptDeviceCode" {
-				login["verificationUrl"], login["userCode"] = "https://auth.example.test/device", "ABCD-1234"
-			} else {
-				login["authUrl"] = "https://auth.example.test/login"
-			}
-			reply(req.ID, login)
-			if opts.LoginPending {
-				continue
-			}
-			done := map[string]any{"loginId": id, "success": opts.LoginError == "", "error": nil}
-			if opts.LoginError != "" {
-				done["error"] = opts.LoginError
-			} else {
-				_ = os.WriteFile(opts.StateFile, []byte("signed-in"), 0o600)
-			}
-			notify("account/login/completed", done)
-		case "account/logout":
-			_ = os.Remove(opts.StateFile)
-			reply(req.ID, map[string]any{})
-		default:
-			send(map[string]any{"id": req.ID, "error": map[string]any{"code": -32600, "message": "unknown variant `" + req.Method + "`"}})
-		}
+		f.notify("remoteControl/status/changed", map[string]any{"status": "disabled"})
+		f.handle(m)
 	}
+}
+
+func (f *fake) handle(m message) {
+	switch m.Method {
+	case "initialize":
+		f.reply(m.ID, map[string]any{
+			"userAgent": "suki/" + f.opts.Version + " (fake)", "codexHome": filepath.Dir(f.opts.StateFile),
+			"platformFamily": "test", "platformOs": "test",
+		})
+	case "account/read":
+		var account any
+		if data, _ := os.ReadFile(f.opts.StateFile); string(data) == "signed-in" {
+			account = map[string]any{"type": "chatgpt", "email": "dev@example.test", "planType": "plus"}
+		}
+		f.reply(m.ID, map[string]any{"account": account, "requiresOpenaiAuth": true})
+	case "account/login/start":
+		f.login(m)
+	case "account/logout":
+		_ = os.Remove(f.opts.StateFile)
+		f.reply(m.ID, map[string]any{})
+	case "windowsSandbox/readiness":
+		status := f.opts.Sandbox
+		if status == "" {
+			status = "ready"
+		}
+		f.reply(m.ID, map[string]any{"status": status})
+	case "thread/start":
+		f.thread = fmt.Sprintf("thread-%d", os.Getpid())
+		f.reply(m.ID, map[string]any{"thread": map[string]any{"id": f.thread}})
+	case "thread/resume":
+		var p struct {
+			ThreadID string `json:"threadId"`
+		}
+		_ = json.Unmarshal(m.Params, &p)
+		if f.opts.ResumeFails {
+			f.send(map[string]any{"id": m.ID, "error": map[string]any{"code": -32600, "message": "no rollout found for thread id " + p.ThreadID}})
+			return
+		}
+		f.thread = p.ThreadID
+		f.reply(m.ID, map[string]any{"thread": map[string]any{"id": f.thread}})
+	case "turn/start":
+		var p struct {
+			Input []struct {
+				Text string `json:"text"`
+			} `json:"input"`
+			Cwd string `json:"cwd"`
+		}
+		_ = json.Unmarshal(m.Params, &p)
+		prompt := ""
+		if len(p.Input) > 0 {
+			prompt = p.Input[0].Text
+		}
+		turn := fmt.Sprintf("turn-%d", time.Now().UnixNano())
+		f.reply(m.ID, map[string]any{"turn": map[string]any{"id": turn, "status": "inProgress", "items": []any{}}})
+		go f.runTurn(turn, prompt, p.Cwd)
+	default:
+		f.send(map[string]any{"id": m.ID, "error": map[string]any{"code": -32600, "message": "unknown variant `" + m.Method + "`"}})
+	}
+}
+
+func (f *fake) login(m message) {
+	var p struct {
+		Type string `json:"type"`
+	}
+	_ = json.Unmarshal(m.Params, &p)
+	id := fmt.Sprintf("login-%d", os.Getpid()) // unique, as Codex's are
+	login := map[string]any{"type": p.Type, "loginId": id}
+	if p.Type == "chatgptDeviceCode" {
+		login["verificationUrl"], login["userCode"] = "https://auth.example.test/device", "ABCD-1234"
+	} else {
+		login["authUrl"] = "https://auth.example.test/login"
+	}
+	f.reply(m.ID, login)
+	if f.opts.LoginPending {
+		return
+	}
+	done := map[string]any{"loginId": id, "success": f.opts.LoginError == "", "error": nil}
+	if f.opts.LoginError != "" {
+		done["error"] = f.opts.LoginError
+	} else {
+		_ = os.WriteFile(f.opts.StateFile, []byte("signed-in"), 0o600)
+	}
+	f.notify("account/login/completed", done)
+}
+
+func (f *fake) item(event string, item map[string]any) {
+	f.notify(event, map[string]any{"threadId": f.thread, "turnId": "t", "item": item, "startedAtMs": 1, "completedAtMs": 1})
+}
+
+func (f *fake) message(text string) {
+	f.item("item/started", map[string]any{"type": "agentMessage", "id": "msg-1", "text": ""})
+	half := len(text) / 2
+	for _, part := range []string{text[:half], text[half:]} {
+		f.notify("item/agentMessage/delta", map[string]any{"threadId": f.thread, "turnId": "t", "itemId": "msg-1", "delta": part})
+	}
+	f.item("item/completed", map[string]any{"type": "agentMessage", "id": "msg-1", "text": text})
+}
+
+func (f *fake) complete(turn, status, errMessage string) {
+	t := map[string]any{"id": turn, "status": status, "items": []any{}}
+	if errMessage != "" {
+		t["error"] = map[string]any{"message": errMessage}
+	}
+	f.notify("turn/completed", map[string]any{"threadId": f.thread, "turn": t})
+}
+
+func decision(result json.RawMessage) string {
+	var d struct {
+		Decision string `json:"decision"`
+	}
+	_ = json.Unmarshal(result, &d)
+	return d.Decision
+}
+
+func (f *fake) runTurn(turn, prompt, cwd string) {
+	f.notify("turn/started", map[string]any{"threadId": f.thread, "turn": map[string]any{"id": turn, "status": "inProgress", "items": []any{}}})
+	f.item("item/completed", map[string]any{"type": "reasoning", "id": "r-1", "summary": []string{"Planning the change"}})
+	switch {
+	case strings.Contains(prompt, "crash"):
+		f.notify("item/agentMessage/delta", map[string]any{"threadId": f.thread, "turnId": turn, "itemId": "msg-1", "delta": "Start"})
+		time.Sleep(50 * time.Millisecond)
+		os.Exit(3)
+	case strings.Contains(prompt, "fail"):
+		f.notify("error", map[string]any{"threadId": f.thread, "turnId": turn, "willRetry": false, "error": map[string]any{"message": "model unavailable"}})
+		f.complete(turn, "failed", "model unavailable")
+		return
+	case strings.Contains(prompt, "resolve"):
+		command := map[string]any{"type": "commandExecution", "id": "cmd-1", "command": "curl example.test", "cwd": cwd, "status": "inProgress", "commandActions": []any{}}
+		f.item("item/started", command)
+		go f.ask("item/commandExecution/requestApproval", map[string]any{"threadId": f.thread, "turnId": turn, "itemId": "cmd-1", "command": "curl example.test", "cwd": cwd, "startedAtMs": 1})
+		time.Sleep(100 * time.Millisecond)
+		f.mu.Lock()
+		var pending string
+		for id := range f.waiting {
+			pending = id
+		}
+		f.mu.Unlock()
+		f.notify("serverRequest/resolved", map[string]any{"threadId": f.thread, "requestId": json.RawMessage(pending)})
+		f.complete(turn, "completed", "")
+		return
+	case strings.Contains(prompt, "run"):
+		command := map[string]any{"type": "commandExecution", "id": "cmd-1", "command": "go test ./...", "cwd": cwd, "status": "inProgress", "commandActions": []any{}}
+		f.item("item/started", command)
+		_, result := f.ask("item/commandExecution/requestApproval", map[string]any{
+			"threadId": f.thread, "turnId": turn, "itemId": "cmd-1", "command": "go test ./...", "cwd": cwd,
+			"reason": "run the tests", "startedAtMs": 1,
+		})
+		switch decision(result) {
+		case "accept":
+			command["status"], command["exitCode"], command["durationMs"], command["aggregatedOutput"] = "completed", 0, 12, "ok  \texample\t0.01s\n"
+			f.item("item/completed", command)
+			f.message("Tests pass.")
+		case "cancel":
+			f.complete(turn, "interrupted", "")
+			return
+		default:
+			command["status"] = "declined"
+			f.item("item/completed", command)
+			f.message("Skipped the tests.")
+		}
+	case strings.Contains(prompt, "edit"):
+		change := map[string]any{"type": "fileChange", "id": "fc-1", "status": "inProgress", "changes": []any{
+			map[string]any{"path": "main.go", "kind": map[string]any{"type": "update"}, "diff": "@@ -1 +1 @@\n-old\n+new\n"},
+		}}
+		f.item("item/started", change)
+		_, result := f.ask("item/fileChange/requestApproval", map[string]any{
+			"threadId": f.thread, "turnId": turn, "itemId": "fc-1", "reason": "update main.go", "startedAtMs": 1,
+		})
+		change["status"] = "declined"
+		if decision(result) == "accept" {
+			change["status"] = "completed"
+		}
+		f.item("item/completed", change)
+	default:
+		f.message("Hello from fake codex.")
+		f.item("item/completed", map[string]any{"type": "webSearch", "id": "ws-1", "query": "golang worktrees"})
+	}
+	f.complete(turn, "completed", "")
 }

@@ -2,13 +2,16 @@ package supervisor
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/NarForDev/suki/internal/agent"
 	"github.com/NarForDev/suki/internal/codex"
 	"github.com/NarForDev/suki/internal/codex/codextest"
+	"github.com/NarForDev/suki/internal/store"
 )
 
 func TestMain(m *testing.M) {
@@ -104,7 +107,7 @@ func TestMissingCodexIsReported(t *testing.T) {
 }
 
 func TestFinishLoginReportsCancellationAndExit(t *testing.T) {
-	srv, err := codex.Start(context.Background(), codextest.Command(t, codextest.Options{}), "test", nil)
+	srv, err := codex.Start(context.Background(), codex.Options{Command: codextest.Command(t, codextest.Options{})})
 	must(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -115,4 +118,68 @@ func TestFinishLoginReportsCancellationAndExit(t *testing.T) {
 	if _, err := finishLogin(context.Background(), srv, nil, "x"); err == nil || !strings.Contains(err.Error(), "exited during sign-in") {
 		t.Fatalf("exited: %v", err)
 	}
+}
+
+func TestChatTurnWithApprovalOverIPC(t *testing.T) {
+	dir := stateDir(t)
+	serveWithCodex(t, dir, codextest.Command(t, codextest.Options{}))
+	var project ProjectView
+	must(t, call(t, dir, "project.add", projectAddParams{Path: newRepo(t, "")}, &project))
+	var task TaskView
+	must(t, call(t, dir, "task.create", taskCreateParams{Project: project.ID, Title: "Fix"}, &task))
+	if err := call(t, dir, "turn.start", turnStartParams{Task: task.ID, Text: "hello"}, nil); errCode(err) != "conflict" {
+		t.Fatalf("turn on a backlog task: %v", err)
+	}
+	must(t, call(t, dir, "task.start", taskStartParams{ID: task.ID}, &task))
+	if err := call(t, dir, "turn.start", turnStartParams{Task: task.ID, Text: "  "}, nil); errCode(err) != "bad_request" {
+		t.Fatalf("empty message: %v", err)
+	}
+
+	var started agent.Started
+	must(t, call(t, dir, "turn.start", turnStartParams{Task: task.ID, Text: "run the tests"}, &started))
+	client, err := Connect(context.Background(), dir, "test", func() error { return nil })
+	must(t, err)
+	defer client.Close()
+	var seen []string
+	var approvalID int64
+	err = client.Stream(context.Background(), "session.follow", followParams{Task: task.ID, After: started.After}, func(raw json.RawMessage) error {
+		var e store.Event
+		must(t, json.Unmarshal(raw, &e))
+		seen = append(seen, e.Type)
+		if e.Type != "approval" {
+			return nil
+		}
+		var pending []store.Approval
+		must(t, call(t, dir, "approval.list", nil, &pending))
+		if len(pending) != 1 || pending[0].TaskTitle != "Fix" || pending[0].Detail != "go test ./..." {
+			t.Errorf("pending: %+v", pending)
+		}
+		approvalID = pending[0].ID
+		if err := call(t, dir, "workspace.remove", workspaceRemoveParams{ID: task.ID}, nil); errCode(err) != "conflict" {
+			t.Errorf("removed a worktree mid-turn: %v", err)
+		}
+		if err := call(t, dir, "task.done", idParams{ID: task.ID}, nil); errCode(err) != "conflict" {
+			t.Errorf("finished a task mid-turn: %v", err)
+		}
+		if err := call(t, dir, "approval.decide", decideParams{ID: approvalID, Decision: "maybe"}, nil); errCode(err) != "bad_request" {
+			t.Errorf("bad decision: %v", err)
+		}
+		var decided store.Approval
+		must(t, call(t, dir, "approval.decide", decideParams{ID: approvalID, Decision: "accept"}, &decided))
+		if decided.State != "accepted" {
+			t.Errorf("decided: %+v", decided)
+		}
+		return nil
+	})
+	must(t, err)
+	if got := strings.Join(seen, " "); !strings.Contains(got, "approval approval.decided command") || !strings.HasSuffix(got, "turn.completed") {
+		t.Fatalf("events: %s", got)
+	}
+	if err := call(t, dir, "approval.decide", decideParams{ID: approvalID, Decision: "accept"}, nil); errCode(err) != "conflict" {
+		t.Fatalf("decided twice: %v", err)
+	}
+	if err := call(t, dir, "approval.decide", decideParams{ID: 999, Decision: "accept"}, nil); errCode(err) != "not_found" {
+		t.Fatalf("unknown approval: %v", err)
+	}
+	must(t, call(t, dir, "workspace.remove", workspaceRemoveParams{ID: task.ID}, nil)) // allowed once the turn ended
 }

@@ -23,7 +23,7 @@ func pipeConn(t *testing.T, notify func(Notification)) (*Conn, *peer) {
 	toCodex, fromSuki := io.Pipe()
 	fromCodex, toSuki := io.Pipe()
 	t.Cleanup(func() { toSuki.Close(); toCodex.Close() })
-	c := NewConn(fromCodex, fromSuki, notify)
+	c := NewConn(fromCodex, fromSuki, notify, nil)
 	in := bufio.NewScanner(toCodex)
 	in.Buffer(nil, maxLine)
 	return c, &peer{in: in, out: toSuki}

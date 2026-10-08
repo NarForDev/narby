@@ -53,10 +53,22 @@ type initializeResponse struct {
 	CodexHome string `json:"codexHome"`
 }
 
-// Start runs command (DefaultCommand unless testing), completes the
-// initialize handshake within ctx, and checks the version. notify receives
-// every notification and must not block.
-func Start(ctx context.Context, command []string, sukiVersion string, notify func(Notification)) (*Server, error) {
+// Options configure an app-server. Notify and Request are called from the
+// connection's reader and must not block; see NewConn.
+type Options struct {
+	Command     []string // DefaultCommand if empty
+	SukiVersion string
+	Notify      func(Notification)
+	Request     func(Request) bool
+}
+
+// Start runs the app-server, completes the initialize handshake within ctx,
+// and checks the version.
+func Start(ctx context.Context, opts Options) (*Server, error) {
+	command := opts.Command
+	if len(command) == 0 {
+		command = DefaultCommand
+	}
 	cmd := exec.Command(command[0], command[1:]...)
 	noConsole(cmd)
 	stdin, err := cmd.StdinPipe()
@@ -81,10 +93,10 @@ func Start(ctx context.Context, command []string, sukiVersion string, notify fun
 		return nil, fmt.Errorf("start codex: %w", err)
 	}
 	go func() { _ = s.tree.Wait(); close(s.exited) }()
-	s.Conn = NewConn(stdout, stdin, notify)
+	s.Conn = NewConn(stdout, stdin, opts.Notify, opts.Request)
 
 	var info initializeResponse
-	err = s.Call(ctx, "initialize", initializeParams{ClientInfo: clientInfo{Name: "suki", Title: "Suki", Version: sukiVersion}}, &info)
+	err = s.Call(ctx, "initialize", initializeParams{ClientInfo: clientInfo{Name: "suki", Title: "Suki", Version: opts.SukiVersion}}, &info)
 	if err == nil {
 		s.Version, s.CodexHome = agentVersion(info.UserAgent), info.CodexHome
 		err = checkVersion(s.Version, info.UserAgent)

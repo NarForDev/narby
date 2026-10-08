@@ -74,15 +74,8 @@ func (s *supervisor) codexHandlers() map[string]func(json.RawMessage) (any, erro
 	}
 }
 
-func (s *supervisor) codexCommand() []string {
-	if len(s.cfg.Codex) > 0 {
-		return s.cfg.Codex
-	}
-	return codex.DefaultCommand
-}
-
 func (s *supervisor) startCodex(ctx context.Context, notify func(codex.Notification)) (*codex.Server, error) {
-	return codex.Start(ctx, s.codexCommand(), s.cfg.Version, notify)
+	return codex.Start(ctx, codex.Options{Command: s.cfg.Codex, SukiVersion: s.cfg.Version, Notify: notify})
 }
 
 func readStatus(ctx context.Context, srv *codex.Server) (CodexStatus, error) {

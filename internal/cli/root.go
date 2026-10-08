@@ -20,7 +20,7 @@ func NewCommand(version string) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "suki",
 		Short:         "A local-first coding-agent workspace (foundation build)",
-		Long:          "Suki is a Go CLI/TUI foundation for personal coding agents.\nThe local supervisor runs; Codex sign-in goes through Codex itself. Agent execution is planned, not implemented.",
+		Long:          "Suki is a Go CLI/TUI foundation for personal coding agents.\nCodex agents run in task worktrees with `suki chat`; sign-in goes through Codex itself.",
 		Args:          cobra.NoArgs,
 		SilenceErrors: true,
 		SilenceUsage:  true,
@@ -50,7 +50,8 @@ func NewCommand(version string) *cobra.Command {
 		},
 	})
 	root.AddCommand(doctorCommand(), roadmapCommand(), statusCommand(version), supervisorCommand(version),
-		repoCommand(version), taskCommand(version), workspaceCommand(version), codexCommand(version))
+		repoCommand(version), taskCommand(version), workspaceCommand(version), codexCommand(version), chatCommand(version))
+	root.AddCommand(approvalCommands(version)...)
 	return root
 }
 

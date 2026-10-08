@@ -1,6 +1,7 @@
 // Package ipc is the local client/supervisor transport: newline-delimited JSON
 // requests and responses over a Unix-domain socket. Every connection starts
-// with a "hello" handshake that checks the protocol version.
+// with a "hello" handshake that checks the protocol version. A request may be
+// answered by a stream: event frames carrying its id, then the final response.
 package ipc
 
 import (
@@ -22,11 +23,18 @@ type Request struct {
 	Params json.RawMessage `json:"params,omitempty"`
 }
 
+// Response is a final reply, or, when Event is set, one event of a stream
+// that a final reply will end.
 type Response struct {
 	ID     int             `json:"id"`
+	Event  json.RawMessage `json:"event,omitempty"`
 	Result json.RawMessage `json:"result,omitempty"`
 	Error  *Error          `json:"error,omitempty"`
 }
+
+// Stream is a handler result that sends events until it returns. Its error,
+// if any, becomes the final response. send fails once the client is gone.
+type Stream func(send func(event any) error) error
 
 // Error is a failure reported by the other side of the connection.
 type Error struct {

@@ -91,7 +91,7 @@ func (m model) View() tea.View {
 		var b strings.Builder
 		fmt.Fprintf(&b, "SUKI %s\n\nFoundation\n\n", m.version)
 		b.WriteString("Go CLI/TUI initialized. All 74 product features remain planned.\n")
-		b.WriteString("Agent execution is not active. Manage repos and tasks with `suki repo` and `suki task`;\nsign in to Codex with `suki codex login`.\n\n")
+		b.WriteString("Manage repos and tasks with `suki repo` and `suki task`; sign in with\n`suki codex login` and talk to a task's agent with `suki chat`.\n\n")
 		b.WriteString("Executable availability (not authentication or connectivity):\n")
 		for _, check := range m.checks {
 			status := "missing"

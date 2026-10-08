@@ -22,6 +22,13 @@ type Notification struct {
 	Params json.RawMessage
 }
 
+// Request is a message from Codex that expects a reply, such as an approval.
+type Request struct {
+	ID     json.RawMessage
+	Method string
+	Params json.RawMessage
+}
+
 // RPCError is an error reply.
 type RPCError struct {
 	Code    int    `json:"code"`
@@ -45,15 +52,17 @@ type outgoing struct {
 	ID     any       `json:"id,omitempty"`
 	Method string    `json:"method,omitempty"`
 	Params any       `json:"params,omitempty"`
+	Result any       `json:"result,omitempty"`
 	Error  *RPCError `json:"error,omitempty"`
 }
 
 // Conn is one JSON-RPC connection. Calls may be made concurrently; writes are
-// serialized. A single goroutine reads, so notify must not block.
+// serialized. A single goroutine reads, so notify and request must not block.
 type Conn struct {
-	w      io.Writer
-	wmu    sync.Mutex
-	notify func(Notification)
+	w       io.Writer
+	wmu     sync.Mutex
+	notify  func(Notification)
+	request func(Request) bool
 
 	mu      sync.Mutex
 	next    int64
@@ -63,8 +72,11 @@ type Conn struct {
 }
 
 // NewConn reads messages from r until it fails or ends, and writes to w.
-func NewConn(r io.Reader, w io.Writer, notify func(Notification)) *Conn {
-	c := &Conn{w: w, notify: notify, pending: map[int64]chan message{}, done: make(chan struct{})}
+// notify receives notifications. request receives requests from Codex and
+// reports whether it will Reply to them; any it declines, or every request if
+// request is nil, is answered with an error at once.
+func NewConn(r io.Reader, w io.Writer, notify func(Notification), request func(Request) bool) *Conn {
+	c := &Conn{w: w, notify: notify, request: request, pending: map[int64]chan message{}, done: make(chan struct{})}
 	go c.read(r)
 	return c
 }
@@ -118,6 +130,11 @@ func (c *Conn) Call(ctx context.Context, method string, params, out any) error {
 	}
 }
 
+// Reply answers a request from Codex.
+func (c *Conn) Reply(id json.RawMessage, result any) error {
+	return c.write(outgoing{ID: id, Result: result})
+}
+
 // Notify sends a message that expects no reply.
 func (c *Conn) Notify(method string, params any) error {
 	return c.write(outgoing{Method: method, Params: params})
@@ -146,7 +163,9 @@ func (c *Conn) read(r io.Reader) {
 		switch {
 		case m.Method != "" && m.ID != nil:
 			// Every request must be answered, or Codex waits on it forever.
-			_ = c.write(outgoing{ID: m.ID, Error: &RPCError{Code: codeMethodNotFound, Message: "suki does not handle " + m.Method}})
+			if c.request == nil || !c.request(Request{ID: m.ID, Method: m.Method, Params: m.Params}) {
+				_ = c.write(outgoing{ID: m.ID, Error: &RPCError{Code: codeMethodNotFound, Message: "suki does not handle " + m.Method}})
+			}
 		case m.Method != "":
 			if c.notify != nil {
 				c.notify(Notification{Method: m.Method, Params: m.Params})

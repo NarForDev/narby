@@ -2,10 +2,16 @@
 
 ## Current scaffold
 
-No inference calls, credential storage, or public control endpoint are
-implemented. The only provider process is `codex app-server`, started on demand
-for `suki codex status`, `login` and `logout` inside a process tree the supervisor
-kills on exit. Codex runs the sign-in and keeps the credentials; Suki receives
+No credential storage or public control endpoint is implemented. The only
+provider process is `codex app-server`, started for `suki codex` commands and for
+each agent turn inside a process tree the supervisor kills on exit. A turn runs
+in the task's worktree with Codex's `workspace-write` sandbox and network access
+off; Suki never requests full access or the `never` approval policy. Codex asks
+before leaving the sandbox, and nothing runs until the user approves; requests
+expire when their turn ends. If Codex's Windows sandbox is not ready, the turn is
+read-only and asks before almost every command. Transcripts and command output
+are stored locally in the database and may contain secrets that commands
+printed. Agent text is stripped of terminal escape sequences before display. Codex runs the sign-in and keeps the credentials; Suki receives
 only the account type, plan and email, and never reads `~/.codex`. A browser is
 opened only for an `https` sign-in URL, without a shell. The supervisor serves a socket whose
 access comes from its per-user state directory. The only commands it runs are
