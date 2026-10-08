@@ -14,6 +14,7 @@ import (
 
 	"github.com/NarForDev/suki/internal/store"
 	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/suki/internal/transcript"
 )
 
 // failureLines is how much of a check's output is shown when it does not pass.
@@ -174,7 +175,7 @@ func printRun(w io.Writer, run store.CheckRun) error {
 	if run.State == "passed" {
 		return nil
 	}
-	lines := strings.Split(strings.TrimRight(clean(run.Output), "\n"), "\n")
+	lines := strings.Split(strings.TrimRight(transcript.Clean(run.Output), "\n"), "\n")
 	if len(lines) > failureLines {
 		fmt.Fprintf(w, "  │ … %d earlier lines; see `suki check results %d --json`\n", len(lines)-failureLines, run.TaskID)
 		lines = lines[len(lines)-failureLines:]
@@ -212,5 +213,5 @@ func commandLine(argv []string) string {
 			parts[i] = strconv.Quote(arg)
 		}
 	}
-	return clean(strings.Join(parts, " "))
+	return transcript.Clean(strings.Join(parts, " "))
 }

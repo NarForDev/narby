@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/suki/internal/transcript"
 )
 
 func diffCommand(version string) *cobra.Command {
@@ -49,7 +50,7 @@ func printStat(w io.Writer, d *supervisor.TaskDiff) error {
 		if f.Binary {
 			counts = "binary"
 		}
-		fmt.Fprintf(t, " %s\t| %s\n", clean(f.Path), counts)
+		fmt.Fprintf(t, " %s\t| %s\n", transcript.Clean(f.Path), counts)
 		added, deleted = added+f.Added, deleted+f.Deleted
 	}
 	if err := t.Flush(); err != nil {
@@ -70,7 +71,7 @@ func printStat(w io.Writer, d *supervisor.TaskDiff) error {
 func printPatch(w io.Writer, patch string, truncated, color bool) error {
 	var b strings.Builder
 	inHunk := false
-	for _, line := range strings.SplitAfter(clean(patch), "\n") {
+	for _, line := range strings.SplitAfter(transcript.Clean(patch), "\n") {
 		if line == "" {
 			continue
 		}

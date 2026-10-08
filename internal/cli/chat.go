@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"github.com/NarForDev/suki/internal/ipc"
 	"github.com/NarForDev/suki/internal/store"
 	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/suki/internal/transcript"
 )
 
 type turnStarted struct {
@@ -125,51 +125,25 @@ func (r *renderer) follow(task, after int64) error {
 	}
 }
 
-type eventData struct {
-	Prompt     string `json:"prompt"`
-	Text       string `json:"text"`
-	ItemID     string `json:"item_id"`
-	ItemType   string `json:"item_type"`
-	Command    string `json:"command"`
-	Cwd        string `json:"cwd"`
-	Status     string `json:"status"`
-	ExitCode   *int   `json:"exit_code"`
-	DurationMs *int64 `json:"duration_ms"`
-	Output     string `json:"output"`
-	Changes    []struct {
-		Path string `json:"path"`
-		Kind string `json:"kind"`
-	} `json:"changes"`
-	ApprovalID int64  `json:"approval_id"`
-	Kind       string `json:"kind"`
-	Detail     string `json:"detail"`
-	Reason     string `json:"reason"`
-	Diff       string `json:"diff"`
-	State      string `json:"state"`
-	Error      string `json:"error"`
-	Message    string `json:"message"`
-}
-
 func (r *renderer) render(e store.Event) error {
 	if r.json {
 		return json.NewEncoder(r.out).Encode(e)
 	}
-	var d eventData
-	if err := json.Unmarshal(e.Data, &d); err != nil {
+	d, err := transcript.Decode(e)
+	if err != nil {
 		return err
 	}
 	switch e.Type {
-	case "turn.started":
-		r.line("› %s", d.Prompt)
 	case "delta":
-		text := clean(d.Text)
+		text := transcript.Clean(d.Text)
 		r.printed[d.ItemID] += text
 		if text != "" {
 			fmt.Fprint(r.out, text)
 			r.midLine = !strings.HasSuffix(text, "\n")
 		}
+		return nil
 	case "message":
-		text := clean(d.Text)
+		text := transcript.Clean(d.Text)
 		if shown, ok := r.printed[d.ItemID]; ok && strings.HasPrefix(text, shown) {
 			text = text[len(shown):]
 		} else if ok {
@@ -180,84 +154,25 @@ func (r *renderer) render(e store.Event) error {
 			r.midLine = !strings.HasSuffix(text, "\n")
 		}
 		r.endLine()
-	case "reasoning":
-		r.line("· %s", d.Text)
-	case "command.started":
-		r.line("$ %s", d.Command)
-	case "command":
-		r.command(d)
-	case "file_change":
-		for _, c := range d.Changes {
-			r.line("  %s %s (%s)", map[bool]string{true: "✎", false: "✗ not changed:"}[d.Status == "completed"], c.Path, c.Kind)
-		}
-	case "item":
-		r.line("  %s %s", d.ItemType, d.Detail)
-	case "notice":
-		r.line("! %s", d.Text)
-	case "error":
-		r.line("! %s", d.Message)
-	case "approval":
-		return r.approval(d)
-	case "approval.decided":
-		r.line("  approval %d %s", d.ApprovalID, d.State)
+		return nil
 	case "turn.completed":
 		r.outcome, r.failure = d.State, d.Error
-		switch d.State {
-		case "completed":
-			r.line("✓ turn completed")
-		case "interrupted":
-			r.line("■ turn interrupted")
-		default:
-			r.line("✗ turn %s: %s", d.State, d.Error)
-		}
+	}
+	lines, err := transcript.Format(e)
+	if err != nil {
+		return err
+	}
+	for _, l := range lines {
+		r.line("%s", l.Text)
+	}
+	if e.Type == "approval" {
+		return r.approval(d)
 	}
 	return nil
 }
 
-func (r *renderer) command(d eventData) {
-	switch {
-	case d.Status == "declined":
-		r.line("  declined")
-		return
-	case d.ExitCode != nil:
-		took := ""
-		if d.DurationMs != nil {
-			took = fmt.Sprintf(" in %s", (time.Duration(*d.DurationMs) * time.Millisecond).Round(time.Millisecond))
-		}
-		r.line("  exit %d%s", *d.ExitCode, took)
-	default:
-		r.line("  %s", d.Status)
-	}
-	lines := strings.Split(strings.TrimRight(d.Output, "\n"), "\n")
-	if len(lines) > 10 {
-		lines = append([]string{"…"}, lines[len(lines)-10:]...)
-	}
-	for _, l := range lines {
-		if l != "" {
-			r.line("  │ %s", l)
-		}
-	}
-}
-
-func (r *renderer) approval(d eventData) error {
-	if d.Kind == "command" {
-		r.line("? Codex asks to run: %s", d.Detail)
-		r.line("  in %s", d.Cwd)
-	} else {
-		r.line("? Codex asks to change: %s", d.Detail)
-	}
-	if d.Reason != "" {
-		r.line("  because: %s", d.Reason)
-	}
-	if d.Diff != "" {
-		lines := strings.Split(strings.TrimRight(d.Diff, "\n"), "\n")
-		if len(lines) > 40 {
-			lines = append(lines[:40], fmt.Sprintf("… %d more lines", len(lines)-40))
-		}
-		for _, l := range lines {
-			r.line("  │ %s", l)
-		}
-	}
+// approval asks the user to answer an approval request that is still pending.
+func (r *renderer) approval(d transcript.Data) error {
 	// History replays approvals that were already answered; ask only about
 	// one still pending.
 	var pending []store.Approval
@@ -304,34 +219,10 @@ func (r *renderer) endLine() {
 	}
 }
 
-// line prints one line of agent-provided text, cleaned of control sequences.
+// line prints one line; agent-provided text must already be cleaned.
 func (r *renderer) line(format string, args ...any) {
 	r.endLine()
-	fmt.Fprintln(r.out, clean(fmt.Sprintf(format, args...)))
-}
-
-var escapeSequence = regexp.MustCompile(`\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|.)`)
-
-// clean removes terminal escape sequences and control characters (except
-// newline and tab) from text the agent produced, so it cannot move the
-// cursor, change colours or rename the window. Bidirectional formatting
-// characters, which can make text display in a different order than it
-// reads (CVE-2021-42574), are shown as <U+XXXX>.
-func clean(s string) string {
-	s = escapeSequence.ReplaceAllString(s, "")
-	var b strings.Builder
-	for _, r := range s {
-		switch {
-		case r == '\n' || r == '\t':
-		case r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0):
-			continue
-		case r == 0x061c || r == 0x200e || r == 0x200f || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069):
-			fmt.Fprintf(&b, "<U+%04X>", r)
-			continue
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
+	fmt.Fprintln(r.out, fmt.Sprintf(format, args...))
 }
 
 func newApproval() any { return &store.Approval{} }
@@ -376,11 +267,11 @@ func turnCommands(version string) []*cobra.Command {
 				t := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
 				fmt.Fprintln(t, "ID\tTASK\tKIND\tREQUEST\tWAITING")
 				for _, a := range approvals {
-					detail := clean(a.Detail)
+					detail := transcript.Clean(a.Detail)
 					if len(detail) > 60 {
 						detail = detail[:57] + "..."
 					}
-					fmt.Fprintf(t, "%d\t%d %s\t%s\t%s\t%s\n", a.ID, a.TaskID, clean(a.TaskTitle), a.Kind, detail, time.Since(a.CreatedAt).Round(time.Second))
+					fmt.Fprintf(t, "%d\t%d %s\t%s\t%s\t%s\n", a.ID, a.TaskID, transcript.Clean(a.TaskTitle), a.Kind, detail, time.Since(a.CreatedAt).Round(time.Second))
 				}
 				return t.Flush()
 			},
@@ -391,7 +282,7 @@ func turnCommands(version string) []*cobra.Command {
 			params: decide(func() string { return "accept" }),
 			print: printLine("Approved %d: %s", func(r any) []any {
 				a := r.(*store.Approval)
-				return []any{a.ID, clean(a.Detail)}
+				return []any{a.ID, transcript.Clean(a.Detail)}
 			}),
 		}.build(version),
 		command{
@@ -408,7 +299,7 @@ func turnCommands(version string) []*cobra.Command {
 			}),
 			print: printLine("Denied %d (%s): %s", func(r any) []any {
 				a := r.(*store.Approval)
-				return []any{a.ID, a.State, clean(a.Detail)}
+				return []any{a.ID, a.State, transcript.Clean(a.Detail)}
 			}),
 		}.build(version),
 	}
