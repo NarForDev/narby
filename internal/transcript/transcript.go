@@ -77,6 +77,10 @@ func Format(e store.Event) ([]Line, error) {
 	switch e.Type {
 	case "turn.started":
 		add(Prompt, "› %s", d.Prompt)
+	case "steer":
+		add(Prompt, "› %s (added to the running turn)", d.Text)
+	case "queued":
+		add(Plain, "⧗ queued: %s", d.Text)
 	case "message":
 		for _, l := range strings.Split(strings.TrimRight(d.Text, "\n"), "\n") {
 			add(Plain, "%s", l)

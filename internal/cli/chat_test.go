@@ -186,3 +186,37 @@ func TestStopEndsARunningTurn(t *testing.T) {
 		t.Fatalf("after stop: %v\n%s", err, out)
 	}
 }
+
+func TestSteerAndQueueCommands(t *testing.T) {
+	activeTask(t)
+	if _, _, err := execute("chat", "1", "wait for me", "--detach"); err != nil {
+		t.Fatal(err)
+	}
+	if out, _, err := execute("steer", "1", "focus on tests"); err != nil || out != "Added to the running turn.\n" {
+		t.Fatalf("steer: %v %q", err, out)
+	}
+	if out, _, err := execute("chat", "1", "later", "--queue"); err != nil || !strings.HasPrefix(out, "Queued for task 1;") {
+		t.Fatalf("queue: %v %q", err, out)
+	}
+	if out, _, err := execute("queue", "1"); err != nil || out != "1. later\n" {
+		t.Fatalf("queue list: %v %q", err, out)
+	}
+	if _, _, err := execute("queue", "1", "--clear", "--send"); err == nil {
+		t.Fatal("--clear with --send accepted")
+	}
+	if _, _, err := execute("stop", "1"); err != nil {
+		t.Fatal(err)
+	}
+	if out, _, err := execute("chat", "1"); err != nil || !strings.Contains(out, "› focus on tests (added to the running turn)") || !strings.Contains(out, "⧗ queued: later") {
+		t.Fatalf("stopped turn: %v\n%s", err, out)
+	}
+	if _, _, err := execute("queue", "1", "--send"); err != nil {
+		t.Fatal(err)
+	}
+	if out, _, err := execute("chat", "1"); err != nil || !strings.HasPrefix(out, "› later\n") {
+		t.Fatalf("sent turn: %v\n%s", err, out)
+	}
+	if out, _, err := execute("queue", "1"); err != nil || out != "Nothing is queued.\n" {
+		t.Fatalf("empty queue: %v %q", err, out)
+	}
+}

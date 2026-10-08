@@ -19,13 +19,8 @@ import (
 	"github.com/NarForDev/suki/internal/transcript"
 )
 
-type turnStarted struct {
-	TurnID int64 `json:"turn_id"`
-	After  int64 `json:"after"`
-}
-
 func chatCommand(version string) *cobra.Command {
-	var detach, asJSON bool
+	var detach, asJSON, queue bool
 	cmd := &cobra.Command{
 		Use:   "chat <task-id> [message]",
 		Short: "Send a message to the task's Codex agent and follow its work",
@@ -42,8 +37,15 @@ func chatCommand(version string) *cobra.Command {
 			}
 			var after int64 // 0: from the start of the latest turn
 			if len(args) == 2 {
-				var started turnStarted
-				if err := callSupervisor(cmd, version, quickTimeout, "turn.start", map[string]any{"task": task, "text": args[1]}, &started); err != nil {
+				var started supervisor.TurnStart
+				if err := callSupervisor(cmd, version, quickTimeout, "turn.start", map[string]any{"task": task, "text": args[1], "queue": queue}, &started); err != nil {
+					return err
+				}
+				if started.Queued != nil {
+					if asJSON {
+						return writeJSON(cmd.OutOrStdout(), started)
+					}
+					_, err := fmt.Fprintf(cmd.OutOrStdout(), "Queued for task %d; it starts when the running turn completes.\n", task)
 					return err
 				}
 				if detach {
@@ -66,6 +68,7 @@ func chatCommand(version string) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&detach, "detach", false, "Send the message and return without following")
+	cmd.Flags().BoolVar(&queue, "queue", false, "If a turn is running, queue the message to start when it completes")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Write one JSON event per line")
 	return cmd
 }
@@ -227,7 +230,62 @@ func (r *renderer) line(format string, args ...any) {
 
 func newApproval() any { return &store.Approval{} }
 
-// turnCommands stop a running turn and answer its approval requests.
+func queueCommand(version string) *cobra.Command {
+	var clear, send, asJSON bool
+	cmd := &cobra.Command{
+		Use:   "queue <task-id>",
+		Short: "Show, clear or send messages queued for a task's next turn",
+		Long: "Queued messages start one at a time after a turn completes. After a turn is\n" +
+			"stopped or fails they wait until a message is sent or --send is used.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			task, err := parseID("task", args[0])
+			if err != nil {
+				return err
+			}
+			params := map[string]int64{"task": task}
+			out := cmd.OutOrStdout()
+			switch {
+			case clear && send:
+				return errors.New("use --clear or --send, not both")
+			case clear:
+				var r map[string]int64
+				if err := callSupervisor(cmd, version, quickTimeout, "queue.clear", params, &r); err != nil {
+					return err
+				}
+				_, err := fmt.Fprintf(out, "Cleared %d queued messages.\n", r["cleared"])
+				return err
+			case send:
+				if err := callSupervisor(cmd, version, quickTimeout, "queue.send", params, nil); err != nil {
+					return err
+				}
+				_, err := fmt.Fprintf(out, "Started the next queued message. Follow it with `suki chat %d`.\n", task)
+				return err
+			}
+			var queue []store.Queued
+			if err := callSupervisor(cmd, version, quickTimeout, "queue.list", params, &queue); err != nil {
+				return err
+			}
+			if asJSON {
+				return writeJSON(out, queue)
+			}
+			if len(queue) == 0 {
+				_, err := fmt.Fprintln(out, "Nothing is queued.")
+				return err
+			}
+			for i, q := range queue {
+				fmt.Fprintf(out, "%d. %s\n", i+1, transcript.Clean(q.Text))
+			}
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&clear, "clear", false, "Drop every queued message")
+	cmd.Flags().BoolVar(&send, "send", false, "Start the next queued message now")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "Write structured JSON")
+	return cmd
+}
+
+// turnCommands steer or stop a running turn and answer its approval requests.
 func turnCommands(version string) []*cobra.Command {
 	var cancelTurn bool
 	decide := func(decision func() string) func([]string) (any, error) {
@@ -237,6 +295,16 @@ func turnCommands(version string) []*cobra.Command {
 		}
 	}
 	return []*cobra.Command{
+		queueCommand(version),
+		command{
+			use: "steer <task-id> <message>", short: "Add a message to the task's running turn", args: cobra.ExactArgs(2),
+			timeout: quickTimeout, method: "turn.steer", result: newMap,
+			params: func(args []string) (any, error) {
+				id, err := parseID("task", args[0])
+				return map[string]any{"task": id, "text": args[1]}, err
+			},
+			print: printLine("Added to the running turn.", func(any) []any { return nil }),
+		}.build(version),
 		command{
 			use: "stop <task-id>", short: "Stop the task's running agent turn", args: cobra.ExactArgs(1),
 			timeout: quickTimeout, method: "turn.stop", result: func() any { return &supervisor.Stopped{} },

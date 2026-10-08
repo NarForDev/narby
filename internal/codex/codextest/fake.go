@@ -120,6 +120,7 @@ type fake struct {
 	thread  string
 	// interrupt is closed by turn/interrupt; a new one is made per turn.
 	interrupt chan struct{}
+	running   string // the running turn's id, or empty
 }
 
 func (f *fake) send(v map[string]any) {
@@ -244,9 +245,27 @@ func (f *fake) handle(m message) {
 		interrupt := make(chan struct{})
 		f.mu.Lock()
 		f.interrupt = interrupt
+		f.running = turn
 		f.mu.Unlock()
 		f.reply(m.ID, map[string]any{"turn": map[string]any{"id": turn, "status": "inProgress", "items": []any{}}})
 		go f.runTurn(turn, prompt, p.Cwd, interrupt)
+	case "turn/steer":
+		var p struct {
+			ExpectedTurnID string `json:"expectedTurnId"`
+			Input          []struct {
+				Text string `json:"text"`
+			} `json:"input"`
+		}
+		_ = json.Unmarshal(m.Params, &p)
+		f.mu.Lock()
+		running := f.running
+		f.mu.Unlock()
+		if running == "" || p.ExpectedTurnID != running || len(p.Input) == 0 {
+			f.send(map[string]any{"id": m.ID, "error": map[string]any{"code": -32600, "message": "no active turn to steer"}})
+			return
+		}
+		f.reply(m.ID, map[string]any{"turnId": running})
+		f.item("item/completed", map[string]any{"type": "agentMessage", "id": "steer-1", "text": "Noted: " + p.Input[0].Text})
 	case "turn/interrupt":
 		f.mu.Lock()
 		if f.interrupt != nil {
@@ -299,6 +318,9 @@ func (f *fake) message(text string) {
 }
 
 func (f *fake) complete(turn, status, errMessage string) {
+	f.mu.Lock()
+	f.running = ""
+	f.mu.Unlock()
 	t := map[string]any{"id": turn, "status": status, "items": []any{}}
 	if errMessage != "" {
 		t["error"] = map[string]any{"message": errMessage}

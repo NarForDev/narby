@@ -3,8 +3,11 @@ package supervisor
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"strings"
+	"time"
 
+	"github.com/NarForDev/suki/internal/agent"
 	"github.com/NarForDev/suki/internal/ipc"
 	"github.com/NarForDev/suki/internal/store"
 	"github.com/NarForDev/suki/internal/workspace"
@@ -16,6 +19,20 @@ const maxPrompt = 32 << 10
 type turnStartParams struct {
 	Task int64  `json:"task"`
 	Text string `json:"text"`
+	// Queue stores the message, if a turn is running, to start the next turn
+	// when that one completes.
+	Queue bool `json:"queue"`
+}
+
+type steerParams struct {
+	Task int64  `json:"task"`
+	Text string `json:"text"`
+}
+
+// TurnStart is a started turn, or the queued message if one was running.
+type TurnStart struct {
+	agent.Started
+	Queued *store.Queued `json:"queued,omitempty"`
 }
 
 type taskParams struct {
@@ -42,35 +59,66 @@ func (s *supervisor) agentHandlers() map[string]func(json.RawMessage) (any, erro
 	return map[string]func(json.RawMessage) (any, error){
 		"turn.start":      with(s.startTurn),
 		"turn.stop":       with(s.stopTurn),
+		"turn.steer":      with(s.steer),
+		"queue.list":      with(s.listQueue),
+		"queue.clear":     with(s.clearQueue),
+		"queue.send":      with(s.sendQueue),
 		"session.follow":  with(s.follow),
 		"approval.list":   func(json.RawMessage) (any, error) { return s.pendingApprovals() },
 		"approval.decide": with(s.decide),
 	}
 }
 
-func (s *supervisor) startTurn(p turnStartParams) (any, error) {
-	text := strings.TrimSpace(p.Text)
+func message(text string) (string, error) {
+	text = strings.TrimSpace(text)
 	if text == "" || len(text) > maxPrompt {
-		return nil, badRequest("message must be 1 to %d bytes", maxPrompt)
+		return "", badRequest("message must be 1 to %d bytes", maxPrompt)
 	}
-	task, err := s.store.Task(p.Task)
+	return text, nil
+}
+
+func (s *supervisor) startTurn(p turnStartParams) (any, error) {
+	text, err := message(p.Text)
 	if err != nil {
-		return nil, fmt.Errorf("task %d: %w", p.Task, err)
+		return nil, err
+	}
+	if p.Queue {
+		s.queueMu.Lock()
+		defer s.queueMu.Unlock()
+		if s.agents.Running(p.Task) {
+			q, err := s.store.Enqueue(p.Task, text, time.Now())
+			if err != nil {
+				return nil, err
+			}
+			// If the turn ended meanwhile, turnEnded starts q once we unlock.
+			s.agents.Note(p.Task, "queued", map[string]any{"id": q.ID, "text": text})
+			return TurnStart{Queued: &q}, nil
+		}
+	}
+	started, err := s.beginTurn(p.Task, text)
+	return TurnStart{Started: started}, err
+}
+
+// beginTurn starts a turn on an active task with a ready worktree.
+func (s *supervisor) beginTurn(taskID int64, text string) (agent.Started, error) {
+	task, err := s.store.Task(taskID)
+	if err != nil {
+		return agent.Started{}, fmt.Errorf("task %d: %w", taskID, err)
 	}
 	if task.State != "active" {
-		return nil, ipc.Errorf("conflict", "task %d is %s; start it with `suki task start %d` first", task.ID, task.State, task.ID)
+		return agent.Started{}, ipc.Errorf("conflict", "task %d is %s; start it with `suki task start %d` first", task.ID, task.State, task.ID)
 	}
 	w, ok, err := s.store.LatestWorkspace(task.ID)
 	if err != nil {
-		return nil, err
+		return agent.Started{}, err
 	}
 	if !ok || w.State != "ready" {
-		return nil, ipc.Errorf("conflict", "task %d has no ready workspace", task.ID)
+		return agent.Started{}, ipc.Errorf("conflict", "task %d has no ready workspace", task.ID)
 	}
 	if exists, err := workspace.PathExists(w.Path); err != nil {
-		return nil, err
+		return agent.Started{}, err
 	} else if !exists {
-		return nil, ipc.Errorf("conflict", "task %d's worktree %s is missing", task.ID, w.Path)
+		return agent.Started{}, ipc.Errorf("conflict", "task %d's worktree %s is missing", task.ID, w.Path)
 	}
 	return s.agents.Start(task.ID, w.Path, text)
 }
@@ -84,6 +132,77 @@ func (s *supervisor) stopTurn(p taskParams) (any, error) {
 		return nil, err
 	}
 	return Stopped{Task: p.Task, State: state}, nil
+}
+
+func (s *supervisor) steer(p steerParams) (any, error) {
+	text, err := message(p.Text)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.store.Task(p.Task); err != nil {
+		return nil, fmt.Errorf("task %d: %w", p.Task, err)
+	}
+	return struct{}{}, s.agents.Steer(p.Task, text)
+}
+
+func (s *supervisor) listQueue(p taskParams) (any, error) {
+	if _, err := s.store.Task(p.Task); err != nil {
+		return nil, fmt.Errorf("task %d: %w", p.Task, err)
+	}
+	return s.store.Queue(p.Task)
+}
+
+func (s *supervisor) clearQueue(p taskParams) (any, error) {
+	if _, err := s.store.Task(p.Task); err != nil {
+		return nil, fmt.Errorf("task %d: %w", p.Task, err)
+	}
+	n, err := s.store.ClearQueue(p.Task)
+	return map[string]int64{"cleared": n}, err
+}
+
+// sendQueue starts the next queued message now, as after a completed turn.
+func (s *supervisor) sendQueue(p taskParams) (any, error) {
+	if _, err := s.store.Task(p.Task); err != nil {
+		return nil, fmt.Errorf("task %d: %w", p.Task, err)
+	}
+	s.queueMu.Lock()
+	defer s.queueMu.Unlock()
+	if s.agents.Running(p.Task) {
+		return nil, ipc.Errorf("conflict", "task %d has a running turn; queued messages start when it completes", p.Task)
+	}
+	started, ok, err := s.startNext(p.Task)
+	if err == nil && !ok {
+		return nil, ipc.Errorf("conflict", "task %d has no queued messages", p.Task)
+	}
+	return started, err
+}
+
+// turnEnded starts the next queued message after a completed turn. After
+// any other ending the queue waits: a stopped or failing agent is not handed
+// more work until the user sends a message or `queue send`.
+func (s *supervisor) turnEnded(taskID int64, state string) {
+	if state != "completed" || s.ops.Err() != nil {
+		return
+	}
+	s.queueMu.Lock()
+	defer s.queueMu.Unlock()
+	if _, _, err := s.startNext(taskID); err != nil {
+		log.Printf("task %d: start queued message: %v", taskID, err)
+	}
+}
+
+// startNext starts the oldest queued message, if any; queueMu must be held.
+// The message stays queued if its turn cannot start.
+func (s *supervisor) startNext(taskID int64) (agent.Started, bool, error) {
+	queue, err := s.store.Queue(taskID)
+	if err != nil || len(queue) == 0 {
+		return agent.Started{}, false, err
+	}
+	started, err := s.beginTurn(taskID, queue[0].Text)
+	if err != nil {
+		return started, false, err
+	}
+	return started, true, s.store.Dequeue(queue[0].ID)
 }
 
 func (s *supervisor) follow(p followParams) (any, error) {

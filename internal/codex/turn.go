@@ -194,3 +194,15 @@ type turnInterruptParams struct {
 func (s *Server) Interrupt(ctx context.Context, threadID, turnID string) error {
 	return s.Call(ctx, "turn/interrupt", turnInterruptParams{ThreadID: threadID, TurnID: turnID}, nil)
 }
+
+type turnSteerParams struct {
+	ThreadID       string      `json:"threadId"`
+	ExpectedTurnID string      `json:"expectedTurnId"`
+	Input          []userInput `json:"input"`
+}
+
+// Steer adds text to a running turn. Codex refuses it if turnID is no longer
+// the running turn.
+func (s *Server) Steer(ctx context.Context, threadID, turnID, text string) error {
+	return s.Call(ctx, "turn/steer", turnSteerParams{ThreadID: threadID, ExpectedTurnID: turnID, Input: []userInput{{Type: "text", Text: text}}}, nil)
+}
