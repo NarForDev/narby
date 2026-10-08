@@ -51,7 +51,7 @@ func TestPrintPatchColorsAndNotesTruncation(t *testing.T) {
 
 	// Added lines that look like headers are still added lines.
 	b.Reset()
-	patch := "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n++ b/evil\n--- a/fake\n" +
+	patch := "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n+++ b/evil\n--- a/fake\n" +
 		"diff --git a/y b/y\nBinary files a/y and b/y differ\n"
 	if err := printPatch(&b, patch, false, true); err != nil {
 		t.Fatal(err)
