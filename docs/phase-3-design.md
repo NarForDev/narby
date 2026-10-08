@@ -154,9 +154,10 @@ does not stop the turn.
 
 `diff` runs `git diff <base commit>` in the worktree and shows untracked,
 non-ignored files as new files, by marking them intent-to-add in a temporary
-copy of the index; the worktree's own index is never changed. External diff
-tools and textconv filters are disabled, so repository configuration cannot
-run programs. A patch over 4 MiB is cut and says so; `--stat` lists every file.
+copy of the index; the worktree's own index is never changed. Git attributes
+are read from the base commit, so a `.gitattributes` the agent writes cannot
+hide a file's content or name a filter to run; external diff tools, textconv
+and fsmonitor are disabled. This needs git 2.40. A patch over 4 MiB is cut and says so; `--stat` lists every file.
 
 `check run` starts each check's argv in the worktree, without a shell, inside
 a process tree with a timeout. It stores the exit code, duration, the last 64
