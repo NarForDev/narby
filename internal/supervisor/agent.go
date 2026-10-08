@@ -18,6 +18,16 @@ type turnStartParams struct {
 	Text string `json:"text"`
 }
 
+type taskParams struct {
+	Task int64 `json:"task"`
+}
+
+// Stopped is how a stopped turn ended.
+type Stopped struct {
+	Task  int64  `json:"task"`
+	State string `json:"state"`
+}
+
 type followParams struct {
 	Task  int64 `json:"task"`
 	After int64 `json:"after"`
@@ -31,6 +41,7 @@ type decideParams struct {
 func (s *supervisor) agentHandlers() map[string]func(json.RawMessage) (any, error) {
 	return map[string]func(json.RawMessage) (any, error){
 		"turn.start":      with(s.startTurn),
+		"turn.stop":       with(s.stopTurn),
 		"session.follow":  with(s.follow),
 		"approval.list":   func(json.RawMessage) (any, error) { return s.pendingApprovals() },
 		"approval.decide": with(s.decide),
@@ -62,6 +73,17 @@ func (s *supervisor) startTurn(p turnStartParams) (any, error) {
 		return nil, ipc.Errorf("conflict", "task %d's worktree %s is missing", task.ID, w.Path)
 	}
 	return s.agents.Start(task.ID, w.Path, text)
+}
+
+func (s *supervisor) stopTurn(p taskParams) (any, error) {
+	if _, err := s.store.Task(p.Task); err != nil {
+		return nil, fmt.Errorf("task %d: %w", p.Task, err)
+	}
+	state, err := s.agents.Stop(p.Task)
+	if err != nil {
+		return nil, err
+	}
+	return Stopped{Task: p.Task, State: state}, nil
 }
 
 func (s *supervisor) follow(p followParams) (any, error) {

@@ -183,3 +183,29 @@ func TestChatTurnWithApprovalOverIPC(t *testing.T) {
 	}
 	must(t, call(t, dir, "workspace.remove", workspaceRemoveParams{ID: task.ID}, nil)) // allowed once the turn ended
 }
+
+func TestStopTurnOverIPC(t *testing.T) {
+	dir := stateDir(t)
+	serveWithCodex(t, dir, codextest.Command(t, codextest.Options{}))
+	var project ProjectView
+	must(t, call(t, dir, "project.add", projectAddParams{Path: newRepo(t, "")}, &project))
+	var task TaskView
+	must(t, call(t, dir, "task.create", taskCreateParams{Project: project.ID, Title: "Fix"}, &task))
+	must(t, call(t, dir, "task.start", taskStartParams{ID: task.ID}, &task))
+	if err := call(t, dir, "turn.stop", taskParams{Task: task.ID}, nil); errCode(err) != "conflict" {
+		t.Fatalf("stop with no turn: %v", err)
+	}
+	if err := call(t, dir, "turn.stop", taskParams{Task: 999}, nil); errCode(err) != "not_found" {
+		t.Fatalf("stop on an unknown task: %v", err)
+	}
+	must(t, call(t, dir, "turn.start", turnStartParams{Task: task.ID, Text: "wait for me"}, nil))
+	var stopped Stopped
+	must(t, call(t, dir, "turn.stop", taskParams{Task: task.ID}, &stopped))
+	if stopped != (Stopped{Task: task.ID, State: "interrupted"}) {
+		t.Fatalf("stopped: %+v", stopped)
+	}
+	if st := status(t, dir, func() error { return nil }); st.Operations != 0 {
+		t.Fatalf("operations after stop: %d", st.Operations)
+	}
+	must(t, call(t, dir, "workspace.remove", workspaceRemoveParams{ID: task.ID}, nil))
+}

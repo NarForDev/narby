@@ -183,3 +183,14 @@ type FileChangeApproval struct {
 type ApprovalDecision struct {
 	Decision string `json:"decision"`
 }
+
+type turnInterruptParams struct {
+	ThreadID string `json:"threadId"`
+	TurnID   string `json:"turnId"`
+}
+
+// Interrupt asks Codex to stop a running turn. The turn then completes with
+// status "interrupted".
+func (s *Server) Interrupt(ctx context.Context, threadID, turnID string) error {
+	return s.Call(ctx, "turn/interrupt", turnInterruptParams{ThreadID: threadID, TurnID: turnID}, nil)
+}

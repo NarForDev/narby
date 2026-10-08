@@ -10,6 +10,8 @@
 //	"resolve"  asks to approve a command, then withdraws the request
 //	"fail"     reports a model error and fails the turn
 //	"crash"    exits in the middle of the turn
+//	"wait"     streams a message, then waits until interrupted
+//	"stall"    like "wait", but ignores turn/interrupt
 package codextest
 
 import (
@@ -116,6 +118,8 @@ type fake struct {
 	next    int
 	waiting map[string]chan json.RawMessage // our requests awaiting Suki's reply
 	thread  string
+	// interrupt is closed by turn/interrupt; a new one is made per turn.
+	interrupt chan struct{}
 }
 
 func (f *fake) send(v map[string]any) {
@@ -237,8 +241,20 @@ func (f *fake) handle(m message) {
 			prompt = p.Input[0].Text
 		}
 		turn := fmt.Sprintf("turn-%d", time.Now().UnixNano())
+		interrupt := make(chan struct{})
+		f.mu.Lock()
+		f.interrupt = interrupt
+		f.mu.Unlock()
 		f.reply(m.ID, map[string]any{"turn": map[string]any{"id": turn, "status": "inProgress", "items": []any{}}})
-		go f.runTurn(turn, prompt, p.Cwd)
+		go f.runTurn(turn, prompt, p.Cwd, interrupt)
+	case "turn/interrupt":
+		f.mu.Lock()
+		if f.interrupt != nil {
+			close(f.interrupt)
+			f.interrupt = nil
+		}
+		f.mu.Unlock()
+		f.reply(m.ID, map[string]any{})
 	default:
 		f.send(map[string]any{"id": m.ID, "error": map[string]any{"code": -32600, "message": "unknown variant `" + m.Method + "`"}})
 	}
@@ -298,7 +314,7 @@ func decision(result json.RawMessage) string {
 	return d.Decision
 }
 
-func (f *fake) runTurn(turn, prompt, cwd string) {
+func (f *fake) runTurn(turn, prompt, cwd string, interrupt <-chan struct{}) {
 	f.notify("turn/started", map[string]any{"threadId": f.thread, "turn": map[string]any{"id": turn, "status": "inProgress", "items": []any{}}})
 	f.item("item/completed", map[string]any{"type": "reasoning", "id": "r-1", "summary": []string{"Planning the change"}})
 	switch {
@@ -306,6 +322,14 @@ func (f *fake) runTurn(turn, prompt, cwd string) {
 		f.notify("item/agentMessage/delta", map[string]any{"threadId": f.thread, "turnId": turn, "itemId": "msg-1", "delta": "Start"})
 		time.Sleep(50 * time.Millisecond)
 		os.Exit(3)
+	case strings.Contains(prompt, "stall"):
+		f.message("Working.")
+		select {} // never completes, even when interrupted
+	case strings.Contains(prompt, "wait"):
+		f.message("Working.")
+		<-interrupt
+		f.complete(turn, "interrupted", "")
+		return
 	case strings.Contains(prompt, "fail"):
 		f.notify("error", map[string]any{"threadId": f.thread, "turnId": turn, "willRetry": false, "error": map[string]any{"message": "model unavailable"}})
 		f.complete(turn, "failed", "model unavailable")

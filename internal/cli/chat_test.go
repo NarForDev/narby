@@ -180,3 +180,19 @@ func TestInteractivePromptAnswersApproval(t *testing.T) {
 		t.Fatalf("asked again: %v\n%s", err, out.String())
 	}
 }
+
+func TestStopEndsARunningTurn(t *testing.T) {
+	activeTask(t)
+	if _, _, err := execute("stop", "1"); err == nil || !strings.Contains(err.Error(), "no running turn") {
+		t.Fatalf("stop with no turn: %v", err)
+	}
+	if _, _, err := execute("chat", "1", "wait for me", "--detach"); err != nil {
+		t.Fatal(err)
+	}
+	if out, _, err := execute("stop", "1"); err != nil || out != "Stopped task 1's turn.\n" {
+		t.Fatalf("stop: %v %q", err, out)
+	}
+	if out, _, err := execute("chat", "1"); err != nil || !strings.Contains(out, "Working.") || !strings.Contains(out, "■ turn interrupted") {
+		t.Fatalf("after stop: %v\n%s", err, out)
+	}
+}

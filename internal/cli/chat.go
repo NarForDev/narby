@@ -330,7 +330,8 @@ func clean(s string) string {
 
 func newApproval() any { return &store.Approval{} }
 
-func approvalCommands(version string) []*cobra.Command {
+// turnCommands stop a running turn and answer its approval requests.
+func turnCommands(version string) []*cobra.Command {
 	var cancelTurn bool
 	decide := func(decision func() string) func([]string) (any, error) {
 		return func(args []string) (any, error) {
@@ -339,6 +340,23 @@ func approvalCommands(version string) []*cobra.Command {
 		}
 	}
 	return []*cobra.Command{
+		command{
+			use: "stop <task-id>", short: "Stop the task's running agent turn", args: cobra.ExactArgs(1),
+			timeout: quickTimeout, method: "turn.stop", result: func() any { return &supervisor.Stopped{} },
+			params: func(args []string) (any, error) {
+				id, err := parseID("task", args[0])
+				return map[string]int64{"task": id}, err
+			},
+			print: func(w io.Writer, r any) error {
+				s := r.(*supervisor.Stopped)
+				if s.State != "interrupted" {
+					_, err := fmt.Fprintf(w, "Task %d's turn had already ended (%s).\n", s.Task, s.State)
+					return err
+				}
+				_, err := fmt.Fprintf(w, "Stopped task %d's turn.\n", s.Task)
+				return err
+			},
+		}.build(version),
 		command{
 			use: "approvals", short: "List approval requests waiting for an answer", args: cobra.NoArgs,
 			timeout: quickTimeout, method: "approval.list", result: func() any { return &[]store.Approval{} },

@@ -56,6 +56,7 @@ type, plan and email that Codex reports.
 suki chat 1 "add a test for the login timeout"   # Codex works in task 1's worktree; output streams
 suki chat 1                           # show the latest turn; follow it if still running
 suki chat 1 "..." --detach            # send and return; --json streams one event per line
+suki stop 1                           # interrupt the running turn (killed after 10 seconds)
 suki approvals                        # requests waiting for an answer
 suki approve 3                        # allow; or: suki deny 3 [--cancel-turn]
 ```
@@ -63,7 +64,8 @@ suki approve 3                        # allow; or: suki deny 3 [--cancel-turn]
 Codex may edit files inside the task's worktree; network access is off. It asks
 before anything else, such as a command that needs the network. In a terminal,
 `chat` asks inline; otherwise answer with `approve` or `deny`. Closing `chat` does
-not stop the agent.
+not stop the agent; `suki stop` does. The next message continues the same
+conversation.
 
 Worktrees live under `%LOCALAPPDATA%\suki\wt`. Your main checkout is never
 modified. Repository git hooks run as they would for plain git.
