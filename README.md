@@ -57,6 +57,9 @@ suki chat 1 "add a test for the login timeout"   # Codex works in task 1's workt
 suki chat 1                           # show the latest turn; follow it if still running
 suki chat 1 "..." --detach            # send and return; --json streams one event per line
 suki stop 1                           # interrupt the running turn (killed after 10 seconds)
+suki steer 1 "also cover the error path"   # add to the running turn
+suki chat 1 "then update the docs" --queue # start after the running turn completes
+suki queue 1                          # queued messages; --clear drops them, --send starts the next
 suki diff 1                           # what changed since the task started, new files included
 suki diff 1 --stat                    # changed files and line counts
 suki approvals                        # requests waiting for an answer

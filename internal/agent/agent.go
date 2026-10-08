@@ -51,6 +51,9 @@ type Config struct {
 	Ops context.Context
 	// Track counts a running turn as an operation in progress.
 	Track func() (release func())
+	// Ended, if set, is called after each turn ends and is torn down, with
+	// how it ended. The supervisor starts queued messages from it.
+	Ended func(taskID int64, state string)
 }
 
 // Manager owns every task's session. Lock order: Manager.mu, then session.mu.
@@ -253,6 +256,72 @@ func (s *session) run(t *turn, cwd, threadID, prompt string) {
 	s.mu.Unlock()
 }
 
+// Running reports whether the task has a running turn.
+func (m *Manager) Running(taskID int64) bool {
+	m.mu.Lock()
+	s := m.sessions[taskID]
+	m.mu.Unlock()
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.turn != nil
+}
+
+// Note records an event on the task's running turn and publishes it. It
+// reports false, recording nothing, if no turn is running.
+func (m *Manager) Note(taskID int64, typ string, data any) bool {
+	m.mu.Lock()
+	s := m.sessions[taskID]
+	m.mu.Unlock()
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.turn == nil {
+		return false
+	}
+	s.emitLocked(s.turn, typ, data)
+	return true
+}
+
+// Steer adds text to the task's running turn, waiting up to StopTimeout for
+// Codex to have accepted the turn. It fails with ErrConflict if no turn is
+// running or Codex refuses because the turn ended meanwhile.
+func (m *Manager) Steer(taskID int64, text string) error {
+	m.mu.Lock()
+	s := m.sessions[taskID]
+	m.mu.Unlock()
+	var t *turn
+	if s != nil {
+		s.mu.Lock()
+		t = s.turn
+		s.mu.Unlock()
+	}
+	if t == nil {
+		return conflict("task %d has no running turn", taskID)
+	}
+	ctx, cancel := context.WithTimeout(m.cfg.Ops, StopTimeout)
+	defer cancel()
+	select {
+	case <-t.accepted:
+	case <-t.done:
+		return conflict("task %d's turn has ended", taskID)
+	case <-ctx.Done():
+		return conflict("task %d's turn has not started yet", taskID)
+	}
+	s.mu.Lock()
+	srv, threadID, codexID := t.srv, s.threadID, t.codexID
+	s.mu.Unlock()
+	if err := srv.Steer(ctx, threadID, codexID, text); err != nil {
+		return conflict("Codex did not take the message: %v", err)
+	}
+	s.emit(t, "steer", map[string]string{"text": text})
+	return nil
+}
+
 // Stop ends the task's running turn. It asks Codex to interrupt the turn and
 // waits up to StopTimeout for it to end. If Codex does not accept the
 // interrupt or end the turn in time, its app-server and every command it
@@ -325,6 +394,9 @@ func (s *session) finish(t *turn, state, message string) {
 	}
 	t.release()
 	close(t.done) // after teardown: Stop returns once the turn is over
+	if s.m.cfg.Ended != nil {
+		s.m.cfg.Ended(s.taskID, state)
+	}
 	s.m.wg.Done()
 }
 

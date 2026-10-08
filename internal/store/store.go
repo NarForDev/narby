@@ -126,6 +126,13 @@ var migrations = []string{
 		duration_ms INTEGER NOT NULL
 	);
 	CREATE INDEX check_runs_by_task ON check_runs(task_id, check_id, id);`,
+	`CREATE TABLE queued_messages (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		task_id    INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+		text       TEXT    NOT NULL,
+		created_at INTEGER NOT NULL
+	);
+	CREATE INDEX queued_by_task ON queued_messages(task_id, id);`,
 }
 
 type Store struct {
