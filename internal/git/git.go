@@ -88,9 +88,11 @@ func exitCode(err error) int {
 	return -1
 }
 
-// capped keeps output up to limit and records whether more was written.
+// capped keeps output up to limit and records whether more was written. The
+// buffer is a named field, not embedded: an embedded bytes.Buffer would expose
+// ReadFrom, which io.Copy (used by os/exec) prefers over Write, bypassing the limit.
 type capped struct {
-	bytes.Buffer
+	buf      bytes.Buffer
 	limit    int
 	exceeded bool
 }
@@ -99,13 +101,15 @@ type capped struct {
 // rather than blocked or killed mid-write.
 func (c *capped) Write(p []byte) (int, error) {
 	keep := p
-	if room := c.limit - c.Len(); len(p) > room {
+	if room := c.limit - c.buf.Len(); len(p) > room {
 		c.exceeded = true
 		keep = p[:max(room, 0)]
 	}
-	c.Buffer.Write(keep)
+	c.buf.Write(keep)
 	return len(p), nil
 }
+
+func (c *capped) String() string { return c.buf.String() }
 
 // tail keeps the last limit bytes, where git puts its error message.
 type tail struct {
