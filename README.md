@@ -7,9 +7,9 @@ isolated task workspaces, and review workflows.
 read-only runtime discovery, searchable 74-feature product catalog, the local
 supervisor with its SQLite state, CLI repository/task/worktree management, Codex
 sign-in, Codex turns in task worktrees with streaming output, approvals and
-stopping, diffs, and checks are implemented. Other providers, the TUI chat, and
-integrations are planned. The interface does not pretend these
-features work. See the [Phase 1](docs/phase-1-design.md),
+stopping, steering and queuing, diffs, checks, and an interactive TUI are
+implemented. Other providers and integrations are planned. The interface
+does not pretend these features work. See the [Phase 1](docs/phase-1-design.md),
 [Phase 2](docs/phase-2-design.md) and [Phase 3](docs/phase-3-design.md) designs.
 
 The repository is private during development. Making it public, selecting a
@@ -87,10 +87,13 @@ would run yourself. No agent turn starts while checks run.
 Worktrees live under `%LOCALAPPDATA%\suki\wt`. Your main checkout is never
 modified. Repository git hooks run as they would for plain git.
 
-With interactive stdin and stdout, the last command opens the TUI. With redirected
-input or output it prints help. `suki ui` explicitly requires an interactive
-terminal. In the TUI, Tab switches between the foundation and roadmap; `/` filters
-the roadmap; `q` quits outside filter entry; Ctrl+C always quits.
+Run `suki` with no arguments in a terminal for the interactive interface: a
+home screen of tasks (Enter opens one, `n` creates one, `r` registers the
+repository you are in) and a chat per task. In a chat, Enter sends a message
+(or adds it to a running turn), Tab queues it, `y`/`n`/`c` answer approvals and
+Esc stops the turn or goes home. Type `/` and any command above, such as
+`/diff` or `/check run`; the open task is filled in. With redirected input or
+output, `suki` prints help.
 
 `doctor` only resolves installed executable paths. It does not run providers,
 read credentials, verify authentication, contact a server, or start Ollama.

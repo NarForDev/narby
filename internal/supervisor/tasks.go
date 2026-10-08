@@ -31,6 +31,15 @@ type TaskView struct {
 	WorkspaceMissing bool             `json:"workspace_missing"`
 	Goal             *store.Goal      `json:"goal,omitempty"`
 	Progress         []store.Note     `json:"progress,omitempty"`
+	Running          bool             `json:"running"` // a turn is running
+	Queued           int              `json:"queued"`  // messages queued; set by task.list
+}
+
+// FoundProject is the repository containing a directory: Root, and the
+// registered repository there, if any.
+type FoundProject struct {
+	Root    string       `json:"root"`
+	Project *ProjectView `json:"project"`
 }
 
 type idParams struct {
@@ -89,6 +98,7 @@ func (s *supervisor) taskHandlers() map[string]func(json.RawMessage) (any, error
 		"project.add":      with(s.addProject),
 		"project.list":     func(json.RawMessage) (any, error) { return s.listProjects() },
 		"project.remove":   with(s.removeProject),
+		"project.find":     with(s.findProject),
 		"task.create":      with(s.createTask),
 		"task.list":        func(json.RawMessage) (any, error) { return s.listTasks() },
 		"task.show":        with(func(p idParams) (any, error) { return s.taskView(p.ID, true) }),
@@ -160,16 +170,44 @@ func missing(path string) bool {
 	return err == nil && !exists
 }
 
-func (s *supervisor) addProject(p projectAddParams) (any, error) {
-	if !filepath.IsAbs(p.Path) {
-		return nil, badRequest("path must be absolute: %q", p.Path)
+// repoRoot resolves a directory to the root of its git working tree.
+func (s *supervisor) repoRoot(path string) (string, error) {
+	if !filepath.IsAbs(path) {
+		return "", badRequest("path must be absolute: %q", path)
 	}
-	root, err := git.TopLevel(s.ops, p.Path)
+	root, err := git.TopLevel(s.ops, path)
 	if err != nil {
-		return nil, badRequest("%s is not a git working tree: %v", p.Path, err)
+		return "", badRequest("%s is not a git working tree: %v", path, err)
 	}
 	if real, err := filepath.EvalSymlinks(root); err == nil {
 		root = real
+	}
+	return root, nil
+}
+
+// findProject reports the repository containing a directory, registered or not.
+func (s *supervisor) findProject(p projectAddParams) (any, error) {
+	root, err := s.repoRoot(p.Path)
+	if err != nil {
+		return nil, err
+	}
+	projects, err := s.listProjects()
+	if err != nil {
+		return nil, err
+	}
+	found := FoundProject{Root: root}
+	for i := range projects {
+		if workspace.SamePath(projects[i].Root, root) {
+			found.Project = &projects[i]
+		}
+	}
+	return found, nil
+}
+
+func (s *supervisor) addProject(p projectAddParams) (any, error) {
+	root, err := s.repoRoot(p.Path)
+	if err != nil {
+		return nil, err
 	}
 	if workspace.Within(root, s.ws.Root()) {
 		return nil, badRequest("%s is a Suki task worktree, not a repository", root)
@@ -276,9 +314,13 @@ func (s *supervisor) listTasks() ([]TaskView, error) {
 	if err != nil {
 		return nil, err
 	}
+	queued, err := s.store.QueueCounts()
+	if err != nil {
+		return nil, err
+	}
 	views := make([]TaskView, 0, len(tasks))
 	for _, t := range tasks {
-		view := TaskView{Task: t}
+		view := TaskView{Task: t, Running: s.agents.Running(t.ID), Queued: queued[t.ID]}
 		if w, ok := latest[t.ID]; ok {
 			view.Workspace = &w
 			view.WorkspaceMissing = w.State == "ready" && missing(w.Path)
@@ -307,7 +349,7 @@ func (s *supervisor) taskView(id int64, detail bool) (TaskView, error) {
 }
 
 func (s *supervisor) withWorkspace(task store.Task) (TaskView, error) {
-	view := TaskView{Task: task}
+	view := TaskView{Task: task, Running: s.agents.Running(task.ID)}
 	w, ok, err := s.store.LatestWorkspace(task.ID)
 	if err != nil || !ok {
 		return view, err

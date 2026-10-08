@@ -90,12 +90,6 @@ func TestNoninteractiveRootDisplaysHelp(t *testing.T) {
 	}
 }
 
-func TestUIRejectsNoninteractiveInput(t *testing.T) {
-	if _, _, err := execute("ui"); err == nil {
-		t.Fatal("UI accepted noninteractive input")
-	}
-}
-
 func TestStatusJSONReportsRunningSupervisor(t *testing.T) {
 	dir := shortStateDir(t)
 	ctx, cancel := context.WithCancel(context.Background())

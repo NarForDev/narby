@@ -33,7 +33,7 @@ func diffCommand(version string) *cobra.Command {
 			if stat {
 				return printStat(w, d)
 			}
-			return printPatch(w, d.Patch, d.Truncated, isTerminal(w))
+			return printPatch(w, d.Patch, d.Truncated, isTerminal(w) || wantsColor(w))
 		},
 	}.build(version)
 }

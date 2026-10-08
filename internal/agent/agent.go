@@ -632,7 +632,8 @@ func (s *session) decideLocked(t *turn, id int64, state string) {
 }
 
 // Follow sends the task's events after sequence after (from the start of its
-// latest turn if after is 0), then live events until the running turn ends.
+// latest turn if after is 0, of the session if negative), then live events
+// until the running turn ends.
 // Deltas, which are not stored, have sequence 0. It returns ErrLagged if send
 // fell too far behind, and stops when ctx ends.
 func (m *Manager) Follow(ctx context.Context, taskID, after int64, send func(store.Event) error) error {
@@ -643,7 +644,10 @@ func (m *Manager) Follow(ctx context.Context, taskID, after int64, send func(sto
 		return err
 	}
 	s.mu.Lock()
-	if after == 0 {
+	switch {
+	case after < 0: // the whole session
+		after = 0
+	case after == 0:
 		if after, err = m.cfg.Store.LatestTurnStart(s.id); err != nil {
 			s.mu.Unlock()
 			return err

@@ -58,6 +58,11 @@ func TestQueueAndSteerOverIPC(t *testing.T) {
 	if queued.Queued == nil || queued.Queued.Text != "then say hello" || queued.TurnID != 0 {
 		t.Fatalf("queued: %+v", queued)
 	}
+	var tasks []TaskView
+	must(t, call(t, dir, "task.list", nil, &tasks))
+	if !tasks[0].Running || tasks[0].Queued != 1 {
+		t.Fatalf("task while running with one queued: %+v", tasks[0])
+	}
 	var steered bool
 	for _, l := range codextest.ReadLog(t, log) {
 		steered = steered || l.Method == "turn/steer" && strings.Contains(string(l.Params), `"expectedTurnId":"turn-`)

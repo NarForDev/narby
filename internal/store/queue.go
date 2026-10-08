@@ -51,3 +51,22 @@ func (s *Store) ClearQueue(taskID int64) (int64, error) {
 	}
 	return result.RowsAffected()
 }
+
+// QueueCounts returns how many messages each task has queued.
+func (s *Store) QueueCounts() (map[int64]int, error) {
+	rows, err := s.db.Query(`SELECT task_id, count(*) FROM queued_messages GROUP BY task_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	counts := map[int64]int{}
+	for rows.Next() {
+		var task int64
+		var n int
+		if err := rows.Scan(&task, &n); err != nil {
+			return nil, err
+		}
+		counts[task] = n
+	}
+	return counts, rows.Err()
+}

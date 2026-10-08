@@ -1,11 +1,12 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/charmbracelet/x/term"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/NarForDev/suki/internal/roadmap"
 	"github.com/NarForDev/suki/internal/runtimecheck"
+	"github.com/NarForDev/suki/internal/supervisor"
 	"github.com/NarForDev/suki/internal/tui"
 )
 
@@ -28,7 +30,7 @@ func NewCommand(version string) *cobra.Command {
 			if !isTerminal(cmd.InOrStdin()) || !isTerminal(cmd.OutOrStdout()) {
 				return cmd.Help()
 			}
-			return tui.Run(cmd.Context(), version, cmd.InOrStdin(), cmd.OutOrStdout())
+			return runTUI(cmd, version)
 		},
 	}
 	root.Version = version
@@ -40,19 +42,39 @@ func NewCommand(version string) *cobra.Command {
 			return err
 		},
 	})
-	root.AddCommand(&cobra.Command{
-		Use: "ui", Short: "Open the interactive foundation and roadmap", Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			if !isTerminal(cmd.InOrStdin()) || !isTerminal(cmd.OutOrStdout()) {
-				return errors.New("ui requires an interactive terminal; use doctor or roadmap --json for scripts")
-			}
-			return tui.Run(cmd.Context(), version, cmd.InOrStdin(), cmd.OutOrStdout())
-		},
-	})
 	root.AddCommand(doctorCommand(), roadmapCommand(), statusCommand(version), supervisorCommand(version),
 		repoCommand(version), taskCommand(version), workspaceCommand(version), codexCommand(version), chatCommand(version), diffCommand(version), checkCommand(version))
 	root.AddCommand(turnCommands(version)...)
 	return root
+}
+
+// runTUI opens the terminal interface in the working directory. Commands
+// typed after "/" run through a fresh copy of this command tree.
+func runTUI(cmd *cobra.Command, version string) error {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	stateDir, err := supervisor.DefaultDir()
+	if err != nil {
+		return err
+	}
+	exec := func(ctx context.Context, args []string, out io.Writer) error {
+		c := NewCommand(version)
+		c.SetArgs(args)
+		c.SetIn(strings.NewReader(""))
+		c.SetOut(out)
+		c.SetErr(out)
+		return c.ExecuteContext(ctx)
+	}
+	return tui.Run(cmd.Context(), tui.Options{Version: version, Dir: cwd, StateDir: stateDir, Exec: exec}, cmd.InOrStdin(), cmd.OutOrStdout())
+}
+
+// wantsColor reports whether output that is not a terminal asked for color,
+// as the TUI's command output does.
+func wantsColor(w io.Writer) bool {
+	c, ok := w.(interface{ Color() bool })
+	return ok && c.Color()
 }
 
 func isTerminal(stream any) bool {
