@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -206,10 +207,33 @@ func TestRepoAndTaskCommandsEndToEnd(t *testing.T) {
 	if out := run("task", "show", "1"); !strings.Contains(out, "[ ] tests pass") || !strings.Contains(out, "Works offline") {
 		t.Fatalf("task show: %q", out)
 	}
+	out := run("task", "goal", "1", "--objective", "Works on slow networks", "--criterion", "retries", "--criterion", "lint clean")
+	if !strings.Contains(out, "Works on slow networks") || !strings.Contains(out, "[ ] lint clean") || strings.Contains(out, "tests pass") {
+		t.Fatalf("task goal: %q", out)
+	}
+	if out := run("task", "note", "1", "reproduced the timeout"); !strings.Contains(out, "Noted on task 1") {
+		t.Fatalf("task note: %q", out)
+	}
+	if out := run("task", "show", "1"); !strings.Contains(out, "reproduced the timeout") {
+		t.Fatalf("note not shown: %q", out)
+	}
+	if out := run("repo", "list"); !strings.Contains(out, "ID") || !strings.Contains(out, filepath.Base(repo)) || strings.Contains(out, "missing") {
+		t.Fatalf("repo list: %q", out)
+	}
+	if _, _, err := execute("repo", "remove", "1"); err == nil || !strings.Contains(err.Error(), "remove them first") {
+		t.Fatalf("removed a repo with a live worktree: %v", err)
+	}
 	if out := run("workspace", "remove", "1"); !strings.Contains(out, "is kept") {
 		t.Fatalf("workspace remove: %q", out)
 	}
 	run("task", "done", "1")
+	if out := run("repo", "remove", "1"); !strings.Contains(out, "deleted 1 task(s)") {
+		t.Fatalf("repo remove: %q", out)
+	}
+	var repos []any
+	if err := json.Unmarshal([]byte(run("repo", "list", "--json")), &repos); err != nil || len(repos) != 0 {
+		t.Fatalf("repo list after remove: %v %v", repos, err)
+	}
 }
 
 func TestTaskCommandsValidateArguments(t *testing.T) {
