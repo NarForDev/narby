@@ -1,0 +1,118 @@
+package git
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func write(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func git(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	out, err := Run(ctx, dir, DefaultTimeout, args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestDiffSinceIncludesUntrackedFilesWithoutStagingThem(t *testing.T) {
+	repo := newRepo(t)
+	write(t, filepath.Join(repo, ".gitignore"), "*.log\n")
+	write(t, filepath.Join(repo, "kept.txt"), "one\n")
+	write(t, filepath.Join(repo, "gone.txt"), "bye\n")
+	git(t, repo, "add", ".")
+	git(t, repo, "commit", "-q", "-m", "files")
+	base := strings.TrimSpace(git(t, repo, "rev-parse", "HEAD"))
+
+	write(t, filepath.Join(repo, "kept.txt"), "one\ntwo\n")
+	git(t, repo, "commit", "-q", "-am", "committed on the task branch")
+	write(t, filepath.Join(repo, "kept.txt"), "one\ntwo\nthree\n")
+	if err := os.Remove(filepath.Join(repo, "gone.txt")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(repo, "new file.txt"), "fresh\n")
+	write(t, filepath.Join(repo, "image.bin"), "\x00\x01\x02")
+	write(t, filepath.Join(repo, "debug.log"), "ignored\n")
+	status := git(t, repo, "status", "--porcelain")
+
+	d, err := DiffSince(ctx, repo, base, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []FileStat{
+		{Path: "gone.txt", Deleted: 1}, {Path: "image.bin", Binary: true},
+		{Path: "kept.txt", Added: 2}, {Path: "new file.txt", Added: 1},
+	}
+	if len(d.Files) != len(want) {
+		t.Fatalf("files: %+v", d.Files)
+	}
+	for i := range want {
+		if d.Files[i] != want[i] {
+			t.Fatalf("file %d: %+v, want %+v", i, d.Files[i], want[i])
+		}
+	}
+	for _, s := range []string{"+three", "new file mode", "+fresh", "deleted file mode"} {
+		if !strings.Contains(d.Patch, s) {
+			t.Fatalf("patch lacks %q:\n%s", s, d.Patch)
+		}
+	}
+	if strings.Contains(d.Patch, "debug.log") || d.Truncated {
+		t.Fatalf("patch shows an ignored file or was cut:\n%s", d.Patch)
+	}
+	if after := git(t, repo, "status", "--porcelain"); after != status {
+		t.Fatalf("the repository's index changed:\n%s\nwas\n%s", after, status)
+	}
+
+	statOnly, err := DiffSince(ctx, repo, base, false)
+	if err != nil || statOnly.Patch != "" || len(statOnly.Files) != len(want) {
+		t.Fatalf("stat only: %+v %v", statOnly, err)
+	}
+	clean, err := DiffSince(ctx, repo, strings.TrimSpace(git(t, repo, "rev-parse", "HEAD")), true)
+	if err != nil || len(clean.Files) != 4 || clean.Files[2].Added != 1 {
+		t.Fatalf("against HEAD: %+v %v", clean.Files, err)
+	}
+}
+
+func TestDiffSinceRunsNoConfiguredPrograms(t *testing.T) {
+	repo := newRepo(t)
+	base := strings.TrimSpace(git(t, repo, "rev-parse", "HEAD"))
+	marker := filepath.Join(t.TempDir(), "ran")
+	script := filepath.Join(t.TempDir(), "tool.sh")
+	write(t, script, "#!/bin/sh\necho ran > '"+filepath.ToSlash(marker)+"'\n")
+	git(t, repo, "config", "diff.external", filepath.ToSlash(script))
+	git(t, repo, "config", "diff.tool.textconv", filepath.ToSlash(script))
+	write(t, filepath.Join(repo, ".gitattributes"), "*.txt diff=tool\n")
+	write(t, filepath.Join(repo, "a.txt"), "text\n")
+	if _, err := DiffSince(ctx, repo, base, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatal("a configured diff program ran")
+	}
+}
+
+func TestDiffSinceTruncatesALargePatch(t *testing.T) {
+	repo := newRepo(t)
+	base := strings.TrimSpace(git(t, repo, "rev-parse", "HEAD"))
+	write(t, filepath.Join(repo, "big.txt"), strings.Repeat("line of text\n", maxStdout/10))
+	d, err := DiffSince(ctx, repo, base, true)
+	if err != nil || !d.Truncated || len(d.Patch) != maxStdout || d.Files[0].Added != maxStdout/10 {
+		t.Fatalf("truncated %v, %d bytes, %+v, %v", d.Truncated, len(d.Patch), d.Files, err)
+	}
+}
+
+func TestParseNumstatRejectsMalformedRecords(t *testing.T) {
+	for _, out := range []string{"1\t2\x00", "x\t1\tf\x00"} {
+		if _, err := parseNumstat(out); err == nil {
+			t.Errorf("accepted %q", out)
+		}
+	}
+}

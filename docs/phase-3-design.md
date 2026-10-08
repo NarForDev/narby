@@ -153,7 +153,10 @@ does not stop the turn.
 ## Diff and checks
 
 `diff` runs `git diff <base commit>` in the worktree and shows untracked,
-non-ignored files as new files. It does not touch the index.
+non-ignored files as new files, by marking them intent-to-add in a temporary
+copy of the index; the worktree's own index is never changed. External diff
+tools and textconv filters are disabled, so repository configuration cannot
+run programs. A patch over 4 MiB is cut and says so; `--stat` lists every file.
 
 `check run` starts each check's argv in the worktree, without a shell, inside
 a process tree with a timeout. It stores the exit code, duration, the last 64
@@ -194,7 +197,7 @@ only with `SUKI_LIVE_CODEX=1` and never in CI.
 Pull requests into `dev`: (a) Codex client, fake server, `codex` commands
 (done); (b+c) sessions, events, streaming, `chat` and approvals, together
 because a chat without approvals cannot answer Codex's requests (done); (d)
-stop and interrupt (done); (e) diff; (f) checks. Startup recovery (running turns
+stop and interrupt (done); (e) diff (done); (f) checks. Startup recovery (running turns
 become `lost`, pending approvals `expired`) shipped with (b+c).
 
 ## Known limits
