@@ -349,7 +349,9 @@ func TestFindProjectOverIPC(t *testing.T) {
 	must(t, os.MkdirAll(sub, 0o700))
 	var found FoundProject
 	must(t, call(t, dir, "project.find", projectAddParams{Path: sub}, &found))
-	if found.Project != nil || !workspace.SamePath(found.Root, repo) {
+	real, err := filepath.EvalSymlinks(repo) // as the supervisor resolves it (macOS /private, Windows short names)
+	must(t, err)
+	if found.Project != nil || !workspace.SamePath(found.Root, real) {
 		t.Fatalf("unregistered: %+v", found)
 	}
 	var added ProjectView

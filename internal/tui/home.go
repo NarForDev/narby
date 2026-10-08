@@ -201,18 +201,24 @@ func (h *home) key(a *app, msg tea.KeyPressMsg) tea.Cmd {
 // create creates a task in the cwd's repository and starts it.
 func (h *home) create(a *app, title string) tea.Cmd {
 	project := h.project()
+	h.note = transcript.Line{Kind: transcript.Plain, Text: "Creating the task and its worktree…"}
 	return func() tea.Msg {
 		var t supervisor.TaskView
 		if err := a.c.call("task.create", map[string]any{"project": project, "title": title}, &t); err != nil {
 			return openMsg{err: err}
 		}
-		return h.start(a, t.ID)()
+		return startTask(a, t.ID)()
 	}
 }
 
 // start starts a backlog task, creating its worktree, then opens it.
 func (h *home) start(a *app, id int64) tea.Cmd {
 	h.note = transcript.Line{Kind: transcript.Plain, Text: fmt.Sprintf("Creating task %d's worktree…", id)}
+	return startTask(a, id)
+}
+
+// startTask runs in the background, so it must not touch the model.
+func startTask(a *app, id int64) tea.Cmd {
 	return a.c.do("task.start", map[string]int64{"id": id}, nil, func(err error) tea.Msg {
 		return openMsg{task: id, err: err}
 	})
