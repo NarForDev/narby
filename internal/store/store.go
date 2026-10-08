@@ -105,6 +105,27 @@ var migrations = []string{
 		created_at INTEGER NOT NULL,
 		decided_at INTEGER
 	);`,
+	`CREATE TABLE checks (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT, -- users type these ids: never reuse
+		project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+		name       TEXT    NOT NULL,
+		argv       TEXT    NOT NULL, -- JSON array; run without a shell
+		timeout_ms INTEGER NOT NULL,
+		created_at INTEGER NOT NULL,
+		UNIQUE (project_id, name)
+	);
+	CREATE TABLE check_runs (
+		id          INTEGER PRIMARY KEY,
+		check_id    INTEGER NOT NULL REFERENCES checks(id) ON DELETE CASCADE,
+		task_id     INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+		state       TEXT    NOT NULL CHECK (state IN ('passed', 'failed', 'timed_out', 'error')),
+		exit_code   INTEGER,
+		output      TEXT    NOT NULL, -- the end of stdout and stderr
+		fingerprint TEXT    NOT NULL, -- the worktree it ran against
+		started_at  INTEGER NOT NULL,
+		duration_ms INTEGER NOT NULL
+	);
+	CREATE INDEX check_runs_by_task ON check_runs(task_id, check_id, id);`,
 }
 
 type Store struct {

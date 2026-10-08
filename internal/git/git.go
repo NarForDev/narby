@@ -49,6 +49,7 @@ type options struct {
 	env      []string  // added to the environment
 	stdin    io.Reader // nil for none
 	truncate bool      // keep the first maxStdout bytes instead of failing
+	stdout   io.Writer // if set, receives all output, which run then does not return
 }
 
 // run runs git and reports whether its output was truncated.
@@ -66,6 +67,9 @@ func run(ctx context.Context, dir string, timeout time.Duration, opts options, a
 	stdout := &capped{limit: maxStdout}
 	stderr := &tail{limit: maxStderr}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
+	if opts.stdout != nil {
+		cmd.Stdout = opts.stdout
+	}
 	tree, err := proc.Start(cmd)
 	if err != nil {
 		return "", false, err

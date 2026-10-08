@@ -18,7 +18,14 @@ access comes from its per-user state directory. The only commands it runs are
 git operations the user requests explicitly: it creates branches and worktrees
 under its state directory and removes clean worktrees; it never deletes branches
 or modifies the main checkout. Repository git hooks run during these operations,
-exactly as they would for plain git, with the user's privileges. `doctor`
+exactly as they would for plain git, with the user's privileges. Checks are
+commands the user adds with `suki check add` and runs with `suki check run`;
+they run with the user's privileges, without a shell, outside Codex's sandbox.
+`suki diff` reads git attributes from the task's base commit and disables
+external diff tools, textconv and fsmonitor, so files the agent writes cannot
+change what the diff shows or run programs. Agent text, diffs and check output
+are shown with terminal control and bidirectional override characters removed
+or made visible. `doctor`
 only resolves PATH entries. Do not treat an installed executable as trusted or
 authenticated. The TUI currently renders only the embedded catalog and fixed status.
 
