@@ -3,13 +3,13 @@
 Suki is a local-first Go CLI and terminal interface for personal coding agents,
 isolated task workspaces, and review workflows.
 
-**Status: repositories and tasks (Phase 2).** The executable, terminal interface,
+**Status: Codex sign-in (Phase 3, in progress).** The executable, terminal interface,
 read-only runtime discovery, searchable 74-feature product catalog, the local
-supervisor with its SQLite state, and CLI repository/task/worktree management are
-implemented. Agent execution, provider sign-in, and integrations are planned. The
-interface does not pretend these features work. See the
-[Phase 1](docs/phase-1-design.md) and [Phase 2](docs/phase-2-design.md) designs, and the
-[Phase 3](docs/phase-3-design.md) design for Codex (planned).
+supervisor with its SQLite state, CLI repository/task/worktree management, and
+Codex sign-in through Codex's app server are implemented. Agent execution, other
+providers, and integrations are planned. The interface does not pretend these
+features work. See the [Phase 1](docs/phase-1-design.md),
+[Phase 2](docs/phase-2-design.md) and [Phase 3](docs/phase-3-design.md) designs.
 
 The repository is private during development. Making it public, selecting a
 public license, and releasing binaries are separate decisions.
@@ -41,6 +41,15 @@ suki task list                        # every task, its state, and its workspace
 suki workspace remove 1               # remove a clean worktree; the branch is kept
                                       # (add --discard-ignored to also delete .env, build output)
 ```
+
+```sh
+suki codex status                     # Codex version and signed-in account
+suki codex login                      # sign in with ChatGPT in your browser (--device-code elsewhere)
+suki codex logout
+```
+
+Codex runs the sign-in and stores the credentials; Suki only sees the account
+type, plan and email that Codex reports.
 
 Worktrees live under `%LOCALAPPDATA%\suki\wt`. Your main checkout is never
 modified. Repository git hooks run as they would for plain git.

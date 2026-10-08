@@ -2,8 +2,12 @@
 
 ## Current scaffold
 
-No provider processes, sign-in flows, credential storage, inference calls, or
-public control endpoint are implemented. The supervisor serves a socket whose
+No inference calls, credential storage, or public control endpoint are
+implemented. The only provider process is `codex app-server`, started on demand
+for `suki codex status`, `login` and `logout` inside a process tree the supervisor
+kills on exit. Codex runs the sign-in and keeps the credentials; Suki receives
+only the account type, plan and email, and never reads `~/.codex`. A browser is
+opened only for an `https` sign-in URL, without a shell. The supervisor serves a socket whose
 access comes from its per-user state directory. The only commands it runs are
 git operations the user requests explicitly: it creates branches and worktrees
 under its state directory and removes clean worktrees; it never deletes branches

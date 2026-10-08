@@ -24,6 +24,12 @@ CI performs that check on Linux. A cross-compile is not proof of runtime behavio
 The Linux job also fails if total statement coverage drops below 70%; check locally
 with `go test -coverprofile=coverage.out ./...` and `go tool cover -func=coverage.out`.
 
+Tests never start the real Codex: `internal/codex/codextest` re-executes the test
+binary as a scripted app server. `TestSchemaMatchesCodex` checks Suki's messages
+against a slice of Codex's generated protocol schema in
+`internal/codex/testdata/schema`. After updating Codex, regenerate it with
+`go test ./internal/codex -run Schema -update-schema` and review the diff.
+
 For versioned builds:
 
 ```sh

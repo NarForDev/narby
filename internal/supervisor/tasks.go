@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/NarForDev/suki/internal/codex"
 	"github.com/NarForDev/suki/internal/git"
 	"github.com/NarForDev/suki/internal/ipc"
 	"github.com/NarForDev/suki/internal/store"
@@ -125,6 +126,10 @@ func translate(err error) error {
 		return ipc.Errorf("conflict", "%s", strings.TrimPrefix(err.Error(), workspace.ErrConflict.Error()+": "))
 	case errors.As(err, &gitErr):
 		return ipc.Errorf("git", "%v", err)
+	case errors.Is(err, codex.ErrNotInstalled):
+		return ipc.Errorf("codex_missing", "%v", err)
+	case errors.Is(err, codex.ErrUnsupported):
+		return ipc.Errorf("unsupported", "%v", err)
 	}
 	return err
 }
