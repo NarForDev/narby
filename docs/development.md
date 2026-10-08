@@ -21,6 +21,8 @@ go build -o bin/suki ./cmd/suki
 Use `bin/suki.exe` as the build output on Windows. `go test -race ./...` is an
 additional check where the race detector and required C toolchain are available.
 CI performs that check on Linux. A cross-compile is not proof of runtime behavior.
+The Linux job also fails if total statement coverage drops below 70%; check locally
+with `go test -coverprofile=coverage.out ./...` and `go tool cover -func=coverage.out`.
 
 For versioned builds:
 

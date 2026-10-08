@@ -124,6 +124,61 @@ func TestTaskLifecycleOverIPC(t *testing.T) {
 	}
 }
 
+func TestRepoListGoalAndRemoveOverIPC(t *testing.T) {
+	dir := stateDir(t)
+	startServing(t, dir)
+	kept, moved := newRepo(t, ""), newRepo(t, "")
+	var a, b ProjectView
+	must(t, call(t, dir, "project.add", projectAddParams{Path: kept}, &a))
+	must(t, call(t, dir, "project.add", projectAddParams{Path: moved}, &b))
+	must(t, os.Rename(moved, moved+"-moved")) // the user moved the repository away
+
+	var projects []ProjectView
+	must(t, call(t, dir, "project.list", nil, &projects))
+	if len(projects) != 2 || projects[0].Missing || !projects[1].Missing {
+		t.Fatalf("list: %+v", projects)
+	}
+
+	var task TaskView
+	must(t, call(t, dir, "task.create", taskCreateParams{Project: a.ID, Title: "Fix", Objective: "old", Criteria: []string{"old"}}, &task))
+	must(t, call(t, dir, "goal.set", goalSetParams{ID: task.ID, Objective: " new ", Criteria: []string{"builds", " tests pass "}}, &task))
+	if g := task.Goal; g == nil || g.Objective != "new" || len(g.Criteria) != 2 || g.Criteria[1].Text != "tests pass" {
+		t.Fatalf("goal not replaced: %+v", task.Goal)
+	}
+	for name, p := range map[string]goalSetParams{
+		"blank criterion":    {ID: task.ID, Criteria: []string{" "}},
+		"oversize objective": {ID: task.ID, Objective: strings.Repeat("x", maxText+1)},
+	} {
+		if err := call(t, dir, "goal.set", p, nil); errCode(err) != "bad_request" {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := call(t, dir, "goal.set", goalSetParams{ID: 99, Objective: "x"}, nil); errCode(err) != "not_found" {
+		t.Fatalf("missing task: %v", err)
+	}
+	must(t, call(t, dir, "task.show", idParams{ID: task.ID}, &task))
+	if task.Goal.Objective != "new" { // a rejected update changes nothing
+		t.Fatalf("goal changed by a rejected update: %+v", task.Goal)
+	}
+
+	var removed map[string]int64
+	must(t, call(t, dir, "project.remove", idParams{ID: a.ID}, &removed))
+	if removed["deleted_tasks"] != 1 {
+		t.Fatalf("remove: %v", removed)
+	}
+	if err := call(t, dir, "task.show", idParams{ID: task.ID}, nil); errCode(err) != "not_found" {
+		t.Fatalf("task outlived its repo: %v", err)
+	}
+	must(t, call(t, dir, "project.remove", idParams{ID: b.ID}, nil)) // a missing repo can still be unregistered
+	if err := call(t, dir, "project.remove", idParams{ID: b.ID}, nil); errCode(err) != "not_found" {
+		t.Fatalf("removed twice: %v", err)
+	}
+	must(t, call(t, dir, "project.list", nil, &projects))
+	if len(projects) != 0 {
+		t.Fatalf("after remove: %+v", projects)
+	}
+}
+
 func TestIdleExitWaitsForOperationInProgress(t *testing.T) {
 	dir := stateDir(t)
 	repo := newRepo(t, "1") // checkout takes about a second; created first, as setup outlasts the idle timeout
