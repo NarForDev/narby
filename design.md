@@ -1,28 +1,42 @@
 # Terminal interface design
 
-The current interface exposes the foundation and a searchable product roadmap.
-It does not display fake connected accounts, simulated tasks, or invented usage.
+`suki` in a terminal opens a full-screen interface; see
+[docs/tui-design.md](docs/tui-design.md) for its architecture. It shows only
+real state from the supervisor: no fake accounts, simulated tasks, or invented
+usage.
 
 ## Navigation
 
 - `suki` opens the TUI only when input and output are terminals; otherwise help.
-- `suki ui` fails clearly without an interactive terminal.
-- Tab switches foundation/roadmap when not entering a filter.
-- `/` enters roadmap filtering. Normal typed characters, including `q`, belong to
-  the active filter. Ctrl+C always exits.
-- A small-terminal fallback replaces an unusable layout.
-- Colors are presentation only. Structured output contains no terminal styling.
+- Home lists tasks that are not done (newest first) with their state: running,
+  idle, backlog, approvals waiting, messages queued. Started in a repository,
+  the cursor starts on its newest task. `r` registers an unregistered
+  repository; `n` creates and starts a task; Enter opens a chat, asking before
+  starting a backlog task. `q` quits.
+- Chat: Enter sends a message, or adds it to a running turn; Tab queues it for
+  after the turn; `y`/`n`/`c` answer an approval; Esc cancels a running
+  command, else stops the turn, else (idle, empty input) returns home;
+  PgUp/PgDn or the wheel scroll.
+- `/` runs any CLI command (`/task list`, `/diff`, `/check run`); in a chat,
+  commands that take a task id use the open task when none is given.
+  `/home`, `/chat <id>` and `/quit` navigate.
+- Ctrl+C always exits. A small-terminal message replaces an unusable layout.
+- No background colors: the terminal's theme shows through. Color marks
+  meaning only (success, failure, attention, diff lines). Structured output
+  contains no terminal styling.
+
+## Rules
+
+Read-only and mutating actions are distinguishable: creating a worktree or
+registering a repository needs its own key press. Agent text, command output
+and diffs are sanitized of terminal control sequences. The transcript keeps
+its scroll position unless it is at the bottom. Supervisor calls never block
+rendering.
 
 ## Future views
 
-Projects, backlog, tasks, conversations, attention, files, changes, checks, logs,
-and settings are proposed views. They will be added with working backend behavior.
-The attention queue must clearly distinguish approvals, user questions, failures,
-and review-ready work. Read-only and mutating actions must be distinguishable.
-
-Keep selected rows stable during streaming updates. Preserve scrollback unless the
-user opts into following output. Never block rendering on filesystem/network work.
-Sanitize untrusted terminal control sequences in ordinary text/log views.
-
-Editor and media handoffs must show which workspace/file they open. Do not require
-embedded editors, image protocols, or a browser for core task operation.
+Files, a diff viewer, checks, logs, settings and a multi-task dashboard are
+proposed screens on the same stack, added with working backend behavior. The
+attention queue must clearly distinguish approvals, user questions, failures,
+and review-ready work. Editor and media handoffs must show which
+workspace/file they open, and none is required for core task operation.

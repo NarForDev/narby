@@ -12,6 +12,7 @@ import (
 	"github.com/NarForDev/suki/internal/git"
 	"github.com/NarForDev/suki/internal/ipc"
 	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/suki/internal/workspace"
 )
 
 // newRepo creates a repository with one commit, optionally with a
@@ -337,5 +338,29 @@ func TestTaskDiffOverIPC(t *testing.T) {
 	must(t, call(t, dir, "task.diff", diffParams{ID: task.ID, Stat: true}, &d))
 	if len(d.Files) != 1 || d.Patch != "" {
 		t.Fatalf("stat: %+v", d)
+	}
+}
+
+func TestFindProjectOverIPC(t *testing.T) {
+	dir := stateDir(t)
+	startServing(t, dir)
+	repo := newRepo(t, "")
+	sub := filepath.Join(repo, "pkg")
+	must(t, os.MkdirAll(sub, 0o700))
+	var found FoundProject
+	must(t, call(t, dir, "project.find", projectAddParams{Path: sub}, &found))
+	real, err := filepath.EvalSymlinks(repo) // as the supervisor resolves it (macOS /private, Windows short names)
+	must(t, err)
+	if found.Project != nil || !workspace.SamePath(found.Root, real) {
+		t.Fatalf("unregistered: %+v", found)
+	}
+	var added ProjectView
+	must(t, call(t, dir, "project.add", projectAddParams{Path: repo}, &added))
+	must(t, call(t, dir, "project.find", projectAddParams{Path: sub}, &found))
+	if found.Project == nil || found.Project.ID != added.ID {
+		t.Fatalf("registered: %+v", found)
+	}
+	if err := call(t, dir, "project.find", projectAddParams{Path: t.TempDir()}, nil); errCode(err) != "bad_request" {
+		t.Fatalf("not a repository: %v", err)
 	}
 }

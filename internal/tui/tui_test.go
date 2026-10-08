@@ -1,0 +1,255 @@
+package tui
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/NarForDev/suki/internal/codex/codextest"
+	"github.com/NarForDev/suki/internal/supervisor"
+)
+
+func TestMain(m *testing.M) {
+	codextest.Main()
+	pollEvery = 100 * time.Millisecond
+	os.Exit(m.Run())
+}
+
+// serve runs a supervisor with the fake Codex and returns its state directory.
+func serve(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "suki") // short: socket paths have a length limit
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- supervisor.Run(ctx, supervisor.Config{Dir: dir, Version: "test", Codex: codextest.Command(t, codextest.Options{})})
+	}()
+	t.Cleanup(func() { cancel(); <-done; os.RemoveAll(dir) })
+	conn, err := supervisor.Connect(ctx, dir, "test", func() error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.Close()
+	return dir
+}
+
+func newRepo(t *testing.T) string {
+	t.Helper()
+	repo := t.TempDir()
+	for _, args := range [][]string{
+		{"init", "-q", "-b", "main"},
+		{"-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q", "--allow-empty", "-m", "initial"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	return repo
+}
+
+// harness drives the app as Bubble Tea would: it runs commands in the
+// background and feeds their messages back into Update, one at a time.
+type harness struct {
+	t    *testing.T
+	a    *app
+	msgs chan tea.Msg
+
+	mu  sync.Mutex
+	ran [][]string // commands passed to Exec
+}
+
+func start(t *testing.T, dir, cwd string) *harness {
+	h := &harness{t: t, msgs: make(chan tea.Msg, 4096)}
+	h.a = newApp(Options{Version: "test", Dir: cwd, StateDir: dir, Exec: h.exec})
+	h.a.send = func(m tea.Msg) { h.msgs <- m }
+	h.update(tea.WindowSizeMsg{Width: 100, Height: 40})
+	h.run(h.a.Init())
+	return h
+}
+
+func (h *harness) exec(ctx context.Context, args []string, out io.Writer) error {
+	h.mu.Lock()
+	h.ran = append(h.ran, args)
+	h.mu.Unlock()
+	fmt.Fprintf(out, "ran: %s\npartial", strings.Join(args, " "))
+	return nil
+}
+
+func (h *harness) run(cmd tea.Cmd) {
+	if cmd != nil {
+		go func() { h.msgs <- cmd() }()
+	}
+}
+
+func (h *harness) update(msg tea.Msg) {
+	switch msg := msg.(type) {
+	case nil:
+	case tea.BatchMsg:
+		for _, cmd := range msg {
+			h.run(cmd)
+		}
+	case tea.QuitMsg:
+	default:
+		_, cmd := h.a.Update(msg)
+		h.run(cmd)
+	}
+}
+
+func (h *harness) view() string { return ansi.Strip(h.a.View().Content) }
+
+// until processes messages until the view contains want.
+func (h *harness) until(want string) {
+	h.t.Helper()
+	deadline := time.After(20 * time.Second)
+	for !strings.Contains(h.view(), want) {
+		select {
+		case msg := <-h.msgs:
+			h.update(msg)
+		case <-deadline:
+			h.t.Fatalf("view never showed %q:\n%s", want, h.view())
+		}
+	}
+}
+
+func (h *harness) key(k string) {
+	codes := map[string]rune{"enter": tea.KeyEnter, "tab": tea.KeyTab, "esc": tea.KeyEscape, "down": tea.KeyDown}
+	if code, ok := codes[k]; ok {
+		h.update(tea.KeyPressMsg{Code: code})
+		return
+	}
+	for _, r := range k {
+		h.update(tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+}
+
+// typeLine types text and presses Enter.
+func (h *harness) typeLine(text string) {
+	h.key(text)
+	h.key("enter")
+}
+
+func TestHomeRegistersARepositoryAndStartsATask(t *testing.T) {
+	dir, repo := serve(t), newRepo(t)
+	h := start(t, dir, repo)
+	h.until("is not registered. r registers it")
+	h.key("r")
+	h.until("+   New task in")
+	h.key("n")
+	h.typeLine("Fix login")
+	h.until("#1 Fix login · ")
+	h.until("· idle · suki/1-fix-login")
+}
+
+func TestChatTurnApprovalSteerQueueAndStop(t *testing.T) {
+	dir, repo := serve(t), newRepo(t)
+	c := client{version: "test", dir: dir}
+	var task supervisor.TaskView
+	for _, step := range []struct {
+		method string
+		params any
+		out    any
+	}{
+		{"project.add", map[string]string{"path": repo}, nil},
+		{"task.create", map[string]any{"project": 1, "title": "Fix"}, &task},
+		{"task.start", map[string]int64{"id": 1}, nil},
+	} {
+		if err := c.call(step.method, step.params, step.out); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := start(t, dir, repo)
+	h.until("▸ #1")
+	h.key("enter")
+	h.until("Enter send")
+
+	h.typeLine("run the tests")
+	h.until("? approval waiting: go test ./...")
+	h.key("y")
+	h.until("Tests pass.")
+	h.until("✓ turn completed")
+
+	h.typeLine("wait for me")
+	h.until("Working.")
+	h.typeLine("focus on tests")
+	h.until("Noted: focus on tests")
+	h.key("later")
+	h.key("tab")
+	h.until("⧗ 1 queued for after this turn")
+	h.key("esc")
+	h.until("■ turn interrupted")
+	h.until("· idle")
+
+	h.key("esc") // idle with an empty input: home
+	h.until("1 queued")
+}
+
+func TestSlashCommandsRunThroughExec(t *testing.T) {
+	dir, repo := serve(t), newRepo(t)
+	c := client{version: "test", dir: dir}
+	for _, call := range [][2]any{
+		{"project.add", map[string]string{"path": repo}},
+		{"task.create", map[string]any{"project": 1, "title": "Fix"}},
+		{"task.start", map[string]int64{"id": 1}},
+	} {
+		if err := c.call(call[0].(string), call[1], nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := start(t, dir, repo)
+	h.key("/")
+	h.typeLine("repo list")
+	h.until("│ ran: repo list")
+	h.until("│ partial") // output without a final newline is shown too
+	h.key("/")
+	h.typeLine("chat")
+	h.until("✗ usage: /chat <task-id>")
+
+	h.key("/")
+	h.typeLine("chat 1")
+	h.until("Enter send")
+	h.typeLine("/diff --stat")
+	h.until("│ ran: diff 1 --stat")
+	h.typeLine(`/task note "two words"`)
+	h.until("│ ran: task note 1 two words")
+	h.typeLine("/supervisor run")
+	h.until("✗ not available here")
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.ran) != 3 {
+		t.Fatalf("ran: %q", h.ran)
+	}
+}
+
+func TestSplitArgsAndWithTask(t *testing.T) {
+	args, err := splitArgs(`check add 1 test -- go test "./a b" 'x y'`)
+	if err != nil || !slices.Equal(args, []string{"check", "add", "1", "test", "--", "go", "test", "./a b", "x y"}) {
+		t.Fatalf("split: %q %v", args, err)
+	}
+	if _, err := splitArgs(`note "open`); err == nil {
+		t.Fatal("unterminated quote accepted")
+	}
+	for _, c := range []struct{ in, want []string }{
+		{[]string{"diff"}, []string{"diff", "7"}},
+		{[]string{"check", "run", "test"}, []string{"check", "run", "7", "test"}},
+		{[]string{"task", "show", "3"}, []string{"task", "show", "3"}},
+		{[]string{"repo", "list"}, []string{"repo", "list"}},
+		{[]string{"check"}, []string{"check"}},
+	} {
+		if got := withTask(c.in, 7); !slices.Equal(got, c.want) {
+			t.Errorf("withTask(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}

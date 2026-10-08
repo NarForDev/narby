@@ -25,7 +25,7 @@ until their full descriptions are met.
 **Home** (opens first)
 
 ```
- suki b8dbf8a                                   codex · signed in (plus)
+ suki b8dbf8a
 
  Tasks                                          
  ▸ #3  Fix login timeout      demo   running · 1 approval waiting
@@ -244,25 +244,24 @@ idle ──Enter──► running ──turn.completed──► idle (then the n
   after `interrupted`, steer forwarding with the expected turn id, steer with
   no running turn, `project.find`, `follow{all}`. The fake Codex gains
   `turn/steer`.
-- `internal/tui`: a supervisor with the fake Codex and a real Bubble Tea
-  program on in-memory input and output; tests press keys and assert on
-  output with escape sequences stripped: home lists tasks and states,
-  registering a repository, starting a backlog task, a streamed turn, an
-  approval answered with `y`, Esc stopping a turn, Enter steering, Tab
-  queuing then draining, `/diff` colored, `/task list`, completion,
-  resize re-wrapping, quitting mid-turn and reopening.
+- `internal/tui`: a supervisor with the fake Codex, and a harness that feeds
+  key presses and command results to the model as Bubble Tea would; tests
+  assert on the view with escape sequences stripped: registering a
+  repository and creating a task from home, a turn with an approval answered
+  with `y`, Enter steering, Tab queuing, Esc stopping and returning home, and
+  `/` commands with the task filled in. `/` commands run through a fake Exec
+  there; the commands themselves are tested in `internal/cli`.
 - No live Codex, only temporary repositories.
 
 ## Delivery
 
 Pull requests into `dev`:
-(a) `internal/transcript` extracted (no output change);
-(b) queue and steer: store, supervisor, agent, CLI commands, fake Codex;
-(c) TUI shell: screen stack, home, register repository, new task, start task,
-`project.find`, task turn state;
-(d) chat screen: history, streaming, approvals, stop, steer, queue;
-(e) `/` commands through the command tree, completion, task-id filling,
-colored diffs; `design.md` and README.
+(a) `internal/transcript` extracted (no output change) (done);
+(b) queue and steer: store, supervisor, agent, CLI commands, fake Codex (done);
+(c–e) the TUI: home, chat, `/` commands, `project.find`, task turn state,
+colored diffs, `design.md` and README, in one change because none is usable
+alone (done). The Codex sign-in indicator on home is left out: reading it
+starts a Codex process, too costly to poll; `/codex status` shows it.
 
 ## Known limits
 

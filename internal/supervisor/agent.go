@@ -48,6 +48,7 @@ type Stopped struct {
 type followParams struct {
 	Task  int64 `json:"task"`
 	After int64 `json:"after"`
+	All   bool  `json:"all"` // from the session's first event
 }
 
 type decideParams struct {
@@ -209,8 +210,12 @@ func (s *supervisor) follow(p followParams) (any, error) {
 	if _, err := s.store.Task(p.Task); err != nil {
 		return nil, fmt.Errorf("task %d: %w", p.Task, err)
 	}
+	after := p.After
+	if p.All {
+		after = -1
+	}
 	return ipc.Stream(func(send func(any) error) error {
-		err := s.agents.Follow(s.ops, p.Task, p.After, func(e store.Event) error { return send(e) })
+		err := s.agents.Follow(s.ops, p.Task, after, func(e store.Event) error { return send(e) })
 		return translate(err)
 	}), nil
 }
