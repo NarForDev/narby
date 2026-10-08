@@ -64,21 +64,31 @@ func printStat(w io.Writer, d *supervisor.TaskDiff) error {
 }
 
 // printPatch writes the patch with terminal control removed, colored in a
-// terminal.
+// terminal. Lines are colored by where they are, not only how they start, so
+// file content such as "++ b/x" (shown as "+++ b/x") is never styled as a
+// file header.
 func printPatch(w io.Writer, patch string, truncated, color bool) error {
 	var b strings.Builder
+	inHunk := false
 	for _, line := range strings.SplitAfter(clean(patch), "\n") {
+		if line == "" {
+			continue
+		}
 		code := ""
 		switch {
-		case !color:
-		case strings.HasPrefix(line, "+++"), strings.HasPrefix(line, "---"), strings.HasPrefix(line, "diff --git"):
+		case strings.HasPrefix(line, "diff --git "): // hunk lines never start with "d"
+			inHunk, code = false, "1"
+		case strings.HasPrefix(line, "@@"): // nor with "@"
+			inHunk, code = true, "36"
+		case !inHunk:
 			code = "1"
 		case strings.HasPrefix(line, "+"):
 			code = "32"
 		case strings.HasPrefix(line, "-"):
 			code = "31"
-		case strings.HasPrefix(line, "@@"):
-			code = "36"
+		}
+		if !color {
+			code = ""
 		}
 		if code == "" {
 			b.WriteString(line)

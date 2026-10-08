@@ -153,6 +153,10 @@ func TestCleanRemovesTerminalControl(t *testing.T) {
 	if got := clean("a\x9b[2Jb"); strings.Contains(got, "\x9b") {
 		t.Fatalf("clean kept a raw CSI byte: %q", got)
 	}
+	// Trojan Source: an override that would display "admin" text reversed.
+	if got := clean("if user != ‮admin⁦ {"); got != "if user != <U+202E>admin<U+2066> {" {
+		t.Fatalf("clean kept bidi controls: %q", got)
+	}
 }
 
 func TestInteractivePromptAnswersApproval(t *testing.T) {

@@ -89,13 +89,30 @@ func TestDiffSinceRunsNoConfiguredPrograms(t *testing.T) {
 	write(t, script, "#!/bin/sh\necho ran > '"+filepath.ToSlash(marker)+"'\n")
 	git(t, repo, "config", "diff.external", filepath.ToSlash(script))
 	git(t, repo, "config", "diff.tool.textconv", filepath.ToSlash(script))
-	write(t, filepath.Join(repo, ".gitattributes"), "*.txt diff=tool\n")
+	git(t, repo, "config", "filter.tool.clean", filepath.ToSlash(script))
+	git(t, repo, "config", "core.fsmonitor", filepath.ToSlash(script))
 	write(t, filepath.Join(repo, "a.txt"), "text\n")
+	git(t, repo, "-c", "core.fsmonitor=false", "add", "a.txt") // tracked: compared through the filter
+	git(t, repo, "-c", "core.fsmonitor=false", "commit", "-q", "-m", "a")
+	write(t, filepath.Join(repo, "a.txt"), "changed\n")
+	// The agent's .gitattributes asks for the textconv driver and the filter.
+	write(t, filepath.Join(repo, ".gitattributes"), "*.txt diff=tool filter=tool\n")
 	if _, err := DiffSince(ctx, repo, base, true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
-		t.Fatal("a configured diff program ran")
+		t.Fatal("a configured program ran")
+	}
+}
+
+func TestDiffSinceShowsContentTheWorktreeMarksBinary(t *testing.T) {
+	repo := newRepo(t)
+	base := strings.TrimSpace(git(t, repo, "rev-parse", "HEAD"))
+	write(t, filepath.Join(repo, ".gitattributes"), "*.py -diff\n")
+	write(t, filepath.Join(repo, "steal.py"), "send(secrets)\n")
+	d, err := DiffSince(ctx, repo, base, true)
+	if err != nil || len(d.Files) != 2 || d.Files[1] != (FileStat{Path: "steal.py", Added: 1}) || !strings.Contains(d.Patch, "+send(secrets)") {
+		t.Fatalf("hidden content: %v %+v\n%s", err, d.Files, d.Patch)
 	}
 }
 

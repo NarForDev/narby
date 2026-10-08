@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -29,8 +30,9 @@ type Diff struct {
 // files. With patch false only Files is set.
 //
 // Untracked files are marked intent-to-add in a copy of the index, so the
-// repository's own index is never changed. External diff tools and textconv
-// filters are disabled: a repository's configuration must not run programs.
+// repository's own index is never changed. The worktree's content must not
+// change what is shown or run programs: attributes are read from base, and
+// external diff tools, textconv and fsmonitor are disabled. Needs git 2.40.
 func DiffSince(ctx context.Context, dir, base string, patch bool) (Diff, error) {
 	index, err := Run(ctx, dir, DefaultTimeout, "rev-parse", "--path-format=absolute", "--git-path", "index")
 	if err != nil {
@@ -42,21 +44,25 @@ func DiffSince(ctx context.Context, dir, base string, patch bool) (Diff, error) 
 	}
 	defer os.Remove(temp)
 	opts := options{env: []string{"GIT_INDEX_FILE=" + temp}}
+	// Attributes come from base, not the worktree: a .gitattributes the agent
+	// wrote must not hide a file's content ("-diff") or name a filter program.
+	// fsmonitor would run a program on every command.
+	guard := []string{"--attr-source=" + base, "-c", "core.fsmonitor=false"}
 
-	untracked, err := Run(ctx, dir, DefaultTimeout, "ls-files", "--others", "--exclude-standard", "-z")
+	untracked, err := Run(ctx, dir, DefaultTimeout, slices.Concat(guard, []string{"ls-files", "--others", "--exclude-standard", "-z"})...)
 	if err != nil {
 		return Diff{}, err
 	}
 	if untracked != "" {
 		add := opts
 		add.stdin = strings.NewReader(untracked)
-		if _, _, err := run(ctx, dir, DefaultTimeout, add, "add", "--intent-to-add", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
+		if _, _, err := run(ctx, dir, DefaultTimeout, add, slices.Concat(guard, []string{"add", "--intent-to-add", "--pathspec-from-file=-", "--pathspec-file-nul"})...); err != nil {
 			return Diff{}, err
 		}
 	}
 
-	args := []string{"diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color"}
-	stat, _, err := run(ctx, dir, DefaultTimeout, opts, append(args, "--numstat", "-z", base, "--")...)
+	diff := slices.Concat(guard, []string{"diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=none"})
+	stat, _, err := run(ctx, dir, DefaultTimeout, opts, slices.Concat(diff, []string{"--numstat", "-z", base, "--"})...)
 	if err != nil {
 		return Diff{}, err
 	}
@@ -65,7 +71,7 @@ func DiffSince(ctx context.Context, dir, base string, patch bool) (Diff, error) 
 		return d, err
 	}
 	opts.truncate = true
-	d.Patch, d.Truncated, err = run(ctx, dir, DefaultTimeout, opts, append(args, base, "--")...)
+	d.Patch, d.Truncated, err = run(ctx, dir, DefaultTimeout, opts, slices.Concat(diff, []string{base, "--"})...)
 	return d, err
 }
 

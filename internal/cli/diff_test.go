@@ -48,4 +48,17 @@ func TestPrintPatchColorsAndNotesTruncation(t *testing.T) {
 			t.Fatalf("lacks %q:\n%q", want, b.String())
 		}
 	}
+
+	// Added lines that look like headers are still added lines.
+	b.Reset()
+	patch := "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n++ b/evil\n--- a/fake\n" +
+		"diff --git a/y b/y\nBinary files a/y and b/y differ\n"
+	if err := printPatch(&b, patch, false, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"\x1b[32m+++ b/evil\x1b[0m\n", "\x1b[31m--- a/fake\x1b[0m\n", "\x1b[1m+++ b/x\x1b[0m\n", "\x1b[1mBinary files a/y and b/y differ\x1b[0m\n"} {
+		if !strings.Contains(b.String(), want) {
+			t.Fatalf("lacks %q:\n%q", want, b.String())
+		}
+	}
 }
