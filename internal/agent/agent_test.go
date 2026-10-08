@@ -342,3 +342,72 @@ func TestMissingCodexFailsTheTurn(t *testing.T) {
 		t.Fatalf("events: %s %s", types(events), events[len(events)-1].Data)
 	}
 }
+
+// stopOn starts prompt, stops the turn when its first message arrives, and
+// returns the turn's events once it has ended.
+func (e *env) stopOn(t *testing.T, prompt string) []store.Event {
+	t.Helper()
+	started, err := e.m.Start(e.task, e.cwd, prompt)
+	must(t, err)
+	var events []store.Event
+	stopped := make(chan string, 1)
+	must(t, e.m.Follow(context.Background(), e.task, started.After, func(ev store.Event) error {
+		events = append(events, ev)
+		if ev.Type == "message" {
+			go func() {
+				state, err := e.m.Stop(e.task)
+				if err != nil {
+					t.Error(err)
+				}
+				stopped <- state
+			}()
+		}
+		return nil
+	}))
+	if state := <-stopped; state != "interrupted" {
+		t.Errorf("stop reported %q", state)
+	}
+	e.m.Wait()
+	return events
+}
+
+func TestStopInterruptsTheTurn(t *testing.T) {
+	e := setup(t, codextest.Options{})
+	if _, err := e.m.Stop(e.task); !errors.Is(err, ErrConflict) {
+		t.Fatalf("stop with no turn: %v", err)
+	}
+	events := e.stopOn(t, "wait for me")
+	last := events[len(events)-1]
+	if outcome(t, events) != "interrupted" || field[string](t, last, "error") != "" || e.busy.Load() != 0 {
+		t.Fatalf("stop: %s %s", types(events), last.Data)
+	}
+	var params string
+	for _, l := range codextest.ReadLog(t, e.log) {
+		if l.Method == "turn/interrupt" {
+			params = string(l.Params)
+		}
+	}
+	if !strings.Contains(params, `"threadId":"thread-`) || !strings.Contains(params, `"turnId":"turn-`) {
+		t.Fatalf("interrupt params: %q", params)
+	}
+	if _, err := e.m.Stop(e.task); !errors.Is(err, ErrConflict) {
+		t.Fatalf("stop after the turn ended: %v", err)
+	}
+	if outcome(t, e.turn(t, "hello", nil)) != "completed" {
+		t.Fatal("the next turn did not run")
+	}
+}
+
+func TestStopKillsATurnThatDoesNotEnd(t *testing.T) {
+	defer func(d time.Duration) { StopTimeout = d }(StopTimeout)
+	StopTimeout = 200 * time.Millisecond
+	e := setup(t, codextest.Options{})
+	events := e.stopOn(t, "stall")
+	last := events[len(events)-1]
+	if outcome(t, events) != "interrupted" || !strings.Contains(field[string](t, last, "error"), "killed") || e.busy.Load() != 0 {
+		t.Fatalf("stop: %s %s", types(events), last.Data)
+	}
+	if outcome(t, e.turn(t, "hello", nil)) != "completed" {
+		t.Fatal("the next turn did not run")
+	}
+}

@@ -129,8 +129,10 @@ error at once, so no turn waits on a request Suki does not handle.
 ## Stopping
 
 `stop` sends `turn/interrupt` and waits up to ten seconds for the turn to
-complete as interrupted. Otherwise it kills the app-server process tree, marks
-the turn interrupted and the session failed.
+complete as interrupted. Otherwise it kills the app-server process tree and
+marks the turn interrupted with the reason. A stop that arrives while Codex is
+still starting waits, within the same ten seconds, for Codex to accept the
+turn. The next message resumes the thread.
 
 ## Recovery
 
@@ -192,7 +194,7 @@ only with `SUKI_LIVE_CODEX=1` and never in CI.
 Pull requests into `dev`: (a) Codex client, fake server, `codex` commands
 (done); (b+c) sessions, events, streaming, `chat` and approvals, together
 because a chat without approvals cannot answer Codex's requests (done); (d)
-stop and interrupt; (e) diff; (f) checks. Startup recovery (running turns
+stop and interrupt (done); (e) diff; (f) checks. Startup recovery (running turns
 become `lost`, pending approvals `expired`) shipped with (b+c).
 
 ## Known limits

@@ -31,6 +31,10 @@ const (
 // subscriberBuffer is how many live events a follower may fall behind by.
 var subscriberBuffer = 1024
 
+// StopTimeout is how long Stop waits for Codex to end an interrupted turn
+// before killing its app-server.
+var StopTimeout = 10 * time.Second
+
 var (
 	// ErrConflict is a request the task's current state does not allow.
 	ErrConflict = errors.New("conflict")
@@ -79,11 +83,15 @@ type session struct {
 }
 
 type turn struct {
-	id      int64
-	srv     *codex.Server                 // set once started
-	pending map[int64]json.RawMessage     // approval id -> Codex request id
-	files   map[string][]codex.FileChange // fileChange item id -> changes
-	release func()
+	id       int64
+	done     chan struct{} // closed when the turn ends
+	state    string        // how it ended; set before done is closed
+	accepted chan struct{} // closed once srv and codexID are set
+	srv      *codex.Server
+	codexID  string                        // Codex's id for the turn
+	pending  map[int64]json.RawMessage     // approval id -> Codex request id
+	files    map[string][]codex.FileChange // fileChange item id -> changes
+	release  func()
 }
 
 type subscriber struct {
@@ -163,7 +171,7 @@ func (m *Manager) Start(taskID int64, cwd, prompt string) (Started, error) {
 	if err != nil {
 		return Started{}, err
 	}
-	t := &turn{id: turnID, pending: map[int64]json.RawMessage{}, files: map[string][]codex.FileChange{}, release: m.cfg.Track()}
+	t := &turn{id: turnID, done: make(chan struct{}), accepted: make(chan struct{}), pending: map[int64]json.RawMessage{}, files: map[string][]codex.FileChange{}, release: m.cfg.Track()}
 	s.turn = t
 	m.wg.Add(1)
 	seq := s.emitLocked(t, "turn.started", map[string]string{"prompt": prompt})
@@ -185,6 +193,11 @@ func (s *session) run(t *turn, cwd, threadID, prompt string) {
 		return
 	}
 	s.mu.Lock()
+	if s.turn != t { // stopped while Codex was starting
+		s.mu.Unlock()
+		srv.Close()
+		return
+	}
 	t.srv = srv
 	s.mu.Unlock()
 	go func() {
@@ -234,6 +247,54 @@ func (s *session) run(t *turn, cwd, threadID, prompt string) {
 	if err := m.cfg.Store.SetTurnCodexID(t.id, codexTurn); err != nil {
 		log.Printf("task %d: record turn: %v", s.taskID, err)
 	}
+	s.mu.Lock()
+	t.codexID = codexTurn
+	close(t.accepted)
+	s.mu.Unlock()
+}
+
+// Stop ends the task's running turn. It asks Codex to interrupt the turn and
+// waits up to StopTimeout for it to end. If Codex does not accept the
+// interrupt or end the turn in time, its app-server and every command it
+// started are killed, and the turn is recorded as interrupted. It returns how
+// the turn ended, which differs if it ended on its own first.
+func (m *Manager) Stop(taskID int64) (state string, err error) {
+	m.mu.Lock()
+	s := m.sessions[taskID]
+	m.mu.Unlock()
+	var t *turn
+	if s != nil {
+		s.mu.Lock()
+		t = s.turn
+		s.mu.Unlock()
+	}
+	if t == nil {
+		return "", conflict("task %d has no running turn", taskID)
+	}
+	ctx, cancel := context.WithTimeout(m.cfg.Ops, StopTimeout)
+	defer cancel()
+	reason := fmt.Sprintf("Codex did not stop within %s, so it was killed", StopTimeout)
+	select {
+	case <-t.done:
+		return t.state, nil
+	case <-ctx.Done():
+	case <-t.accepted: // Codex is running the turn; ask it to stop
+		s.mu.Lock()
+		srv, threadID, codexID := t.srv, s.threadID, t.codexID
+		s.mu.Unlock()
+		if err := srv.Interrupt(ctx, threadID, codexID); err != nil {
+			reason = fmt.Sprintf("Codex did not accept the interrupt (%v), so it was killed", err)
+		} else {
+			select {
+			case <-t.done:
+				return t.state, nil
+			case <-ctx.Done():
+			}
+		}
+	}
+	s.finish(t, "interrupted", reason)
+	<-t.done // finish does nothing if the turn already ended
+	return t.state, nil
 }
 
 // finish ends the turn once: it expires unanswered approvals, records the
@@ -252,6 +313,7 @@ func (s *session) finish(t *turn, state, message string) {
 	}
 	s.emitLocked(t, "turn.completed", map[string]string{"state": state, "error": message})
 	s.turn = nil
+	t.state = state
 	for sub := range s.subs {
 		close(sub.c)
 		delete(s.subs, sub)
@@ -262,6 +324,7 @@ func (s *session) finish(t *turn, state, message string) {
 		srv.Close()
 	}
 	t.release()
+	close(t.done) // after teardown: Stop returns once the turn is over
 	s.m.wg.Done()
 }
 
