@@ -391,18 +391,9 @@ func (s *supervisor) removeWorkspace(p workspaceRemoveParams) (any, error) {
 
 // diffTask compares the task's worktree with the commit it started from.
 func (s *supervisor) diffTask(p diffParams) (any, error) {
-	if _, err := s.store.Task(p.ID); err != nil {
-		return nil, fmt.Errorf("task %d: %w", p.ID, err)
-	}
-	w, ok, err := s.store.LatestWorkspace(p.ID)
+	_, w, err := s.worktree(p.ID)
 	if err != nil {
 		return nil, err
-	}
-	if !ok || w.State != "ready" {
-		return nil, ipc.Errorf("conflict", "task %d has no worktree; start it with `suki task start %d`", p.ID, p.ID)
-	}
-	if missing(w.Path) {
-		return nil, ipc.Errorf("conflict", "task %d's worktree %s is missing", p.ID, w.Path)
 	}
 	d, err := git.DiffSince(s.ops, w.Path, w.BaseCommit, !p.Stat)
 	if err != nil {

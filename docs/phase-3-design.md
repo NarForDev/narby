@@ -157,14 +157,18 @@ non-ignored files as new files, by marking them intent-to-add in a temporary
 copy of the index; the worktree's own index is never changed. Git attributes
 are read from the base commit, so a `.gitattributes` the agent writes cannot
 hide a file's content or name a filter to run; external diff tools, textconv
-and fsmonitor are disabled. This needs git 2.40. A patch over 4 MiB is cut and says so; `--stat` lists every file.
+and fsmonitor are disabled. This needs git 2.40. A patch over 4 MiB is cut
+and says so; `--stat` lists every file.
 
 `check run` starts each check's argv in the worktree, without a shell, inside
-a process tree with a timeout. It stores the exit code, duration, the last 64
-KiB of output, and a fingerprint of the worktree: `HEAD`, a hash of `git diff
-HEAD`, and the untracked file list. A result is stale when the fingerprint
-changes. Running a check is the user's command, as in Phase 2; the agent's
-commands always go through Codex's sandbox and approvals.
+a process tree with a timeout (default 10 minutes, at most 2 hours). It stores
+the exit code, duration, the last 64 KiB of output, and a fingerprint of the
+worktree taken before the check starts: `HEAD` and a SHA-256 of `git diff
+--binary HEAD` with untracked files included, computed as `diff` is. A result
+is stale when the fingerprint changes; ignored files do not count. The task is
+held while checks run, so no agent turn starts and the worktree is not removed.
+Running a check is the user's command, as in Phase 2; the agent's commands
+always go through Codex's sandbox and approvals.
 
 ## Compatibility
 
@@ -198,7 +202,7 @@ only with `SUKI_LIVE_CODEX=1` and never in CI.
 Pull requests into `dev`: (a) Codex client, fake server, `codex` commands
 (done); (b+c) sessions, events, streaming, `chat` and approvals, together
 because a chat without approvals cannot answer Codex's requests (done); (d)
-stop and interrupt (done); (e) diff (done); (f) checks. Startup recovery (running turns
+stop and interrupt (done); (e) diff (done); (f) checks (done). Startup recovery (running turns
 become `lost`, pending approvals `expired`) shipped with (b+c).
 
 ## Known limits
@@ -209,3 +213,5 @@ become `lost`, pending approvals `expired`) shipped with (b+c).
   that commands printed.
 - On Unix, app-servers are not killed if the supervisor crashes (Phase 1 limit).
 - The app-server protocol is experimental and may change between Codex releases.
+- If `suki check run` is interrupted, the check already running finishes (or
+  times out); the ones after it are skipped.

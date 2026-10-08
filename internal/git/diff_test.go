@@ -133,3 +133,48 @@ func TestParseNumstatRejectsMalformedRecords(t *testing.T) {
 		}
 	}
 }
+
+func TestFingerprintChangesWithTheWorktree(t *testing.T) {
+	repo := newRepo(t)
+	write(t, filepath.Join(repo, ".gitignore"), "*.log\n")
+	git(t, repo, "add", ".")
+	git(t, repo, "commit", "-q", "-m", "ignore logs")
+	seen := map[string]string{}
+	step := func(name string) {
+		t.Helper()
+		f, err := Fingerprint(ctx, repo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if again, _ := Fingerprint(ctx, repo); again != f {
+			t.Fatalf("%s: fingerprint is not stable", name)
+		}
+		if earlier, ok := seen[f]; ok {
+			t.Fatalf("%s: same fingerprint as %s", name, earlier)
+		}
+		seen[f] = name
+	}
+	step("clean")
+	write(t, filepath.Join(repo, "new.txt"), "a\n")
+	step("untracked file")
+	write(t, filepath.Join(repo, "new.txt"), "b\n")
+	step("untracked file edited")
+	write(t, filepath.Join(repo, "data.bin"), "\x00\x01")
+	step("binary file")
+	write(t, filepath.Join(repo, "data.bin"), "\x00\x02")
+	step("binary file edited")
+	git(t, repo, "add", ".")
+	git(t, repo, "commit", "-q", "-m", "commit them")
+	step("committed")
+	write(t, filepath.Join(repo, "new.txt"), "c\n")
+	step("tracked file edited")
+
+	before, _ := Fingerprint(ctx, repo)
+	write(t, filepath.Join(repo, "debug.log"), "ignored\n")
+	if after, _ := Fingerprint(ctx, repo); after != before {
+		t.Fatal("an ignored file changed the fingerprint")
+	}
+	if status := git(t, repo, "status", "--porcelain"); status != " M new.txt\n" {
+		t.Fatalf("the repository's index changed: %q", status)
+	}
+}

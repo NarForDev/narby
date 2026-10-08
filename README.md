@@ -3,11 +3,11 @@
 Suki is a local-first Go CLI and terminal interface for personal coding agents,
 isolated task workspaces, and review workflows.
 
-**Status: Codex chat with approvals (Phase 3, in progress).** The executable, terminal
-interface, read-only runtime discovery, searchable 74-feature product catalog, the
-local supervisor with its SQLite state, CLI repository/task/worktree management,
-Codex sign-in, and Codex turns in task worktrees with streaming output and
-approvals are implemented. Stopping a turn, diffs, checks, other providers, and
+**Status: Codex end to end (Phase 3).** The executable, terminal interface,
+read-only runtime discovery, searchable 74-feature product catalog, the local
+supervisor with its SQLite state, CLI repository/task/worktree management, Codex
+sign-in, Codex turns in task worktrees with streaming output, approvals and
+stopping, diffs, and checks are implemented. Other providers, the TUI chat, and
 integrations are planned. The interface does not pretend these
 features work. See the [Phase 1](docs/phase-1-design.md),
 [Phase 2](docs/phase-2-design.md) and [Phase 3](docs/phase-3-design.md) designs.
@@ -68,6 +68,18 @@ before anything else, such as a command that needs the network. In a terminal,
 `chat` asks inline; otherwise answer with `approve` or `deny`. Closing `chat` does
 not stop the agent; `suki stop` does. The next message continues the same
 conversation.
+
+```sh
+suki check add 1 test -- go test ./...   # a named command for repo 1, run without a shell
+suki check add 1 lint --timeout 5m -- golangci-lint run
+suki check list 1
+suki check run 1                      # every check, in task 1's worktree; fails if any fails
+suki check run 1 test                 # only the named checks
+suki check results 1                  # latest result of each; stale once the worktree changes
+```
+
+Checks run with your privileges, not in Codex's sandbox: only add commands you
+would run yourself. No agent turn starts while checks run.
 
 Worktrees live under `%LOCALAPPDATA%\suki\wt`. Your main checkout is never
 modified. Repository git hooks run as they would for plain git.
