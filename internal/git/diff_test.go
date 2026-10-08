@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func write(t *testing.T, path, content string) {
@@ -176,5 +177,35 @@ func TestFingerprintChangesWithTheWorktree(t *testing.T) {
 	}
 	if status := git(t, repo, "status", "--porcelain"); status != " M new.txt\n" {
 		t.Fatalf("the repository's index changed: %q", status)
+	}
+}
+
+// TestDiffSinceSeesASameSizeEditInTheSameTick recreates an edit git can only
+// detect through its racily-clean check: same size, same mtime as the index
+// entry, written in the same timestamp tick as the index.
+func TestDiffSinceSeesASameSizeEditInTheSameTick(t *testing.T) {
+	repo := newRepo(t)
+	git(t, repo, "config", "core.trustctime", "false")
+	base := strings.TrimSpace(git(t, repo, "rev-parse", "HEAD"))
+	file := filepath.Join(repo, "f.txt")
+	tick := time.Now().Add(-time.Hour).Truncate(time.Second)
+	write(t, file, "b\n")
+	must(t, os.Chtimes(file, tick, tick))
+	git(t, repo, "add", "f.txt")
+	index := filepath.Join(repo, ".git", "index")
+	must(t, os.Chtimes(index, tick, tick))
+	write(t, file, "c\n")
+	must(t, os.Chtimes(file, tick, tick))
+
+	d, err := DiffSince(ctx, repo, base, true)
+	if err != nil || !strings.Contains(d.Patch, "+c") {
+		t.Fatalf("missed the edit: %v\n%s", err, d.Patch)
+	}
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
 	}
 }

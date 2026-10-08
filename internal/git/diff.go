@@ -103,7 +103,16 @@ func worktreeDiff(ctx context.Context, dir, attrs string, fn func(opts options, 
 	return fn(opts, slices.Concat(guard, []string{"diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=none"}))
 }
 
+// copyIndex copies the index at path to a temporary file with the same
+// modification time. Git trusts an entry's cached size and mtime only if the
+// entry is older than the index file; otherwise ("racily clean") it compares
+// content. A copy with a newer mtime would make git trust stale entries and
+// miss a same-size edit made within the timestamp resolution of the last.
 func copyIndex(path string) (string, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", fmt.Errorf("read index: %w", err)
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return "", fmt.Errorf("read index: %w", err)
@@ -115,6 +124,9 @@ func copyIndex(path string) (string, error) {
 	_, err = f.Write(data)
 	if closeErr := f.Close(); err == nil {
 		err = closeErr
+	}
+	if err == nil {
+		err = os.Chtimes(f.Name(), info.ModTime(), info.ModTime())
 	}
 	if err != nil {
 		os.Remove(f.Name())
