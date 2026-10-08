@@ -7,3 +7,19 @@
 !.env.example
 *.test
 *.test.exe
+
+# Local agent and tool state
+/.remember/
+/.serena/
+/.gstack/
+/graphify-out/
+/.claude/settings.local.json
+/.claude/worktrees/
+
+# Editors and OS
+/.vscode/
+/.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

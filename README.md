@@ -8,7 +8,8 @@ read-only runtime discovery, searchable 74-feature product catalog, the local
 supervisor with its SQLite state, and CLI repository/task/worktree management are
 implemented. Agent execution, provider sign-in, and integrations are planned. The
 interface does not pretend these features work. See the
-[Phase 1](docs/phase-1-design.md) and [Phase 2](docs/phase-2-design.md) designs.
+[Phase 1](docs/phase-1-design.md) and [Phase 2](docs/phase-2-design.md) designs, and the
+[Phase 3](docs/phase-3-design.md) design for Codex (planned).
 
 The repository is private during development. Making it public, selecting a
 public license, and releasing binaries are separate decisions.
