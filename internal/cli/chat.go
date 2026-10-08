@@ -314,18 +314,24 @@ var escapeSequence = regexp.MustCompile(`\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*
 
 // clean removes terminal escape sequences and control characters (except
 // newline and tab) from text the agent produced, so it cannot move the
-// cursor, change colours or rename the window.
+// cursor, change colours or rename the window. Bidirectional formatting
+// characters, which can make text display in a different order than it
+// reads (CVE-2021-42574), are shown as <U+XXXX>.
 func clean(s string) string {
 	s = escapeSequence.ReplaceAllString(s, "")
-	return strings.Map(func(r rune) rune {
+	var b strings.Builder
+	for _, r := range s {
 		switch {
 		case r == '\n' || r == '\t':
-			return r
 		case r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0):
-			return -1
+			continue
+		case r == 0x061c || r == 0x200e || r == 0x200f || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069):
+			fmt.Fprintf(&b, "<U+%04X>", r)
+			continue
 		}
-		return r
-	}, s)
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 func newApproval() any { return &store.Approval{} }

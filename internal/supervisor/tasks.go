@@ -64,6 +64,19 @@ type workspaceRemoveParams struct {
 	DiscardIgnored bool  `json:"discard_ignored"`
 }
 
+type diffParams struct {
+	ID   int64 `json:"id"`
+	Stat bool  `json:"stat"` // files only, without the patch
+}
+
+// TaskDiff is what changed in a task's worktree since its base commit.
+type TaskDiff struct {
+	Task   int64  `json:"task"`
+	Branch string `json:"branch"`
+	Base   string `json:"base"`
+	git.Diff
+}
+
 type noteParams struct {
 	ID   int64  `json:"id"`
 	Note string `json:"note"`
@@ -84,6 +97,7 @@ func (s *supervisor) taskHandlers() map[string]func(json.RawMessage) (any, error
 		"goal.set":         with(s.setGoal),
 		"goal.progress":    with(s.addProgress),
 		"workspace.remove": with(s.removeWorkspace),
+		"task.diff":        with(s.diffTask),
 	}
 }
 
@@ -373,4 +387,26 @@ func (s *supervisor) removeWorkspace(p workspaceRemoveParams) (any, error) {
 		return nil, err
 	}
 	return s.taskView(task.ID, false)
+}
+
+// diffTask compares the task's worktree with the commit it started from.
+func (s *supervisor) diffTask(p diffParams) (any, error) {
+	if _, err := s.store.Task(p.ID); err != nil {
+		return nil, fmt.Errorf("task %d: %w", p.ID, err)
+	}
+	w, ok, err := s.store.LatestWorkspace(p.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !ok || w.State != "ready" {
+		return nil, ipc.Errorf("conflict", "task %d has no worktree; start it with `suki task start %d`", p.ID, p.ID)
+	}
+	if missing(w.Path) {
+		return nil, ipc.Errorf("conflict", "task %d's worktree %s is missing", p.ID, w.Path)
+	}
+	d, err := git.DiffSince(s.ops, w.Path, w.BaseCommit, !p.Stat)
+	if err != nil {
+		return nil, err
+	}
+	return TaskDiff{Task: p.ID, Branch: w.Branch, Base: w.BaseCommit, Diff: d}, nil
 }

@@ -310,3 +310,32 @@ func TestStartupReconcilesInBackground(t *testing.T) {
 		}
 	}
 }
+
+func TestTaskDiffOverIPC(t *testing.T) {
+	dir := stateDir(t)
+	startServing(t, dir)
+	var project ProjectView
+	must(t, call(t, dir, "project.add", projectAddParams{Path: newRepo(t, "")}, &project))
+	var task TaskView
+	must(t, call(t, dir, "task.create", taskCreateParams{Project: project.ID, Title: "Fix"}, &task))
+	if err := call(t, dir, "task.diff", diffParams{ID: task.ID}, nil); errCode(err) != "conflict" {
+		t.Fatalf("diff before start: %v", err)
+	}
+	if err := call(t, dir, "task.diff", diffParams{ID: 99}, nil); errCode(err) != "not_found" {
+		t.Fatalf("diff of an unknown task: %v", err)
+	}
+	must(t, call(t, dir, "task.start", taskStartParams{ID: task.ID}, &task))
+	must(t, os.WriteFile(filepath.Join(task.Workspace.Path, "notes.md"), []byte("# Plan\n"), 0o600))
+
+	var d TaskDiff
+	must(t, call(t, dir, "task.diff", diffParams{ID: task.ID}, &d))
+	if d.Base != task.Workspace.BaseCommit || d.Branch != task.Workspace.Branch || len(d.Files) != 1 ||
+		d.Files[0].Path != "notes.md" || !strings.Contains(d.Patch, "+# Plan") {
+		t.Fatalf("diff: %+v", d)
+	}
+	d = TaskDiff{}
+	must(t, call(t, dir, "task.diff", diffParams{ID: task.ID, Stat: true}, &d))
+	if len(d.Files) != 1 || d.Patch != "" {
+		t.Fatalf("stat: %+v", d)
+	}
+}

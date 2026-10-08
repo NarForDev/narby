@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -39,6 +40,19 @@ func (e *Error) Error() string {
 
 // Run runs git in dir and returns its standard output.
 func Run(ctx context.Context, dir string, timeout time.Duration, args ...string) (string, error) {
+	out, _, err := run(ctx, dir, timeout, options{}, args...)
+	return out, err
+}
+
+// options adjust one git command.
+type options struct {
+	env      []string  // added to the environment
+	stdin    io.Reader // nil for none
+	truncate bool      // keep the first maxStdout bytes instead of failing
+}
+
+// run runs git and reports whether its output was truncated.
+func run(ctx context.Context, dir string, timeout time.Duration, opts options, args ...string) (string, bool, error) {
 	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
 	cmd.Env = append(os.Environ(),
 		"GIT_TERMINAL_PROMPT=0", // fail instead of waiting for a password
@@ -46,13 +60,15 @@ func Run(ctx context.Context, dir string, timeout time.Duration, args ...string)
 		"GIT_OPTIONAL_LOCKS=0",  // reads never contend with the user's git
 		"LC_ALL=C",              // stable, parseable messages
 	)
+	cmd.Env = append(cmd.Env, opts.env...)
+	cmd.Stdin = opts.stdin
 	noConsole(cmd)
 	stdout := &capped{limit: maxStdout}
 	stderr := &tail{limit: maxStderr}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	tree, err := proc.Start(cmd)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	done := make(chan error, 1)
 	go func() { done <- tree.Wait() }()
@@ -63,20 +79,20 @@ func Run(ctx context.Context, dir string, timeout time.Duration, args ...string)
 	case <-timer.C:
 		tree.Kill()
 		<-done
-		return "", fmt.Errorf("git %s: timed out after %s", strings.Join(args, " "), timeout)
+		return "", false, fmt.Errorf("git %s: timed out after %s", strings.Join(args, " "), timeout)
 	case <-ctx.Done():
 		tree.Kill()
 		<-done
-		return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), ctx.Err())
+		return "", false, fmt.Errorf("git %s: %w", strings.Join(args, " "), ctx.Err())
 	}
-	if stdout.exceeded {
-		return "", fmt.Errorf("git %s: output exceeded %d bytes", strings.Join(args, " "), maxStdout)
+	if stdout.exceeded && !opts.truncate {
+		return "", false, fmt.Errorf("git %s: output exceeded %d bytes", strings.Join(args, " "), maxStdout)
 	}
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
-		return "", &Error{Args: args, ExitCode: exit.ExitCode(), Stderr: stderr.String()}
+		return "", false, &Error{Args: args, ExitCode: exit.ExitCode(), Stderr: stderr.String()}
 	}
-	return stdout.String(), err
+	return stdout.String(), stdout.exceeded, err
 }
 
 // exitCode reports the exit code of a failed git command, or -1.
