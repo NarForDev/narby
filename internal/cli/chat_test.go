@@ -11,6 +11,7 @@ import (
 
 	"github.com/NarForDev/suki/internal/codex/codextest"
 	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/suki/internal/transcript"
 )
 
 // activeTask serves a supervisor with the fake Codex and returns a started
@@ -144,21 +145,6 @@ func TestChatArguments(t *testing.T) {
 	}
 }
 
-func TestCleanRemovesTerminalControl(t *testing.T) {
-	in := "\x1b[31mred\x1b[0m \x1b]0;evil title\x07ok\r\n\ttab\x07\u009b"
-	if got := clean(in); got != "red ok\n\ttab" {
-		t.Fatalf("clean = %q", got)
-	}
-	// A raw 8-bit CSI byte is invalid UTF-8: it is written as U+FFFD, never as itself.
-	if got := clean("a\x9b[2Jb"); strings.Contains(got, "\x9b") {
-		t.Fatalf("clean kept a raw CSI byte: %q", got)
-	}
-	// Trojan Source: an override that would display "admin" text reversed.
-	if got := clean("if user != ‮admin⁦ {"); got != "if user != <U+202E>admin<U+2066> {" {
-		t.Fatalf("clean kept bidi controls: %q", got)
-	}
-}
-
 func TestInteractivePromptAnswersApproval(t *testing.T) {
 	activeTask(t)
 	done := chatInBackground(t, "run the tests")
@@ -167,7 +153,7 @@ func TestInteractivePromptAnswersApproval(t *testing.T) {
 	cmd.SetContext(context.Background())
 	r := &renderer{cmd: cmd, version: "test-version", out: &out, interactive: true,
 		in: bufio.NewReader(strings.NewReader("maybe\ny\n")), printed: map[string]string{}}
-	ask := eventData{ApprovalID: 1, Kind: "command", Detail: "go test ./...", Cwd: "/wt", Reason: "run the tests"}
+	ask := transcript.Data{ApprovalID: 1, Kind: "command", Detail: "go test ./...", Cwd: "/wt", Reason: "run the tests"}
 	if err := r.approval(ask); err != nil {
 		t.Fatal(err)
 	}
