@@ -9,7 +9,7 @@ executable paths without running commands. An embedded JSON catalog retains all
 the SQLite database and serves clients over a local socket. It registers
 repositories, stores tasks and goals, and creates and removes task worktrees by
 running git; it runs no agents yet. See the [Phase 1](phase-1-design.md) and
-[Phase 2](phase-2-design.md) designs.
+[Phase 2](phase-2-design.md) designs; [Phase 3](phase-3-design.md) (Codex) is planned.
 
 ## Target design
 
