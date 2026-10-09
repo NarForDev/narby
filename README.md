@@ -62,6 +62,8 @@ suki chat 1 "then update the docs" --queue # start after the running turn comple
 suki queue 1                          # queued messages; --clear drops them, --send starts the next
 suki diff 1                           # what changed since the task started, new files included
 suki diff 1 --stat                    # changed files and line counts
+suki diff 1 --commit HEAD             # one commit's changes; or --range main..HEAD
+suki diff 1 --worktree                # uncommitted changes only
 suki approvals                        # requests waiting for an answer
 suki approve 3                        # allow; or: suki deny 3 [--cancel-turn]
 suki search "login timeout"           # every conversation, newest first; --task, --repo, --since 7d

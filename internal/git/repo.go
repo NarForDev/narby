@@ -3,6 +3,7 @@ package git
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"time"
@@ -11,7 +12,10 @@ import (
 // WorktreeTimeout bounds a checkout, which can be slow on large repositories.
 const WorktreeTimeout = 10 * time.Minute
 
-var ErrBare = errors.New("bare repositories have no working tree")
+var (
+	ErrBare     = errors.New("bare repositories have no working tree")
+	ErrNoCommit = errors.New("no commit named")
+)
 
 // TopLevel returns the root of the working tree containing dir.
 func TopLevel(ctx context.Context, dir string) (string, error) {
@@ -31,7 +35,7 @@ func ResolveCommit(ctx context.Context, dir, ref string) (string, error) {
 	// --end-of-options stops a ref like "--upload-pack=x" being read as an option.
 	out, err := Run(ctx, dir, DefaultTimeout, "rev-parse", "--verify", "--quiet", "--end-of-options", ref+"^{commit}")
 	if exitCode(err) == 1 {
-		return "", errors.New("no commit named " + ref)
+		return "", fmt.Errorf("%w %s", ErrNoCommit, ref)
 	}
 	return strings.TrimSpace(out), err
 }

@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -60,5 +61,45 @@ func TestPrintPatchColorsAndNotesTruncation(t *testing.T) {
 		if !strings.Contains(b.String(), want) {
 			t.Fatalf("lacks %q:\n%q", want, b.String())
 		}
+	}
+}
+
+func TestDiffSelectsACommitOrUncommittedChanges(t *testing.T) {
+	activeTask(t)
+	show, _, err := execute("task", "show", "1", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var task supervisor.TaskView
+	if err := json.Unmarshal([]byte(show), &task); err != nil {
+		t.Fatal(err)
+	}
+	wt := task.Workspace.Path
+	if err := os.WriteFile(filepath.Join(wt, "fix.go"), []byte("package fix\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"add", "fix.go"}, {"-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q", "-m", "fix"}} {
+		if out, err := exec.Command("git", append([]string{"-C", wt}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+
+	out, _, err := execute("diff", "1", "--worktree")
+	if err != nil || !strings.HasPrefix(out, "No changes uncommitted on suki/1-fix-login since ") {
+		t.Fatalf("worktree: %v %q", err, out)
+	}
+	out, _, err = execute("diff", "1", "--commit", "HEAD", "--stat")
+	if err != nil || !strings.Contains(out, " fix.go | +1 -0\n") || !strings.Contains(out, "1 file changed, +1 -0 in commit ") {
+		t.Fatalf("commit: %v %q", err, out)
+	}
+	out, _, err = execute("diff", "1", "--range", "HEAD..HEAD")
+	if err != nil || !strings.HasPrefix(out, "No changes from ") {
+		t.Fatalf("range: %v %q", err, out)
+	}
+	if _, _, err := execute("diff", "1", "--commit", "HEAD", "--worktree"); err == nil {
+		t.Fatal("accepted --commit with --worktree")
+	}
+	if _, _, err := execute("diff", "1", "--commit", "nope"); err == nil || !strings.Contains(err.Error(), "no commit named nope") {
+		t.Fatalf("missing commit: %v", err)
 	}
 }
