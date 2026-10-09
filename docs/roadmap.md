@@ -54,7 +54,7 @@ The machine-readable source is `internal/roadmap/features.json`. Account integra
 | 46 | Local port management | Native | planned | Allocate suggested ports, pass environment values, inspect conflicts, and track owned processes. |
 | 47 | Copy env/config files | Native | planned | Explicit allowlist and preview; preserve permissions and avoid automatically exposing secrets to agents. |
 | 48 | Tests/builds/lint | Native | planned | Named checks recording output, exit status, duration, and the workspace state tested. |
-| 49 | Shared repository config | Native | planned | Versioned project configuration, with machine-specific and secret values kept local. |
+| 49 | Shared repository config | Native | implemented | Versioned project configuration, with machine-specific and secret values kept local. |
 | 50 | Monorepo/multi-directory access | Native | planned | Select scoped roots and project commands; validate permissions separately for each root. |
 | 51 | Diff viewer | Native | planned | Unified diff first; optional side-by-side view on sufficiently wide terminals. |
 | 52 | Commit-filtered diffs | Native | implemented | Select commits, ranges, task base, or working-tree changes. |
