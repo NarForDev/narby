@@ -1,0 +1,242 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"runtime"
+	"strings"
+	"sync"
+
+	"github.com/NarForDev/suki/internal/codex"
+)
+
+// Codex runs each turn in its own Codex app-server, started with command
+// (codex.DefaultCommand if nil). The conversation continues across turns
+// through Codex's thread, which Codex keeps on disk.
+func Codex(command []string, sukiVersion string) Provider {
+	return codexProvider{command: command, sukiVersion: sukiVersion}
+}
+
+type codexProvider struct {
+	command     []string
+	sukiVersion string
+}
+
+func (codexProvider) Name() string { return "codex" }
+
+type codexRun struct {
+	h   Handler
+	srv *codex.Server
+	cwd string
+
+	mu     sync.Mutex
+	thread string
+	turn   string
+	files  map[string][]codex.FileChange // fileChange item id -> changes
+}
+
+func (p codexProvider) Open(ctx context.Context, cwd string, h Handler) (Run, error) {
+	r := &codexRun{h: h, cwd: cwd, files: map[string][]codex.FileChange{}}
+	srv, err := codex.Start(ctx, codex.Options{
+		Command: p.command, SukiVersion: p.sukiVersion, Notify: r.notify, Request: r.request,
+	})
+	if err != nil {
+		return nil, err
+	}
+	r.srv = srv
+	go func() {
+		<-srv.Done()
+		h.Done("failed", fmt.Sprintf("codex stopped: %v", srv.Err()))
+	}()
+	return r, nil
+}
+
+func (r *codexRun) Begin(ctx context.Context, thread, prompt string) (string, error) {
+	policy := codex.Policy{Sandbox: "workspace-write", Approval: "on-request"}
+	if runtime.GOOS == "windows" {
+		status, err := r.srv.SandboxReadiness(ctx)
+		if err != nil || status != "ready" {
+			if err != nil {
+				status = err.Error()
+			}
+			policy = codex.Policy{Sandbox: "read-only", Approval: "untrusted"}
+			r.h.Event("notice", map[string]string{"text": "Codex's Windows sandbox is not ready (" + status +
+				"), so this turn is read-only and asks before almost every command. Run `codex` once to set the sandbox up."})
+		}
+	}
+	if thread != "" {
+		if err := r.srv.ResumeThread(ctx, thread, r.cwd, policy); err != nil {
+			r.h.Event("notice", map[string]string{"text": fmt.Sprintf("Could not resume the earlier conversation (%v); starting a new one.", err)})
+			thread = ""
+		}
+	}
+	if thread == "" {
+		var err error
+		if thread, err = r.srv.StartThread(ctx, r.cwd, policy); err != nil {
+			return "", fmt.Errorf("start conversation: %w", err)
+		}
+		r.h.Thread(thread)
+	}
+	turn, err := r.srv.StartTurn(ctx, thread, r.cwd, prompt, policy)
+	if err != nil {
+		return "", fmt.Errorf("start turn: %w", err)
+	}
+	r.mu.Lock()
+	r.thread, r.turn = thread, turn
+	r.mu.Unlock()
+	return turn, nil
+}
+
+func (r *codexRun) ids() (thread, turn string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.thread, r.turn
+}
+
+func (r *codexRun) Steer(ctx context.Context, text string) error {
+	thread, turn := r.ids()
+	if err := r.srv.Steer(ctx, thread, turn, text); err != nil {
+		return fmt.Errorf("Codex did not take the message: %w", err)
+	}
+	return nil
+}
+
+func (r *codexRun) Interrupt(ctx context.Context) error {
+	thread, turn := r.ids()
+	return r.srv.Interrupt(ctx, thread, turn)
+}
+
+func (r *codexRun) Answer(key, decision string) error {
+	if err := r.srv.Reply(json.RawMessage(key), codex.ApprovalDecision{Decision: decision}); err != nil {
+		return fmt.Errorf("answer codex: %w", err)
+	}
+	return nil
+}
+
+func (r *codexRun) Close() { r.srv.Close() }
+
+func (r *codexRun) notify(n codex.Notification) {
+	switch n.Method {
+	case "item/agentMessage/delta":
+		var d codex.Delta
+		if json.Unmarshal(n.Params, &d) == nil {
+			r.h.Delta(d.ItemID, d.Delta)
+		}
+	case "item/started":
+		var it codex.ItemNotification
+		if json.Unmarshal(n.Params, &it) != nil {
+			return
+		}
+		switch it.Item.Type {
+		case "commandExecution":
+			r.h.Event("command.started", map[string]string{"item_id": it.Item.ID, "command": it.Item.Command, "cwd": it.Item.Cwd})
+		case "fileChange":
+			r.mu.Lock()
+			r.files[it.Item.ID] = it.Item.Changes
+			r.mu.Unlock()
+		}
+	case "item/completed":
+		var it codex.ItemNotification
+		if json.Unmarshal(n.Params, &it) == nil {
+			r.completed(it.Item)
+		}
+	case "turn/completed":
+		var tn codex.TurnNotification
+		if json.Unmarshal(n.Params, &tn) != nil {
+			return
+		}
+		state := tn.Turn.Status
+		if state != "completed" && state != "interrupted" {
+			state = "failed"
+		}
+		var message string
+		if tn.Turn.Error != nil {
+			message = tn.Turn.Error.Message
+		}
+		r.h.Done(state, message)
+	case "error":
+		var e codex.ErrorNotification
+		if json.Unmarshal(n.Params, &e) == nil && !e.WillRetry {
+			r.h.Event("error", map[string]string{"message": e.Error.Message})
+		}
+	case "serverRequest/resolved":
+		var rr codex.RequestResolved
+		if json.Unmarshal(n.Params, &rr) == nil {
+			r.h.Resolved(string(rr.RequestID))
+		}
+	}
+}
+
+func (r *codexRun) completed(item codex.Item) {
+	switch item.Type {
+	case "agentMessage":
+		r.h.Event("message", map[string]string{"item_id": item.ID, "text": item.Text})
+	case "reasoning":
+		if len(item.Summary) > 0 {
+			r.h.Event("reasoning", map[string]string{"text": strings.Join(item.Summary, "\n")})
+		}
+	case "commandExecution":
+		var output string
+		if item.AggregatedOutput != nil {
+			output = tail(*item.AggregatedOutput, maxOutput)
+		}
+		r.h.Event("command", map[string]any{
+			"item_id": item.ID, "command": item.Command, "cwd": item.Cwd, "status": item.Status,
+			"exit_code": item.ExitCode, "duration_ms": item.DurationMs, "output": output,
+		})
+	case "fileChange":
+		changes := make([]map[string]string, len(item.Changes))
+		for i, c := range item.Changes {
+			changes[i] = map[string]string{"path": c.Path, "kind": c.Kind.Type}
+		}
+		r.h.Event("file_change", map[string]any{"item_id": item.ID, "status": item.Status, "changes": changes})
+	case "userMessage":
+		// already recorded as the turn's prompt
+	default:
+		detail := item.Query
+		if item.Tool != "" {
+			detail = item.Server + "/" + item.Tool
+		}
+		r.h.Event("item", map[string]string{"item_type": item.Type, "detail": detail})
+	}
+}
+
+// request turns Codex's approval requests into ApprovalRequests. It reports
+// false for requests Suki does not handle, which are then refused.
+func (r *codexRun) request(req codex.Request) bool {
+	var a ApprovalRequest
+	switch req.Method {
+	case "item/commandExecution/requestApproval":
+		var p codex.CommandApproval
+		if json.Unmarshal(req.Params, &p) != nil {
+			return false
+		}
+		a = ApprovalRequest{Kind: "command", Detail: p.Command, Cwd: p.Cwd, Reason: p.Reason}
+		if a.Detail == "" {
+			a.Detail = "(command not given)"
+		}
+	case "item/fileChange/requestApproval":
+		var p codex.FileChangeApproval
+		if json.Unmarshal(req.Params, &p) != nil {
+			return false
+		}
+		var paths, diffs []string
+		r.mu.Lock()
+		for _, c := range r.files[p.ItemID] {
+			paths = append(paths, c.Path)
+			diffs = append(diffs, "--- "+c.Path+"\n"+c.Diff)
+		}
+		r.mu.Unlock()
+		a = ApprovalRequest{Kind: "file_change", Detail: strings.Join(paths, ", "), Reason: p.Reason, Diff: head(strings.Join(diffs, "\n"), maxDiff)}
+		if a.Detail == "" {
+			a.Detail = "(files not given)"
+		}
+		if p.GrantRoot != "" {
+			a.Detail += " and write access to " + p.GrantRoot
+		}
+	default:
+		return false
+	}
+	return r.h.Approval(string(req.ID), a)
+}

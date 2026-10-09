@@ -1,0 +1,57 @@
+package agent
+
+import "context"
+
+// Provider runs turns for one kind of agent, such as Codex.
+type Provider interface {
+	// Name is recorded with the task's session.
+	Name() string
+	// Open starts the agent for one turn in cwd. What happens during the
+	// turn is reported to h until h.Done is called.
+	Open(ctx context.Context, cwd string, h Handler) (Run, error)
+}
+
+// Run is an agent started for one turn.
+type Run interface {
+	// Begin starts the turn with prompt, continuing the conversation thread
+	// if it is not "". It returns the provider's id for the turn once the
+	// agent has accepted it.
+	Begin(ctx context.Context, thread, prompt string) (turnID string, err error)
+	// Steer adds text to the running turn.
+	Steer(ctx context.Context, text string) error
+	// Interrupt asks the agent to end the turn; it then reports Done.
+	Interrupt(ctx context.Context) error
+	// Answer replies to the approval request with key: "accept", "decline"
+	// or "cancel". It is called with the session locked, so it must not call
+	// the Handler itself.
+	Answer(key, decision string) error
+	// Close stops the agent and everything it started.
+	Close()
+}
+
+// ApprovalRequest is something the agent asks the user to allow.
+type ApprovalRequest struct {
+	Kind   string // "command" or "file_change"
+	Detail string // the command, or the files changed
+	Cwd    string
+	Reason string
+	Diff   string // for a file change
+}
+
+// Handler receives what happens during a turn. Its methods may be called from
+// any goroutine and must not block on the agent.
+type Handler interface {
+	// Event records an event and shows it to followers.
+	Event(typ string, data any)
+	// Delta shows more text of message itemID without recording it.
+	Delta(itemID, text string)
+	// Thread records the conversation's id, to continue it next turn.
+	Thread(id string)
+	// Approval records a request the agent waits on, answered later through
+	// Run.Answer(key). It reports false if the turn has ended.
+	Approval(key string, r ApprovalRequest) bool
+	// Resolved withdraws the request with key: the agent no longer waits.
+	Resolved(key string)
+	// Done ends the turn: "completed", "interrupted" or "failed".
+	Done(state, message string)
+}

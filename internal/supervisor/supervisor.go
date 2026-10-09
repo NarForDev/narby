@@ -143,7 +143,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		log.Printf("marked %d interrupted turn(s) as lost", n)
 	}
 	s := &supervisor{cfg: cfg, store: db, ws: ws, startedAt: time.Now(), stop: make(chan struct{}), ops: ops}
-	s.agents = agent.New(agent.Config{Store: db, Codex: cfg.Codex, SukiVersion: cfg.Version, Ops: ops, Track: s.track, Ended: s.turnEnded})
+	s.agents = agent.New(agent.Config{Store: db, Provider: agent.Codex(cfg.Codex, cfg.Version), Ops: ops, Track: s.track, Ended: s.turnEnded})
 	s.handlers = s.taskHandlers()
 	maps.Copy(s.handlers, s.codexHandlers())
 	maps.Copy(s.handlers, s.agentHandlers())

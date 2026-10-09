@@ -1,0 +1,71 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/NarForDev/suki/internal/codex/codextest"
+)
+
+// fakeProvider asks for one approval, then completes the turn with the
+// decision it was given.
+type fakeProvider struct{ closed atomic.Int64 }
+
+func (*fakeProvider) Name() string { return "fake" }
+
+func (p *fakeProvider) Open(_ context.Context, _ string, h Handler) (Run, error) {
+	return &fakeRun{p: p, h: h}, nil
+}
+
+type fakeRun struct {
+	p *fakeProvider
+	h Handler
+}
+
+func (r *fakeRun) Begin(_ context.Context, thread, prompt string) (string, error) {
+	r.h.Thread("thread-1")
+	r.h.Event("message", map[string]string{"item_id": "m1", "text": "Hello"})
+	if !r.h.Approval("req-1", ApprovalRequest{Kind: "command", Detail: "make"}) {
+		r.h.Done("failed", "approval refused")
+	}
+	return "turn-1", nil
+}
+
+func (r *fakeRun) Answer(key, decision string) error {
+	if key != "req-1" {
+		return errors.New("wrong key " + key)
+	}
+	go func() { // as an agent would: after the reply, not within it
+		r.h.Event("message", map[string]string{"text": decision})
+		r.h.Done("completed", "")
+	}()
+	return nil
+}
+
+func (*fakeRun) Steer(context.Context, string) error { return nil }
+func (*fakeRun) Interrupt(context.Context) error     { return nil }
+func (r *fakeRun) Close()                            { r.p.closed.Add(1) }
+
+func TestManagerRunsAnyProvider(t *testing.T) {
+	e := setup(t, codextest.Options{})
+	p := &fakeProvider{}
+	e.m.cfg.Provider = p
+	events := e.turn(t, "hi", func(id int64) {
+		if _, err := e.m.Decide(id, "accept"); err != nil {
+			t.Error(err)
+		}
+	})
+	if got := types(events); got != "turn.started message approval approval.decided message turn.completed" {
+		t.Fatalf("events: %s", got)
+	}
+	if outcome(t, events) != "completed" || field[string](t, events[4], "text") != "accept" || p.closed.Load() != 1 {
+		t.Fatalf("outcome %s, answer %s, closed %d", outcome(t, events), events[4].Data, p.closed.Load())
+	}
+	rec, err := e.store.Session(e.task, "other", time.Now())
+	if err != nil || rec.Provider != "fake" || rec.ThreadID != "thread-1" {
+		t.Fatalf("session %+v %v", rec, err)
+	}
+}

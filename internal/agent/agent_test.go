@@ -43,7 +43,7 @@ func setup(t *testing.T, opts codextest.Options) *env {
 	opts.LogFile = e.log
 	ops, cancel := context.WithCancel(context.Background())
 	e.cancel = cancel
-	e.m = New(Config{Store: st, Codex: codextest.Command(t, opts), SukiVersion: "test", Ops: ops,
+	e.m = New(Config{Store: st, Provider: Codex(codextest.Command(t, opts), "test"), Ops: ops,
 		Track: func() func() { e.busy.Add(1); return func() { e.busy.Add(-1) } }})
 	t.Cleanup(func() { cancel(); e.m.Wait(); st.Close() })
 	return e
@@ -336,7 +336,7 @@ func TestLaggingFollowerIsDropped(t *testing.T) {
 
 func TestMissingCodexFailsTheTurn(t *testing.T) {
 	e := setup(t, codextest.Options{})
-	e.m.cfg.Codex = []string{"suki-no-such-codex"}
+	e.m.cfg.Provider = Codex([]string{"suki-no-such-codex"}, "test")
 	events := e.turn(t, "hello", nil)
 	if outcome(t, events) != "failed" || !strings.Contains(field[string](t, events[len(events)-1], "error"), "not installed") {
 		t.Fatalf("events: %s %s", types(events), events[len(events)-1].Data)
