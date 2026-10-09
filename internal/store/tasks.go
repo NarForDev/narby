@@ -21,15 +21,16 @@ type Project struct {
 }
 
 type Task struct {
-	ID          int64     `json:"id"`
-	ProjectID   int64     `json:"project_id"`
-	ProjectName string    `json:"project_name"`
-	ProjectRoot string    `json:"project_root"`
-	Title       string    `json:"title"`
-	Slug        string    `json:"slug"`
-	State       string    `json:"state"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID          int64      `json:"id"`
+	ProjectID   int64      `json:"project_id"`
+	ProjectName string     `json:"project_name"`
+	ProjectRoot string     `json:"project_root"`
+	Title       string     `json:"title"`
+	Slug        string     `json:"slug"`
+	State       string     `json:"state"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	ArchivedAt  *time.Time `json:"archived_at,omitempty"`
 }
 
 type Criterion struct {
@@ -252,13 +253,18 @@ func transition(tx *sql.Tx, id int64, from []string, to string, now time.Time) e
 	return nil
 }
 
-const taskColumns = `t.id, t.project_id, p.name, p.root, t.title, t.slug, t.state, t.created_at, t.updated_at`
+const taskColumns = `t.id, t.project_id, p.name, p.root, t.title, t.slug, t.state, t.created_at, t.updated_at, t.archived_at`
 
 func scanTask(row interface{ Scan(...any) error }) (Task, error) {
 	var t Task
 	var created, updated int64
-	err := row.Scan(&t.ID, &t.ProjectID, &t.ProjectName, &t.ProjectRoot, &t.Title, &t.Slug, &t.State, &created, &updated)
+	var archived sql.NullInt64
+	err := row.Scan(&t.ID, &t.ProjectID, &t.ProjectName, &t.ProjectRoot, &t.Title, &t.Slug, &t.State, &created, &updated, &archived)
 	t.CreatedAt, t.UpdatedAt = time.UnixMilli(created), time.UnixMilli(updated)
+	if archived.Valid {
+		at := time.UnixMilli(archived.Int64)
+		t.ArchivedAt = &at
+	}
 	return t, err
 }
 

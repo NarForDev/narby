@@ -19,7 +19,7 @@ The machine-readable source is `internal/roadmap/features.json`. Account integra
 | 11 | Multiple chats per workspace | Native | planned | Several persisted conversations attached to one workspace; coordinate concurrent writers. |
 | 12 | Start from branch/PR/issue | Native + integration | planned | Select a branch or fetch PR context through the user’s GitHub connection. Issues supply context; users select a base branch. |
 | 13 | Local backlog | Native | planned | Tasks with descriptions, priorities, labels, dependencies, and provider preferences. |
-| 14 | Archive/restore workspaces | Native | planned | Archive task records and retain workspaces by default. Removing files is a separate operation. |
+| 14 | Archive/restore workspaces | Native | implemented | Archive task records and retain workspaces by default. Removing files is a separate operation. |
 | 15 | Preferred editor | Companion | planned | Open the workspace or a selected file in the configured editor. |
 | 16 | Plan mode + approval | Native + conditional | planned | Store a proposed plan and approval. Enforce read-oriented access using supported runtime controls. |
 | 17 | Fast/reasoning controls | Conditional | planned | Expose only settings actually supported by the selected provider and model. |

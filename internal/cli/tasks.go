@@ -130,6 +130,7 @@ func taskCommand(version string) *cobra.Command {
 	task := &cobra.Command{Use: "task", Short: "Plan tasks and start them in isolated worktrees", Args: cobra.NoArgs}
 	var objective, base string
 	var criteria []string
+	var archived bool
 	goalFlags := func(cmd *cobra.Command) {
 		cmd.Flags().StringVar(&objective, "objective", "", "What the task must achieve")
 		cmd.Flags().StringArrayVar(&criteria, "criterion", nil, "A completion criterion (repeatable)")
@@ -150,7 +151,10 @@ func taskCommand(version string) *cobra.Command {
 		command{
 			use: "list", short: "Show every task and its workspace", args: cobra.NoArgs,
 			timeout: quickTimeout, method: "task.list", result: func() any { return &[]supervisor.TaskView{} },
-			params: func([]string) (any, error) { return nil, nil },
+			flags: func(cmd *cobra.Command) {
+				cmd.Flags().BoolVar(&archived, "archived", false, "Show archived tasks instead")
+			},
+			params: func([]string) (any, error) { return map[string]bool{"archived": archived}, nil },
 			print: func(w io.Writer, r any) error {
 				t := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
 				fmt.Fprintln(t, "ID\tREPO\tSTATE\tWORKSPACE\tTITLE")
@@ -204,6 +208,7 @@ func taskCommand(version string) *cobra.Command {
 			print: printLine("Noted on task %d", func(r any) []any { return []any{r.(*supervisor.TaskView).ID} }),
 		}.build(version),
 	)
+	task.AddCommand(archiveCommands(version)...)
 	return task
 }
 
@@ -242,6 +247,9 @@ func printTask(w io.Writer, t *supervisor.TaskView) error {
 	fmt.Fprintf(w, "Task %d: %s\n", t.ID, t.Title)
 	fmt.Fprintf(w, "Repo:      %s (%s)\n", t.ProjectName, t.ProjectRoot)
 	fmt.Fprintf(w, "State:     %s\n", t.State)
+	if t.ArchivedAt != nil {
+		fmt.Fprintf(w, "Archived:  %s\n", t.ArchivedAt.Local().Format(time.DateTime))
+	}
 	if t.Workspace != nil {
 		fmt.Fprintf(w, "Workspace: %s on %s\n           %s\n", workspaceLabel(*t), t.Workspace.Branch, t.Workspace.Path)
 		if t.Workspace.Error != "" {
