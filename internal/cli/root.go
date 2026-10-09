@@ -45,6 +45,7 @@ func NewCommand(version string) *cobra.Command {
 	root.AddCommand(doctorCommand(), roadmapCommand(), statusCommand(version), supervisorCommand(version),
 		repoCommand(version), taskCommand(version), workspaceCommand(version), codexCommand(version), chatCommand(version), diffCommand(version), checkCommand(version))
 	root.AddCommand(turnCommands(version)...)
+	root.AddCommand(searchCommand(version))
 	return root
 }
 
