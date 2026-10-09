@@ -80,6 +80,14 @@ before anything else, such as a command that needs the network. In a terminal,
 not stop the agent; `suki stop` does. The next message continues the same
 conversation.
 
+Tasks use Codex unless created with `--provider claude`
+(`suki task new 1 "Fix login" --provider claude`); a task keeps its agent.
+Claude Code runs as `claude -p` with your own Claude Code sign-in, which Suki
+never reads. It reads freely but asks through Suki's approvals before running
+commands or changing files. Only your user settings load, not hooks or MCP
+servers from the worktree. `steer` is not supported (use `--queue`), and
+`stop` ends a Claude turn by killing it.
+
 ```sh
 suki check add 1 test -- go test ./...   # a named command for repo 1, run without a shell
 suki check add 1 lint --timeout 5m -- golangci-lint run

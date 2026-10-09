@@ -54,8 +54,11 @@ there at once. External editors/processes remain outside this coordination.
 `internal/agent` owns sessions, turns, stored events, approvals and followers
 for every provider. A provider (`agent.Provider`) only starts its agent for a
 turn, begins, steers or interrupts it, answers approvals, and reports what
-happens through `agent.Handler`. Codex is the first implementation
-(`internal/agent/codex.go`).
+happens through `agent.Handler`. Codex (`internal/agent/codex.go`) and Claude
+Code (`internal/agent/claude.go`, `internal/claude`) implement it; a task's
+session records which one it uses. Claude Code's permission prompts arrive at a
+per-turn loopback MCP server (`--permission-prompt-tool`) that requires a random
+bearer token and turns them into ordinary Suki approvals.
 
 - Codex: documented app-server protocol; initialization, threads, turns, approvals,
   events, interruption and supported resume. Maintain versioned compatibility tests.
