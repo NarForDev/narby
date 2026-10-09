@@ -96,9 +96,9 @@ func markdownEvent(b *strings.Builder, e store.Event, d Data) {
 		if d.ExitCode != nil {
 			status = fmt.Sprintf("exit %d", *d.ExitCode)
 		}
-		para("%s\n%s", fence("sh", "$ "+d.Command), status)
+		para("%s\n%s", Fence("sh", "$ "+d.Command), status)
 		if d.Output != "" {
-			para("%s", fence("text", strings.TrimRight(d.Output, "\n")))
+			para("%s", Fence("text", strings.TrimRight(d.Output, "\n")))
 		}
 	case "file_change":
 		var lines []string
@@ -122,7 +122,7 @@ func markdownEvent(b *strings.Builder, e store.Event, d Data) {
 			para("Because: %s", d.Reason)
 		}
 		if d.Diff != "" {
-			para("%s", fence("diff", strings.TrimRight(d.Diff, "\n")))
+			para("%s", Fence("diff", strings.TrimRight(d.Diff, "\n")))
 		}
 	case "approval.decided":
 		para("Approval %d %s.", d.ApprovalID, d.State)
@@ -139,9 +139,9 @@ func quote(s string) string {
 	return "> " + strings.ReplaceAll(strings.TrimRight(s, "\n"), "\n", "\n> ")
 }
 
-// fence wraps s in a code block whose fence is longer than any run of
+// Fence wraps s in a code block whose fence is longer than any run of
 // backticks inside it.
-func fence(lang, s string) string {
+func Fence(lang, s string) string {
 	longest, run := 0, 0
 	for _, r := range s {
 		if r == '`' {

@@ -149,31 +149,43 @@ func fill(name, body string, sets []string) (string, error) {
 type promptFlags struct {
 	snippet string
 	sets    []string
+	attach  []string
 }
 
 func (p *promptFlags) addFlags(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&p.snippet, "snippet", "", "Start the message with this snippet")
 	cmd.Flags().StringArrayVar(&p.sets, "set", nil, "A snippet parameter: name=value (repeatable)")
+	cmd.Flags().StringArrayVar(&p.attach, "attach", nil,
+		"Inline a file from the task's worktree, path[:start-end] relative to its root, or - for standard input (repeatable)")
 }
 
-// message returns the message to send: the filled snippet, if any, then the
-// text, if any. send is false if there is neither.
-func (p *promptFlags) message(cmd *cobra.Command, version string, text []string) (msg string, send bool, err error) {
-	if p.snippet == "" {
-		if len(p.sets) > 0 {
-			return "", false, errors.New("--set needs --snippet")
+// message returns the message to send: the filled snippet, the text and the
+// attachments, each if given. send is false if none is.
+func (p *promptFlags) message(cmd *cobra.Command, version string, task int64, text []string) (msg string, send bool, err error) {
+	if p.snippet == "" && len(p.sets) > 0 {
+		return "", false, errors.New("--set needs --snippet")
+	}
+	var parts []string
+	if p.snippet != "" {
+		var sn store.Snippet
+		if err := callSupervisor(cmd, version, quickTimeout, "snippet.show", map[string]string{"name": p.snippet}, &sn); err != nil {
+			return "", false, err
 		}
-		return strings.Join(text, ""), len(text) > 0, nil
-	}
-	var sn store.Snippet
-	if err := callSupervisor(cmd, version, quickTimeout, "snippet.show", map[string]string{"name": p.snippet}, &sn); err != nil {
-		return "", false, err
-	}
-	if msg, err = fill(sn.Name, sn.Body, p.sets); err != nil {
-		return "", false, err
+		filled, err := fill(sn.Name, sn.Body, p.sets)
+		if err != nil {
+			return "", false, err
+		}
+		parts = append(parts, strings.TrimRight(filled, "\n"))
 	}
 	if len(text) > 0 && text[0] != "" {
-		msg = strings.TrimRight(msg, "\n") + "\n\n" + text[0]
+		parts = append(parts, text[0])
 	}
-	return msg, true, nil
+	for _, spec := range p.attach {
+		a, err := attachment(cmd, version, task, spec)
+		if err != nil {
+			return "", false, err
+		}
+		parts = append(parts, a)
+	}
+	return strings.Join(parts, "\n\n"), p.snippet != "" || len(text) > 0 || len(p.attach) > 0, nil
 }
