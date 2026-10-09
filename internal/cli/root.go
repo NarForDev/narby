@@ -13,7 +13,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/NarForDev/suki/internal/roadmap"
-	"github.com/NarForDev/suki/internal/runtimecheck"
 	"github.com/NarForDev/suki/internal/supervisor"
 	"github.com/NarForDev/suki/internal/tui"
 )
@@ -84,39 +83,6 @@ func wantsColor(w io.Writer) bool {
 func isTerminal(stream any) bool {
 	file, ok := stream.(*os.File)
 	return ok && term.IsTerminal(file.Fd())
-}
-
-func doctorCommand() *cobra.Command {
-	var asJSON bool
-	command := &cobra.Command{
-		Use: "doctor", Short: "Inspect executable availability without running providers", Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			report := struct {
-				Authentication string               `json:"authentication"`
-				Connectivity   string               `json:"connectivity"`
-				Checks         []runtimecheck.Check `json:"checks"`
-			}{"not_checked", "not_checked", runtimecheck.Inspect()}
-			if asJSON {
-				return writeJSON(cmd.OutOrStdout(), report)
-			}
-			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
-			if _, err := fmt.Fprintln(w, "RUNTIME\tINSTALLED\tPATH"); err != nil {
-				return err
-			}
-			for _, check := range report.Checks {
-				if _, err := fmt.Fprintf(w, "%s\t%t\t%s\n", check.Name, check.Installed, check.Path); err != nil {
-					return err
-				}
-			}
-			if err := w.Flush(); err != nil {
-				return err
-			}
-			_, err := fmt.Fprintln(cmd.OutOrStdout(), "\nAvailability only. Authentication and server connectivity were not checked.")
-			return err
-		},
-	}
-	command.Flags().BoolVar(&asJSON, "json", false, "Write structured JSON")
-	return command
 }
 
 func roadmapCommand() *cobra.Command {
