@@ -2,11 +2,15 @@ package supervisor
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/NarForDev/suki/internal/ipc"
 	"github.com/NarForDev/suki/internal/store"
 )
 
@@ -77,6 +81,65 @@ func TestConnectLaunchesSupervisorWhenNoneIsRunning(t *testing.T) {
 	status(t, dir, func() error { launched = true; return nil })
 	if launched {
 		t.Fatal("launched a second supervisor while one was running")
+	}
+}
+
+// holdLock acts as a supervisor that is alive but has not started listening,
+// as one migrating a large database is. startGrace is shortened meanwhile.
+func holdLock(t *testing.T, dir string) {
+	t.Helper()
+	grace := startGrace
+	startGrace = 100 * time.Millisecond
+	t.Cleanup(func() { startGrace = grace })
+	lock, err := lockInstance(lockPath(dir))
+	must(t, err)
+	t.Cleanup(lock.release)
+	must(t, lock.writePID(os.Getpid()))
+}
+
+func TestConnectWaitsForASupervisorThatIsSlowToListen(t *testing.T) {
+	dir := stateDir(t)
+	holdLock(t, dir)
+	server := ipc.NewServer("test", func(string, json.RawMessage) (any, error) { return struct{}{}, nil })
+	t.Cleanup(func() { server.Close(time.Second) })
+	delay := 10 * startGrace // long past the grace period
+	go func() {
+		time.Sleep(delay)
+		if listener, err := net.Listen("unix", socketPath(dir)); err == nil {
+			server.Serve(listener)
+		}
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	client, err := Connect(ctx, dir, "test", func() error { return nil })
+	if err != nil {
+		t.Fatalf("gave up on a starting supervisor: %v", err)
+	}
+	client.Close()
+}
+
+func TestConnectStopsWaitingAtTheCallersDeadline(t *testing.T) {
+	dir := stateDir(t)
+	holdLock(t, dir) // never listens
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	began := time.Now()
+	_, err := Connect(ctx, dir, "test", func() error { return nil })
+	if err == nil || !strings.Contains(err.Error(), "did not respond in time") || time.Since(began) > 10*time.Second {
+		t.Fatalf("after %v: %v", time.Since(began), err)
+	}
+}
+
+func TestConnectReportsASupervisorThatNeverStarted(t *testing.T) {
+	grace := startGrace
+	startGrace = 100 * time.Millisecond
+	defer func() { startGrace = grace }()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	began := time.Now()
+	_, err := Connect(ctx, stateDir(t), "test", func() error { return nil }) // launches nothing
+	if err == nil || !strings.Contains(err.Error(), "not running") || time.Since(began) > 10*time.Second {
+		t.Fatalf("after %v: %v", time.Since(began), err)
 	}
 }
 

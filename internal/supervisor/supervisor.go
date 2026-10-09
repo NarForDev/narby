@@ -311,18 +311,31 @@ func Connect(ctx context.Context, dir, version string, launch func() error) (*ip
 	if err := launch(); err != nil {
 		return nil, fmt.Errorf("start supervisor: %w", err)
 	}
-	deadline := time.Now().Add(5 * time.Second)
+	// Before it listens, a supervisor checks, backs up and migrates its
+	// database, which can take a while on a large database or a busy disk. Wait
+	// as long as ctx allows while it is alive, which holding the instance lock
+	// proves, but not for one that has exited or never started.
+	launched := time.Now()
 	for {
 		time.Sleep(50 * time.Millisecond)
 		client, err = dial(ctx, dir)
 		if err == nil || isRejection(err) {
 			return client, err
 		}
-		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("supervisor did not respond within 5s (log: %s): %w", logPath(dir), err)
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("supervisor did not respond in time (log: %s): %w", logPath(dir), err)
+		}
+		if time.Since(launched) < startGrace {
+			continue // it may not have taken the lock yet
+		}
+		if _, running, lockErr := lockOwner(dir); !running {
+			return nil, fmt.Errorf("supervisor is not running (log: %s): %w", logPath(dir), errors.Join(err, lockErr))
 		}
 	}
 }
+
+// startGrace is how long a launched supervisor has to take the instance lock.
+var startGrace = 5 * time.Second
 
 // replace asks an idle supervisor from another build to exit, then waits for
 // it to go. A client that disconnected a moment ago can still count as
