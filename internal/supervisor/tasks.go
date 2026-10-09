@@ -11,6 +11,7 @@ import (
 
 	"github.com/NarForDev/suki/internal/agent"
 	"github.com/NarForDev/suki/internal/codex"
+	"github.com/NarForDev/suki/internal/config"
 	"github.com/NarForDev/suki/internal/git"
 	"github.com/NarForDev/suki/internal/ipc"
 	"github.com/NarForDev/suki/internal/store"
@@ -408,8 +409,19 @@ func (s *supervisor) startTask(p taskStartParams) (any, error) {
 	if p.Base == "" {
 		p.Base = "HEAD"
 	}
+	setup, err := s.lifecycle(task, config.Setup)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.agents.Hold(task.ID); err != nil {
+		return nil, err
+	}
+	defer s.agents.Release(task.ID)
 	defer s.track()()
 	if _, err := s.ws.Create(s.ops, task, p.Base); err != nil {
+		return nil, err
+	}
+	if err := setup(); err != nil {
 		return nil, err
 	}
 	return s.taskView(task.ID, false)
@@ -453,11 +465,18 @@ func (s *supervisor) removeWorkspace(p workspaceRemoveParams) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("task %d: %w", p.ID, err)
 	}
+	cleanup, err := s.lifecycle(task, config.Cleanup)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.agents.Hold(task.ID); err != nil {
 		return nil, err
 	}
 	defer s.agents.Release(task.ID)
 	defer s.track()()
+	if err := cleanup(); err != nil {
+		return nil, err
+	}
 	if err := s.ws.Remove(s.ops, task, p.DiscardIgnored); err != nil {
 		return nil, err
 	}

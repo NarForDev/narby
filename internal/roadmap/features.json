@@ -305,7 +305,7 @@
     "name": "Setup/run/cleanup scripts",
     "delivery": "Native",
     "description": "Named project commands with working directory, environment, approval, and lifecycle rules.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 45,

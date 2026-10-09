@@ -49,7 +49,7 @@ The machine-readable source is `internal/roadmap/features.json`. Account integra
 | 41 | Diagram rendering | Native + companion | planned | Text diagrams in the terminal; render richer diagrams to local files and open a viewer. |
 | 42 | Terminal sessions | Native | planned | Shell sessions and attach/detach controls. Start with full-terminal handoff rather than embedded panes. |
 | 43 | Command output/search | Native | planned | Persist bounded logs, follow output, search, and filter stdout/stderr. |
-| 44 | Setup/run/cleanup scripts | Native | planned | Named project commands with working directory, environment, approval, and lifecycle rules. |
+| 44 | Setup/run/cleanup scripts | Native | implemented | Named project commands with working directory, environment, approval, and lifecycle rules. |
 | 45 | Concurrent/exclusive execution | Native | planned | Per-workspace execution coordination and named resource locks. |
 | 46 | Local port management | Native | planned | Allocate suggested ports, pass environment values, inspect conflicts, and track owned processes. |
 | 47 | Copy env/config files | Native | planned | Explicit allowlist and preview; preserve permissions and avoid automatically exposing secrets to agents. |

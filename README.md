@@ -101,11 +101,28 @@ fields and versions are rejected. It is read from the repository's checkout,
 never from a task's worktree, so an agent cannot change it. Machine-specific and
 secret values go in the local file `suki config` names, in Suki's state
 directory, which overrides the shared one; Suki never shows local values.
-`env` is for project scripts, which are planned (#44); nothing uses it yet.
 
 ```json
-{"version": 1, "env": {"NODE_ENV": "development"}}
+{"version": 1, "env": {"NODE_ENV": "development"}, "scripts": {
+  "setup":   {"command": ["npm", "ci"], "timeout": "5m"},
+  "cleanup": {"command": ["docker", "compose", "down"]},
+  "seed":    {"command": ["npm", "run", "seed"], "dir": "server"}
+}}
 ```
+
+```sh
+suki scripts 1                        # review repo 1's scripts and shared env
+suki scripts trust 1 3fa2c1d9e0b4     # trust exactly what you reviewed (the digest it showed)
+suki run 1 seed                       # run a script in task 1's worktree
+```
+
+`setup` runs after `task start` creates the worktree and `cleanup` before
+`workspace remove` removes it (each at most 10 minutes); a failed cleanup keeps
+the worktree. Scripts run like checks: without a shell, in the worktree, with
+your privileges, plus the configured env and `SUKI_TASK`, `SUKI_REPO`,
+`SUKI_REPO_ROOT` and `SUKI_WORKTREE`. They arrive with the repository, so none
+run until you trust them, and any change to them or the shared env needs
+trusting again.
 
 Worktrees live under `%LOCALAPPDATA%\suki\wt`. Your main checkout is never
 modified. Repository git hooks run as they would for plain git.

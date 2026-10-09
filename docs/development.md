@@ -50,6 +50,7 @@ go build -ldflags "-X main.version=0.1.0-dev" -o bin/suki ./cmd/suki
 - `internal/git`: running git safely (no shell, no prompts, bounded, killable).
 - `internal/workspace`: task worktree lifecycle and crash reconciliation.
 - `internal/config`: shared `.suki/config.json` and machine-local repository settings.
+- `internal/scripts`: running project scripts (setup, cleanup, named commands).
 - `docs`: approved direction, planned implementation, and developer guidance.
 
 The machine-readable source of feature definitions is
