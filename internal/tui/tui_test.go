@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -23,6 +24,9 @@ import (
 func TestMain(m *testing.M) {
 	codextest.Main()
 	pollEvery = 100 * time.Millisecond
+	// A poll still in flight after a test stops its supervisor must not start
+	// another: that would run this test binary again.
+	launch = func(string) error { return errors.New("tests start their own supervisor") }
 	os.Exit(m.Run())
 }
 

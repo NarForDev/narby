@@ -14,6 +14,10 @@ import (
 
 const callTimeout = 30 * time.Second
 
+// launch starts a supervisor when none answers. Tests replace it: launching
+// re-runs the current executable, which in a test is the test binary.
+var launch = supervisor.Launch
+
 // client reaches the supervisor, starting it if needed. Each call uses its
 // own connection, as the CLI does.
 type client struct {
@@ -21,7 +25,7 @@ type client struct {
 }
 
 func (c client) connect(ctx context.Context) (*ipc.Client, error) {
-	return supervisor.Connect(ctx, c.dir, c.version, func() error { return supervisor.Launch(c.dir) })
+	return supervisor.Connect(ctx, c.dir, c.version, func() error { return launch(c.dir) })
 }
 
 func (c client) call(method string, params, out any) error {
