@@ -118,9 +118,14 @@ Esc stops the turn or goes home. Type `/` and any command above, such as
 `/diff` or `/check run`; the open task is filled in. With redirected input or
 output, `suki` prints help.
 
-`doctor` only resolves installed executable paths. It does not run providers,
-read credentials, verify authentication, contact a server, or start Ollama.
-An installed runtime is not a connected account.
+`doctor` resolves installed executable paths and, if a Suki supervisor is
+already running, reports its version, uptime, database schema, running turns
+and the CPU time and memory of its processes. It does not start a supervisor,
+run providers, read credentials, verify authentication, contact a remote
+server, or start Ollama. An installed runtime is not a connected account.
+`doctor --export diagnostics.zip` also writes that report and the end of the
+supervisor log, with secret-shaped text and the home directory redacted, for
+sharing in a bug report; redaction is best effort, so read it first.
 
 ## Build and verify
 

@@ -28,13 +28,24 @@ type doctorReport struct {
 
 func doctorCommand() *cobra.Command {
 	var asJSON bool
+	var export string
 	command := &cobra.Command{
 		Use:   "doctor",
 		Short: "Inspect runtimes and the local supervisor without starting either",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			dir, err := supervisor.DefaultDir()
+			if err != nil {
+				return err
+			}
 			report := doctorReport{Authentication: "not_checked", Connectivity: "not_checked", Checks: runtimecheck.Inspect()}
-			report.Supervisor, report.SupervisorError = diagnose(cmd.Context())
+			report.Supervisor, report.SupervisorError = diagnose(cmd.Context(), dir)
+			if export != "" {
+				if err := writeExport(export, report, supervisor.LogPath(dir)); err != nil {
+					return fmt.Errorf("export diagnostics: %w", err)
+				}
+				fmt.Fprintf(cmd.ErrOrStderr(), "Wrote %s with secrets redacted. Read it before sharing: redaction cannot recognise every secret.\n", export)
+			}
 			if asJSON {
 				return writeJSON(cmd.OutOrStdout(), report)
 			}
@@ -42,16 +53,13 @@ func doctorCommand() *cobra.Command {
 		},
 	}
 	command.Flags().BoolVar(&asJSON, "json", false, "Write structured JSON")
+	command.Flags().StringVar(&export, "export", "", "Also write the report and supervisor log, secrets redacted, to this new .zip file")
 	return command
 }
 
 // diagnose asks a running supervisor for diagnostics. It never starts one:
 // doctor must not change what it inspects.
-func diagnose(ctx context.Context) (*supervisor.Diagnostics, string) {
-	dir, err := supervisor.DefaultDir()
-	if err != nil {
-		return nil, err.Error()
-	}
+func diagnose(ctx context.Context, dir string) (*supervisor.Diagnostics, string) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	client, err := supervisor.Dial(ctx, dir)
