@@ -124,6 +124,7 @@ see a non-terminal output, except that diff output is colored.
 | PgUp / PgDn, wheel | | Scroll the transcript |
 | n / r | New task / register this repository | |
 | / | Command line | Command line |
+| Ctrl+P | Command palette | Command palette |
 | q, Ctrl+C | Quit | Ctrl+C quits |
 
 Text selection uses the terminal's own selection (Shift+drag in most

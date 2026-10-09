@@ -27,6 +27,11 @@ usage.
 - `/` runs any CLI command (`/task list`, `/diff`, `/check run`); in a chat,
   commands that take a task id use the open task when none is given.
   `/home`, `/chat <id>`, `/attention` and `/quit` navigate.
+- Ctrl+P opens the command palette on any screen: a fuzzy-searched list of
+  actions (home, attention, quit, open a task) and every CLI command with its
+  description. Enter runs an action; a command fills the screen's input, for
+  its arguments. Every entry is also a `/` command. The focused screen owns
+  its keys: in the palette, Ctrl+P and Esc close it.
 - Ctrl+C always exits. A small-terminal message replaces an unusable layout.
 - No background colors: the terminal's theme shows through. Color marks
   meaning only (success, failure, attention, diff lines). Structured output
