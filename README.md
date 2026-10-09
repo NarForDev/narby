@@ -64,6 +64,7 @@ suki diff 1                           # what changed since the task started, new
 suki diff 1 --stat                    # changed files and line counts
 suki approvals                        # requests waiting for an answer
 suki approve 3                        # allow; or: suki deny 3 [--cancel-turn]
+suki search "login timeout"           # every conversation, newest first; --task, --repo, --since 7d
 ```
 
 Codex may edit files inside the task's worktree; network access is off. It asks

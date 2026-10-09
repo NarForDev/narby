@@ -133,6 +133,26 @@ var migrations = []string{
 		created_at INTEGER NOT NULL
 	);
 	CREATE INDEX queued_by_task ON queued_messages(task_id, id);`,
+	// event_text indexes the readable text of each event for chat search. The
+	// trigram tokenizer matches any substring of three or more characters.
+	`CREATE VIEW event_bodies AS SELECT seq, CASE type
+		WHEN 'turn.started'    THEN json_extract(data, '$.prompt')
+		WHEN 'command.started' THEN json_extract(data, '$.command')
+		WHEN 'command'         THEN json_extract(data, '$.output')
+		WHEN 'approval'        THEN trim(json_extract(data, '$.detail') || ' ' || coalesce(json_extract(data, '$.reason'), ''))
+		WHEN 'item'            THEN json_extract(data, '$.detail')
+		WHEN 'error'           THEN json_extract(data, '$.message')
+		WHEN 'turn.completed'  THEN json_extract(data, '$.error')
+		ELSE json_extract(data, '$.text') -- message, reasoning, steer, queued, notice
+	END AS body FROM events;
+	CREATE VIRTUAL TABLE event_text USING fts5(body, tokenize = 'trigram');
+	INSERT INTO event_text (rowid, body) SELECT seq, body FROM event_bodies WHERE body <> '';
+	CREATE TRIGGER event_text_add AFTER INSERT ON events BEGIN
+		INSERT INTO event_text (rowid, body) SELECT seq, body FROM event_bodies WHERE seq = new.seq AND body <> '';
+	END;
+	CREATE TRIGGER event_text_remove AFTER DELETE ON events BEGIN
+		DELETE FROM event_text WHERE rowid = old.seq;
+	END;`,
 }
 
 type Store struct {

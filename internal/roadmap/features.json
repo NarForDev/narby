@@ -214,7 +214,7 @@
     "name": "Chat search",
     "delivery": "Native",
     "description": "Search local conversations by text, project, provider, task, and date.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 32,
