@@ -21,6 +21,7 @@ import (
 
 func chatCommand(version string) *cobra.Command {
 	var detach, asJSON, queue bool
+	var prompt promptFlags
 	cmd := &cobra.Command{
 		Use:   "chat <task-id> [message]",
 		Short: "Send a message to the task's Codex agent and follow its work",
@@ -35,10 +36,14 @@ func chatCommand(version string) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			text, send, err := prompt.message(cmd, version, args[1:])
+			if err != nil {
+				return err
+			}
 			var after int64 // 0: from the start of the latest turn
-			if len(args) == 2 {
+			if send {
 				var started supervisor.TurnStart
-				if err := callSupervisor(cmd, version, quickTimeout, "turn.start", map[string]any{"task": task, "text": args[1], "queue": queue}, &started); err != nil {
+				if err := callSupervisor(cmd, version, quickTimeout, "turn.start", map[string]any{"task": task, "text": text, "queue": queue}, &started); err != nil {
 					return err
 				}
 				if started.Queued != nil {
@@ -70,6 +75,7 @@ func chatCommand(version string) *cobra.Command {
 	cmd.Flags().BoolVar(&detach, "detach", false, "Send the message and return without following")
 	cmd.Flags().BoolVar(&queue, "queue", false, "If a turn is running, queue the message to start when it completes")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Write one JSON event per line")
+	prompt.addFlags(cmd)
 	return cmd
 }
 

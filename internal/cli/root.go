@@ -47,6 +47,7 @@ func NewCommand(version string) *cobra.Command {
 	root.AddCommand(turnCommands(version)...)
 	root.AddCommand(searchCommand(version))
 	root.AddCommand(exportCommand(version))
+	root.AddCommand(snippetCommand(version))
 	return root
 }
 

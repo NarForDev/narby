@@ -153,6 +153,12 @@ var migrations = []string{
 	CREATE TRIGGER event_text_remove AFTER DELETE ON events BEGIN
 		DELETE FROM event_text WHERE rowid = old.seq;
 	END;`,
+	`CREATE TABLE snippets (
+		id         INTEGER PRIMARY KEY,
+		name       TEXT    NOT NULL UNIQUE,
+		body       TEXT    NOT NULL,
+		created_at INTEGER NOT NULL
+	);`,
 }
 
 type Store struct {
