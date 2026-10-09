@@ -62,7 +62,7 @@ func chatCommand(version string) *cobra.Command {
 				}
 				after = started.After
 			} else if detach {
-				return errors.New("--detach needs a message")
+				return usage(errors.New("--detach needs a message"))
 			}
 			r := &renderer{
 				cmd: cmd, version: version, out: cmd.OutOrStdout(), json: asJSON,
@@ -253,7 +253,7 @@ func queueCommand(version string) *cobra.Command {
 			out := cmd.OutOrStdout()
 			switch {
 			case clear && send:
-				return errors.New("use --clear or --send, not both")
+				return usage(errors.New("use --clear or --send, not both"))
 			case clear:
 				var r map[string]int64
 				if err := callSupervisor(cmd, version, quickTimeout, "queue.clear", params, &r); err != nil {

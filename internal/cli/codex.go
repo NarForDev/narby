@@ -47,7 +47,7 @@ func codexLoginCommand(version string) *cobra.Command {
 				return err
 			}
 			if asJSON {
-				if err := writeJSON(out, started); err != nil {
+				if err := writeEvent(out, started); err != nil {
 					return err
 				}
 			}
@@ -67,7 +67,7 @@ func codexLoginCommand(version string) *cobra.Command {
 				return err
 			}
 			if asJSON {
-				return writeJSON(out, status)
+				return writeEvent(out, status)
 			}
 			return printCodexStatus(out, status)
 		},
