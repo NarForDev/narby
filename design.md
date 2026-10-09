@@ -9,7 +9,9 @@ usage.
 
 - `suki` opens the TUI only when input and output are terminals; otherwise help.
 - Home lists tasks that are not done (newest first) with their state: running,
-  idle, backlog, approvals waiting, messages queued. Started in a repository,
+  idle, backlog, approvals waiting, messages queued; then provider, branch,
+  last activity and the checks' latest results (`✓ 3/3 checks`, red
+  `✗ 1/3 checks` when one fails). Rows are cut to the terminal width. Started in a repository,
   the cursor starts on its newest task. `r` registers an unregistered
   repository; `n` creates and starts a task; Enter opens a chat, asking before
   starting a backlog task. `q` quits.

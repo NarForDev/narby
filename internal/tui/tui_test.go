@@ -18,6 +18,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/NarForDev/suki/internal/codex/codextest"
+	"github.com/NarForDev/suki/internal/store"
 	"github.com/NarForDev/suki/internal/supervisor"
 )
 
@@ -299,6 +300,7 @@ func TestAttentionQueue(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.until("✗ #1   Fix  checks failing: lint")
+	h.until("idle · codex · suki/1-fix · now · ✗ 0/1 checks") // the dashboard row
 	if v := h.view(); strings.Index(v, "turn failed") > strings.Index(v, "checks failing") {
 		t.Fatalf("failed turns come before failing checks:\n%s", v)
 	}
@@ -317,4 +319,33 @@ func TestAttentionQueue(t *testing.T) {
 	h.key("/")
 	h.typeLine("attention")
 	h.until("/chat <task> opens one.")
+}
+
+func TestAgo(t *testing.T) {
+	for _, c := range []struct {
+		d    time.Duration
+		want string
+	}{
+		{0, "now"}, {59 * time.Second, "now"}, {time.Minute, "1m ago"}, {59 * time.Minute, "59m ago"},
+		{time.Hour, "1h ago"}, {47 * time.Hour, "1d ago"}, {72 * time.Hour, "3d ago"},
+	} {
+		if got := ago(c.d); got != c.want {
+			t.Errorf("ago(%v) = %q, want %q", c.d, got, c.want)
+		}
+	}
+}
+
+func TestDetails(t *testing.T) {
+	now := time.Now()
+	a := newApp(Options{})
+	a.attention = []store.Attention{{TaskID: 1, Provider: "claude", ActiveAt: now.Add(-3 * time.Hour), PassedChecks: 2}}
+	task := supervisor.TaskView{Task: store.Task{ID: 1, UpdatedAt: now}, Workspace: &store.Workspace{Branch: "suki/1-x"}}
+	if got := ansi.Strip(a.details(task, now)); got != "claude · suki/1-x · 3h ago · ✓ 2/2 checks" {
+		t.Fatalf("details: %q", got)
+	}
+	// Without a session or checks: the task's own update time.
+	task.ID, task.Workspace = 2, nil
+	if got := ansi.Strip(a.details(task, now.Add(5*time.Minute))); got != "5m ago" {
+		t.Fatalf("details without a session: %q", got)
+	}
 }

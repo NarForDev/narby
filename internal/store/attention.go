@@ -1,76 +1,89 @@
 package store
 
-// Attention is what may need a task's user: how its latest turn went, the
-// latest ended turn they have seen, and the checks whose latest run failed.
+import (
+	"slices"
+	"time"
+)
+
+// Attention is what the home screen shows about a task beyond the task
+// itself: its provider, how its latest turn went and when, the latest ended
+// turn the user has seen, and its checks' latest runs.
 type Attention struct {
-	TaskID       int64    `json:"task_id"`
-	TurnID       int64    `json:"turn_id"` // the latest turn; 0 if none
-	TurnState    string   `json:"turn_state,omitempty"`
-	TurnError    string   `json:"turn_error,omitempty"`
-	SeenTurn     int64    `json:"seen_turn"`
-	FailedChecks []string `json:"failed_checks,omitempty"`
+	TaskID       int64     `json:"task_id"`
+	Provider     string    `json:"provider,omitempty"`
+	TurnID       int64     `json:"turn_id"` // the latest turn; 0 if none
+	TurnState    string    `json:"turn_state,omitempty"`
+	TurnError    string    `json:"turn_error,omitempty"`
+	ActiveAt     time.Time `json:"active_at,omitzero"` // the latest turn's end, or start while it runs
+	SeenTurn     int64     `json:"seen_turn"`
+	PassedChecks int       `json:"passed_checks"`
+	FailedChecks []string  `json:"failed_checks,omitempty"`
 }
 
-// Attention returns the attention state of each task with a turn or a
-// failed check, ordered by task id.
+// Attention returns the attention state of each task with a session or a
+// check run, ordered by task id.
 func (s *Store) Attention() ([]Attention, error) {
 	byTask := map[int64]*Attention{}
-	var order []int64
 	get := func(task int64) *Attention {
-		if a, ok := byTask[task]; ok {
-			return a
+		if byTask[task] == nil {
+			byTask[task] = &Attention{TaskID: task}
 		}
-		byTask[task] = &Attention{TaskID: task}
-		order = append(order, task)
 		return byTask[task]
 	}
-	rows, err := s.db.Query(`SELECT s.task_id, t.id, t.state, t.error, coalesce(v.turn_id, 0)
+	rows, err := s.db.Query(`SELECT s.task_id, s.provider, coalesce(t.id, 0), coalesce(t.state, ''), coalesce(t.error, ''),
+			coalesce(t.ended_at, t.started_at, 0), coalesce(v.turn_id, 0)
 		FROM sessions s
-		JOIN turns t ON t.id = (SELECT max(id) FROM turns WHERE session_id = s.id)
-		LEFT JOIN task_views v ON v.task_id = s.task_id
-		ORDER BY s.task_id`)
+		LEFT JOIN turns t ON t.id = (SELECT max(id) FROM turns WHERE session_id = s.id)
+		LEFT JOIN task_views v ON v.task_id = s.task_id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var task int64
 		var a Attention
-		if err := rows.Scan(&task, &a.TurnID, &a.TurnState, &a.TurnError, &a.SeenTurn); err != nil {
+		var active int64
+		if err := rows.Scan(&a.TaskID, &a.Provider, &a.TurnID, &a.TurnState, &a.TurnError, &active, &a.SeenTurn); err != nil {
 			return nil, err
 		}
-		a.TaskID = task
-		*get(task) = a
+		if active != 0 {
+			a.ActiveAt = time.UnixMilli(active)
+		}
+		*get(a.TaskID) = a
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	rows.Close()
 
-	rows, err = s.db.Query(`SELECT r.task_id, c.name
+	rows, err = s.db.Query(`SELECT r.task_id, c.name, r.state
 		FROM check_runs r JOIN checks c ON c.id = r.check_id
-		WHERE r.id IN (SELECT max(id) FROM check_runs GROUP BY task_id, check_id) AND r.state <> 'passed'
-		ORDER BY r.task_id, c.name`)
+		WHERE r.id IN (SELECT max(id) FROM check_runs GROUP BY task_id, check_id)
+		ORDER BY c.name`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var task int64
-		var name string
-		if err := rows.Scan(&task, &name); err != nil {
+		var name, state string
+		if err := rows.Scan(&task, &name, &state); err != nil {
 			return nil, err
 		}
 		a := get(task)
-		a.FailedChecks = append(a.FailedChecks, name)
+		if state == "passed" {
+			a.PassedChecks++
+		} else {
+			a.FailedChecks = append(a.FailedChecks, name)
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	out := make([]Attention, 0, len(order))
-	for _, task := range order {
-		out = append(out, *byTask[task])
+	out := make([]Attention, 0, len(byTask))
+	for _, a := range byTask {
+		out = append(out, *a)
 	}
+	slices.SortFunc(out, func(a, b Attention) int { return int(a.TaskID - b.TaskID) })
 	return out, nil
 }
 
