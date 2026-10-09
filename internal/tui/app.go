@@ -48,6 +48,7 @@ type app struct {
 
 	tasks     []supervisor.TaskView
 	approvals []store.Approval
+	attention []store.Attention
 	err       error // the last refresh error, shown until a refresh works
 
 	cmdID     int
@@ -74,7 +75,7 @@ type tickMsg struct{}
 func tick() tea.Cmd { return tea.Tick(pollEvery, func(time.Time) tea.Msg { return tickMsg{} }) }
 
 func (a *app) Init() tea.Cmd {
-	return tea.Batch(a.c.refresh, a.find())
+	return tea.Batch(a.c.poll, a.find())
 }
 
 func (a *app) top() screen { return a.screens[len(a.screens)-1] }
@@ -101,16 +102,23 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case refreshMsg:
 		a.err = msg.err
 		if msg.err == nil {
-			a.tasks, a.approvals = msg.tasks, msg.approvals
+			a.tasks, a.approvals, a.attention = msg.tasks, msg.approvals, msg.attention
 		}
 		// Every screen sees the refresh (a chat behind another screen too).
 		var cmds []tea.Cmd
 		for _, s := range a.screens {
 			cmds = append(cmds, s.update(a, msg))
 		}
-		return a, tea.Batch(append(cmds, tick())...)
+		// A turn that ended in the open chat has been seen.
+		if c, ok := a.top().(*chat); ok && msg.err == nil && a.unseen(c.id) {
+			cmds = append(cmds, a.c.see(c.id))
+		}
+		if msg.polled {
+			cmds = append(cmds, tick())
+		}
+		return a, tea.Batch(cmds...)
 	case tickMsg:
-		return a, a.c.refresh
+		return a, a.c.poll
 	case outputMsg:
 		if msg.id == a.cmdID {
 			a.top().output(transcript.Line{Kind: transcript.Plain, Text: "│ " + msg.line})
@@ -193,9 +201,20 @@ func (a *app) command(line string, task int64) tea.Cmd {
 		}
 		out(transcript.Line{Kind: transcript.Bad, Text: "✗ usage: /chat <task-id>"})
 		return nil
+	case "attention":
+		alerts := a.alerts()
+		if len(alerts) == 0 {
+			out(transcript.Line{Kind: transcript.Plain, Text: "Nothing needs you."})
+			return nil
+		}
+		for _, al := range alerts {
+			out(transcript.Line{Kind: al.kind, Text: a.alertLine(al)})
+		}
+		out(transcript.Line{Kind: transcript.Plain, Text: "/chat <task> opens one."})
+		return nil
 	case "help":
 		out(transcript.Line{Kind: transcript.Plain, Text: "Type a message to the agent, or / and any suki command: /task list, /diff, /check run …"})
-		out(transcript.Line{Kind: transcript.Plain, Text: "Also /home, /chat <task>, /quit. Commands in a chat use its task when none is given."})
+		out(transcript.Line{Kind: transcript.Plain, Text: "Also /home, /chat <task>, /attention, /quit. Commands in a chat use its task when none is given."})
 	case "ui":
 		out(transcript.Line{Kind: transcript.Bad, Text: "✗ this is the UI"})
 		return nil

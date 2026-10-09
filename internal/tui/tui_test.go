@@ -2,6 +2,8 @@ package tui
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -22,6 +24,9 @@ import (
 func TestMain(m *testing.M) {
 	codextest.Main()
 	pollEvery = 100 * time.Millisecond
+	// A poll still in flight after a test stops its supervisor must not start
+	// another: that would run this test binary again.
+	launch = func(string) error { return errors.New("tests start their own supervisor") }
 	os.Exit(m.Run())
 }
 
@@ -252,4 +257,64 @@ func TestSplitArgsAndWithTask(t *testing.T) {
 			t.Errorf("withTask(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
+}
+
+// untilGone processes messages until the view no longer contains text.
+func (h *harness) untilGone(text string) {
+	h.t.Helper()
+	deadline := time.After(20 * time.Second)
+	for strings.Contains(h.view(), text) {
+		select {
+		case msg := <-h.msgs:
+			h.update(msg)
+		case <-deadline:
+			h.t.Fatalf("view still shows %q:\n%s", text, h.view())
+		}
+	}
+}
+
+func TestAttentionQueue(t *testing.T) {
+	dir, repo := serve(t), newRepo(t)
+	c := client{version: "test", dir: dir}
+	for _, call := range [][2]any{
+		{"project.add", map[string]string{"path": repo}},
+		{"task.create", map[string]any{"project": 1, "title": "Fix"}},
+		{"task.start", map[string]int64{"id": 1}},
+		{"check.add", map[string]any{"repo": 1, "name": "lint", "argv": []string{"git", "no-such-command"}}},
+		{"turn.start", map[string]any{"task": 1, "text": "please fail"}},
+	} {
+		if err := c.call(call[0].(string), call[1], nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := start(t, dir, repo)
+	h.until("✗ #1   Fix  turn failed: model unavailable")
+
+	conn, err := c.connect(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := conn.Stream(context.Background(), "check.run", map[string]any{"task": 1}, func(json.RawMessage) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	h.until("✗ #1   Fix  checks failing: lint")
+	if v := h.view(); strings.Index(v, "turn failed") > strings.Index(v, "checks failing") {
+		t.Fatalf("failed turns come before failing checks:\n%s", v)
+	}
+
+	// Enter on the first entry opens its task; leaving it marks the turn seen.
+	h.key("enter")
+	h.until("Enter send")
+	h.key("esc")
+	h.untilGone("turn failed")
+	h.until("checks failing: lint") // until a run passes
+
+	if err := c.call("turn.start", map[string]any{"task": 1, "text": "hello"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	h.until("✓ #1   Fix  turn completed, ready for review")
+	h.key("/")
+	h.typeLine("attention")
+	h.until("/chat <task> opens one.")
 }

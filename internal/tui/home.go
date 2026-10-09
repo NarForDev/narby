@@ -14,8 +14,8 @@ import (
 	"github.com/NarForDev/suki/internal/transcript"
 )
 
-// home lists tasks that are not done, newest first, then "+ New task". It
-// opens the cwd's repository's latest task, registers that repository, and
+// home lists the attention queue, then tasks that are not done, newest
+// first, then "+ New task"; the cursor moves over both lists. It opens the cwd's repository's latest task, registers that repository, and
 // creates and starts tasks, each only on a key press.
 type home struct {
 	found   *supervisor.FoundProject // the cwd's repository; nil outside one
@@ -120,14 +120,14 @@ func (h *home) place(a *app) {
 	h.placed = true
 	for i, t := range h.items(a) {
 		if t == nil || t.ProjectID == h.project() {
-			h.cursor = i
+			h.cursor = len(a.alerts()) + i
 			return
 		}
 	}
 }
 
 func (h *home) key(a *app, msg tea.KeyPressMsg) tea.Cmd {
-	items := h.items(a)
+	alerts, items := a.alerts(), h.items(a)
 	switch h.mode {
 	case "new", "command":
 		switch msg.String() {
@@ -162,7 +162,7 @@ func (h *home) key(a *app, msg tea.KeyPressMsg) tea.Cmd {
 	case "up", "k":
 		h.cursor = max(h.cursor-1, 0)
 	case "down", "j":
-		h.cursor = min(h.cursor+1, len(items)-1)
+		h.cursor = min(h.cursor+1, len(alerts)+len(items)-1)
 	case "n":
 		if h.project() != 0 {
 			h.mode, h.input.Placeholder = "new", "task title"
@@ -181,10 +181,13 @@ func (h *home) key(a *app, msg tea.KeyPressMsg) tea.Cmd {
 		h.mode, h.input.Placeholder = "command", "suki command, e.g. repo list"
 		return h.input.Focus()
 	case "enter":
-		if h.cursor >= len(items) {
+		if h.cursor < len(alerts) {
+			return a.openChat(alerts[h.cursor].task)
+		}
+		if h.cursor >= len(alerts)+len(items) {
 			return nil
 		}
-		t := items[h.cursor]
+		t := items[h.cursor-len(alerts)]
 		switch {
 		case t == nil:
 			h.mode, h.input.Placeholder = "new", "task title"
@@ -227,7 +230,18 @@ func startTask(a *app, id int64) tea.Cmd {
 func (h *home) view(a *app, width, height int) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s %s\n\n", bold.Render("suki"), faint.Render(a.opts.Version))
-	items := h.items(a)
+	alerts, items := a.alerts(), h.items(a)
+	if len(alerts) > 0 {
+		b.WriteString(bold.Render("Needs you") + "\n")
+		for i, al := range alerts {
+			cursor := "  "
+			if i == h.cursor {
+				cursor = "▸ "
+			}
+			b.WriteString(cursor + kindStyle[al.kind].Render(a.alertLine(al)) + "\n")
+		}
+		b.WriteString("\n" + bold.Render("Tasks") + "\n")
+	}
 	if len(items) == 0 {
 		b.WriteString("No tasks yet.\n")
 	}
@@ -238,6 +252,7 @@ func (h *home) view(a *app, width, height int) string {
 		}
 	}
 	for i, t := range items {
+		i += len(alerts)
 		cursor := "  "
 		if i == h.cursor {
 			cursor = "▸ "
