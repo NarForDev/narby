@@ -37,7 +37,7 @@ The machine-readable source is `internal/roadmap/features.json`. Account integra
 | 29 | Fork conversations | Native + conditional | planned | Native forks where supported. Otherwise create a new session with selected history and label the difference. |
 | 30 | File/context attachments | Native + conditional | planned | Attach files, line ranges, patches, and piped input. Images require a capable model/runtime. |
 | 31 | Chat search | Native | implemented | Search local conversations by text, project, provider, task, and date. |
-| 32 | Transcript export | Native | planned | Markdown, JSON, or NDJSON, with selectable tool output and sensitive-data exclusions. |
+| 32 | Transcript export | Native | implemented | Markdown, JSON, or NDJSON, with selectable tool output and sensitive-data exclusions. |
 | 33 | Prompt snippets | Native | planned | Named snippets with parameters and searchable insertion. |
 | 34 | Local speech-to-text | Companion | planned | Record or import audio, transcribe locally, then let the user edit before sending. |
 | 35 | Attention queue | Native | planned | Aggregate approvals, questions, failures, completed checks, and changes ready for review. |

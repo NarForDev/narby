@@ -72,3 +72,38 @@ func TestSearchOverIPC(t *testing.T) {
 		}
 	}
 }
+
+func exportParts(t *testing.T, dir string, task int64) ([]ExportPart, error) {
+	t.Helper()
+	client, err := Connect(context.Background(), dir, "test", func() error { return nil })
+	must(t, err)
+	defer client.Close()
+	var parts []ExportPart
+	err = client.Stream(context.Background(), "session.export", taskParams{Task: task}, func(raw json.RawMessage) error {
+		var p ExportPart
+		must(t, json.Unmarshal(raw, &p))
+		parts = append(parts, p)
+		return nil
+	})
+	return parts, err
+}
+
+func TestExportOverIPC(t *testing.T) {
+	dir := stateDir(t)
+	serveWithCodex(t, dir, codextest.Command(t, codextest.Options{}))
+	task := chatTask(t, dir, "say hello")
+	parts, err := exportParts(t, dir, task.ID)
+	must(t, err)
+	if len(parts) < 4 || parts[0].Task == nil || parts[0].Task.Title != "Fix login" || parts[0].Task.Provider != "codex" ||
+		parts[1].Event == nil || parts[1].Event.Type != "turn.started" || parts[len(parts)-1].Event.Type != "turn.completed" {
+		t.Fatalf("parts: %+v", parts)
+	}
+	var other TaskView
+	must(t, call(t, dir, "task.create", taskCreateParams{Project: task.ProjectID, Title: "Later"}, &other))
+	if parts, err := exportParts(t, dir, other.ID); err != nil || len(parts) != 1 || parts[0].Task.Provider != "" {
+		t.Fatalf("no conversation: %+v %v", parts, err)
+	}
+	if _, err := exportParts(t, dir, 999); errCode(err) != "not_found" {
+		t.Fatalf("unknown task: %v", err)
+	}
+}

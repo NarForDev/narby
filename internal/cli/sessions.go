@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -10,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/suki/internal/supervisor"
 	"github.com/NarForDev/suki/internal/transcript"
 )
 
@@ -78,4 +82,86 @@ func parseSince(s string, now time.Time) (time.Time, error) {
 		return now.Add(-d), nil
 	}
 	return time.Time{}, fmt.Errorf("invalid --since %q: use a date such as 2026-10-01 or a time ago such as 36h or 7d", s)
+}
+
+func exportCommand(version string) *cobra.Command {
+	var format, output string
+	var noToolOutput bool
+	cmd := &cobra.Command{
+		Use:   "export <task-id>",
+		Short: "Export a task's conversation as Markdown, JSON or NDJSON",
+		Long: "Write the task's stored conversation. Values that look like secrets (API keys,\n" +
+			"tokens, passwords in environment variables or URLs, private keys) are replaced\n" +
+			"with [redacted]; other private content in prompts and command output is kept.\n" +
+			"--no-tool-output leaves out what commands printed and proposed diffs.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			task, err := parseID("task", args[0])
+			if err != nil {
+				return err
+			}
+			if format != "md" && format != "json" && format != "ndjson" {
+				return fmt.Errorf("invalid --format %q: use md, json or ndjson", format)
+			}
+			var header supervisor.ExportTask
+			var events []store.Event
+			err = streamSupervisor(cmd, version, "session.export", map[string]int64{"task": task}, func(raw json.RawMessage) error {
+				var part supervisor.ExportPart
+				if err := json.Unmarshal(raw, &part); err != nil {
+					return err
+				}
+				if part.Task != nil {
+					header = *part.Task
+				}
+				if part.Event != nil {
+					e, err := transcript.ForExport(*part.Event, !noToolOutput)
+					if err != nil {
+						return err
+					}
+					events = append(events, e)
+				}
+				return nil
+			})
+			if err != nil {
+				return err
+			}
+			var b bytes.Buffer
+			switch format {
+			case "md":
+				err = transcript.Markdown(&b, transcript.ExportHeader{
+					TaskID: header.ID, Title: header.Title, Project: header.Project, Provider: header.Provider, Exported: time.Now(),
+				}, events)
+			case "json":
+				header.Title = transcript.Redact(header.Title)
+				if events == nil {
+					events = []store.Event{}
+				}
+				err = writeJSON(&b, map[string]any{"task": header, "exported_at": time.Now(), "events": events})
+			case "ndjson":
+				encoder := json.NewEncoder(&b)
+				for _, e := range events {
+					if err = encoder.Encode(e); err != nil {
+						break
+					}
+				}
+			}
+			if err != nil {
+				return err
+			}
+			if output == "" {
+				_, err = cmd.OutOrStdout().Write(b.Bytes())
+				return err
+			}
+			// Transcripts are private: only the user may read the file.
+			if err := os.WriteFile(output, b.Bytes(), 0o600); err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Exported %d events of task %d to %s\n", len(events), header.ID, output)
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&format, "format", "md", "md, json or ndjson (one event per line)")
+	cmd.Flags().StringVarP(&output, "output", "o", "", "Write to this file instead of standard output")
+	cmd.Flags().BoolVar(&noToolOutput, "no-tool-output", false, "Leave out command output and proposed diffs")
+	return cmd
 }

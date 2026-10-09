@@ -221,7 +221,7 @@
     "name": "Transcript export",
     "delivery": "Native",
     "description": "Markdown, JSON, or NDJSON, with selectable tool output and sensitive-data exclusions.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 33,
