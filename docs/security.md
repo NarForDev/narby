@@ -26,7 +26,8 @@ commands the user adds with `suki check add` and runs with `suki check run`;
 they run with the user's privileges, without a shell, outside Codex's sandbox.
 `suki diff` reads git attributes from the task's base commit and disables
 external diff tools, textconv and fsmonitor, so files the agent writes cannot
-change what the diff shows or run programs. Agent text, diffs and check output
+change what the diff shows or run programs. `chat --attach` reads only text files inside the task's worktree, after resolving
+symbolic links; a link swapped during the read is not prevented. Agent text, diffs and check output
 are shown with terminal control and bidirectional override characters removed
 or made visible. `doctor`
 only resolves PATH entries. Do not treat an installed executable as trusted or

@@ -36,7 +36,7 @@ func chatCommand(version string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			text, send, err := prompt.message(cmd, version, args[1:])
+			text, send, err := prompt.message(cmd, version, task, args[1:])
 			if err != nil {
 				return err
 			}

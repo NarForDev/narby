@@ -70,6 +70,7 @@ suki search "login timeout"           # every conversation, newest first; --task
 suki export 1 -o fix.md              # the conversation as Markdown; --format json|ndjson, --no-tool-output
 suki snippet add review "Review {{file}} for bugs"   # also: snippet list [query], show, rm
 suki chat 1 --snippet review --set file=login.go     # text after the snippet is appended
+suki chat 1 "why?" --attach login.go:10-40  # inline worktree files (paths from its root); --attach - for piped input
 ```
 
 Codex may edit files inside the task's worktree; network access is off. It asks
