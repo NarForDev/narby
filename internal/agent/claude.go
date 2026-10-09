@@ -1,0 +1,352 @@
+package agent
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+
+	"github.com/NarForDev/suki/internal/claude"
+)
+
+// Claude runs each turn in its own `claude -p`, started with command
+// (claude.DefaultCommand if nil). The conversation continues across turns
+// through Claude Code's session, which it keeps on disk.
+func Claude(command []string) Provider { return claudeProvider{command: command} }
+
+type claudeProvider struct{ command []string }
+
+func (claudeProvider) Name() string { return "claude" }
+
+func (p claudeProvider) Open(_ context.Context, cwd string, h Handler) (Run, error) {
+	return &claudeRun{command: p.command, cwd: cwd, h: h,
+		tools: map[string]claude.Block{}, declined: map[string]bool{}, waiting: map[string]chan string{}}, nil
+}
+
+// claudeRun never calls the Handler while holding mu: Answer takes mu with
+// the session locked.
+type claudeRun struct {
+	command []string
+	cwd     string
+	h       Handler
+
+	mu       sync.Mutex
+	proc     *claude.Process
+	closed   bool
+	prompt   string
+	resume   string                  // the session being continued, if any
+	started  bool                    // Claude Code reported its session
+	message  string                  // id of the message being streamed
+	tools    map[string]claude.Block // tool_use id -> the call
+	declined map[string]bool         // tool_use ids the user refused
+	waiting  map[string]chan string  // approval key -> the user's decision
+	next     int
+}
+
+func (r *claudeRun) Begin(_ context.Context, thread, prompt string) (string, error) {
+	r.mu.Lock()
+	r.prompt, r.resume = prompt, thread
+	r.mu.Unlock()
+	return "", r.start()
+}
+
+// start runs Claude Code and sends it the prompt.
+func (r *claudeRun) start() error {
+	r.mu.Lock()
+	if r.closed {
+		r.mu.Unlock()
+		return errors.New("the turn was stopped")
+	}
+	p, err := claude.Start(claude.Options{Command: r.command, Cwd: r.cwd, Resume: r.resume, Message: r.onMessage, Approve: r.approve})
+	if err != nil {
+		r.mu.Unlock()
+		return fmt.Errorf("start claude: %w", err)
+	}
+	r.proc, r.started = p, false
+	prompt := r.prompt
+	r.mu.Unlock()
+	go r.wait(p)
+	if err := p.Send(prompt); err != nil {
+		return fmt.Errorf("send the prompt to claude: %w", err)
+	}
+	return nil
+}
+
+// wait ends the turn when Claude Code exits before reporting a result. If it
+// could not continue the earlier conversation, it starts a new one instead.
+func (r *claudeRun) wait(p *claude.Process) {
+	<-p.Done()
+	r.mu.Lock()
+	retry := !r.closed && !r.started && r.resume != "" && r.proc == p
+	if retry {
+		r.resume = ""
+	}
+	r.mu.Unlock()
+	if retry {
+		r.h.Thread("")
+		r.h.Event("notice", map[string]string{"text": fmt.Sprintf("Could not resume the earlier conversation (%v); starting a new one.", p.Err())})
+		if err := r.start(); err != nil {
+			r.h.Done("failed", err.Error())
+		}
+		return
+	}
+	r.h.Done("failed", fmt.Sprintf("claude stopped: %v", p.Err()))
+}
+
+func (r *claudeRun) onMessage(m claude.Message) {
+	if m.Parent != nil && *m.Parent != "" {
+		return // a subagent's work; its tool calls show as the parent's
+	}
+	switch m.Type {
+	case "system":
+		if m.Subtype != "init" {
+			return
+		}
+		r.mu.Lock()
+		r.started = true
+		changed := m.SessionID != r.resume
+		r.mu.Unlock()
+		if changed {
+			r.h.Thread(m.SessionID)
+		}
+	case "stream_event":
+		e := m.Event
+		switch {
+		case e == nil:
+		case e.Type == "message_start" && e.Message != nil:
+			r.mu.Lock()
+			r.message = e.Message.ID
+			r.mu.Unlock()
+		case e.Type == "content_block_delta" && e.Delta != nil && e.Delta.Type == "text_delta":
+			r.mu.Lock()
+			id := r.message
+			r.mu.Unlock()
+			r.h.Delta(id, e.Delta.Text)
+		}
+	case "assistant":
+		for _, b := range m.Message.Blocks() {
+			r.assistant(m.Message.ID, b)
+		}
+	case "user":
+		for _, b := range m.Message.Blocks() {
+			if b.Type == "tool_result" {
+				r.toolResult(b)
+			}
+		}
+	case "result":
+		if !m.IsError && m.Subtype == "success" {
+			r.h.Done("completed", "")
+			return
+		}
+		message := m.Result
+		if message == "" {
+			message = strings.Join(m.Errors, "; ")
+		}
+		if message == "" {
+			message = m.Subtype
+		}
+		r.h.Done("failed", message)
+	}
+}
+
+// toolInput is the input of the tools Suki shows in detail.
+type toolInput struct {
+	Command      string `json:"command"`
+	Description  string `json:"description"`
+	FilePath     string `json:"file_path"`
+	NotebookPath string `json:"notebook_path"`
+	OldString    string `json:"old_string"`
+	NewString    string `json:"new_string"`
+	Content      string `json:"content"`
+	NewSource    string `json:"new_source"`
+	Edits        []struct {
+		OldString string `json:"old_string"`
+		NewString string `json:"new_string"`
+	} `json:"edits"`
+}
+
+func parseInput(raw json.RawMessage) toolInput {
+	var in toolInput
+	_ = json.Unmarshal(raw, &in)
+	return in
+}
+
+func isCommand(tool string) bool { return tool == "Bash" || tool == "PowerShell" }
+
+func isFileChange(tool string) bool {
+	return tool == "Edit" || tool == "MultiEdit" || tool == "Write" || tool == "NotebookEdit"
+}
+
+func (r *claudeRun) assistant(messageID string, b claude.Block) {
+	switch b.Type {
+	case "text":
+		r.h.Event("message", map[string]string{"item_id": messageID, "text": b.Text})
+	case "thinking":
+		if b.Thinking != "" {
+			r.h.Event("reasoning", map[string]string{"text": b.Thinking})
+		}
+	case "tool_use":
+		r.mu.Lock()
+		r.tools[b.ID] = b
+		r.mu.Unlock()
+		switch {
+		case isCommand(b.Name):
+			r.h.Event("command.started", map[string]string{"item_id": b.ID, "command": parseInput(b.Input).Command, "cwd": r.cwd})
+		case isFileChange(b.Name):
+			// shown when it completes
+		default:
+			r.h.Event("item", map[string]string{"item_type": b.Name, "detail": head(compact(b.Input), 200)})
+		}
+	}
+}
+
+func (r *claudeRun) toolResult(b claude.Block) {
+	r.mu.Lock()
+	call, ok := r.tools[b.ToolUseID]
+	declined := r.declined[b.ToolUseID]
+	r.mu.Unlock()
+	if !ok {
+		return
+	}
+	status := "completed"
+	switch {
+	case declined:
+		status = "declined"
+	case b.IsError:
+		status = "failed"
+	}
+	in := parseInput(call.Input)
+	switch {
+	case isCommand(call.Name):
+		r.h.Event("command", map[string]any{
+			"item_id": call.ID, "command": in.Command, "cwd": r.cwd, "status": status,
+			"exit_code": nil, "duration_ms": nil, "output": tail(b.ResultText(), maxOutput),
+		})
+	case isFileChange(call.Name):
+		kind := "update"
+		if call.Name == "Write" {
+			kind = "write"
+		}
+		r.h.Event("file_change", map[string]any{"item_id": call.ID, "status": status,
+			"changes": []map[string]string{{"path": in.FilePath + in.NotebookPath, "kind": kind}}})
+	}
+}
+
+// approve asks the user about a permission prompt and waits for the answer.
+func (r *claudeRun) approve(ctx context.Context, p claude.Permission) claude.Decision {
+	r.mu.Lock()
+	r.next++
+	key := fmt.Sprint(r.next)
+	answer := make(chan string, 1)
+	r.waiting[key] = answer
+	r.mu.Unlock()
+	defer func() {
+		r.mu.Lock()
+		delete(r.waiting, key)
+		r.mu.Unlock()
+	}()
+	if !r.h.Approval(key, r.approvalFor(p)) {
+		return claude.Decision{Message: "The turn has ended."}
+	}
+	var decision string
+	select {
+	case decision = <-answer:
+	case <-ctx.Done():
+		r.h.Resolved(key)
+		return claude.Decision{Message: "Nobody answered in time."}
+	}
+	if decision == "accept" {
+		return claude.Decision{Allow: true}
+	}
+	r.mu.Lock()
+	r.declined[p.ToolUseID] = true
+	r.mu.Unlock()
+	if decision == "cancel" {
+		go r.h.Done("interrupted", "the user cancelled the turn")
+		return claude.Decision{Message: "The user cancelled the turn."}
+	}
+	return claude.Decision{Message: "The user declined this. Continue without it, or ask how to proceed."}
+}
+
+func (r *claudeRun) approvalFor(p claude.Permission) ApprovalRequest {
+	in := parseInput(p.Input)
+	switch {
+	case isCommand(p.ToolName):
+		a := ApprovalRequest{Kind: "command", Detail: in.Command, Cwd: r.cwd, Reason: in.Description}
+		if a.Detail == "" {
+			a.Detail = "(command not given)"
+		}
+		return a
+	case isFileChange(p.ToolName):
+		path := in.FilePath + in.NotebookPath
+		var diff []string
+		change := func(old, new string) {
+			for _, l := range lines(old) {
+				diff = append(diff, "-"+l)
+			}
+			for _, l := range lines(new) {
+				diff = append(diff, "+"+l)
+			}
+		}
+		change(in.OldString, in.NewString+in.Content+in.NewSource)
+		for _, e := range in.Edits {
+			change(e.OldString, e.NewString)
+		}
+		if path == "" {
+			path = "(file not given)"
+		}
+		return ApprovalRequest{Kind: "file_change", Detail: path, Diff: head("--- "+path+"\n"+strings.Join(diff, "\n"), maxDiff)}
+	default:
+		return ApprovalRequest{Kind: "command", Detail: p.ToolName + " " + head(compact(p.Input), 500), Cwd: r.cwd}
+	}
+}
+
+func lines(s string) []string {
+	if s == "" {
+		return nil
+	}
+	return strings.Split(strings.TrimSuffix(s, "\n"), "\n")
+}
+
+func compact(raw json.RawMessage) string {
+	var b bytes.Buffer
+	if json.Compact(&b, raw) != nil {
+		return string(raw)
+	}
+	return b.String()
+}
+
+func (r *claudeRun) Steer(context.Context, string) error {
+	return errors.New("Claude Code cannot add to a running turn; queue the message instead")
+}
+
+func (r *claudeRun) Interrupt(context.Context) error {
+	return errors.New("Claude Code has no supported way to interrupt a turn")
+}
+
+func (r *claudeRun) Answer(key, decision string) error {
+	r.mu.Lock()
+	answer := r.waiting[key]
+	r.mu.Unlock()
+	if answer == nil {
+		return errors.New("claude is no longer waiting for this answer")
+	}
+	select {
+	case answer <- decision:
+	default:
+	}
+	return nil
+}
+
+func (r *claudeRun) Close() {
+	r.mu.Lock()
+	r.closed = true
+	p := r.proc
+	r.mu.Unlock()
+	if p != nil {
+		p.Close()
+	}
+}

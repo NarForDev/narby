@@ -132,10 +132,10 @@ func Format(e store.Event) ([]Line, error) {
 		add(Bad, "! %s", d.Message)
 	case "approval":
 		if d.Kind == "command" {
-			add(Warn, "? Codex asks to run: %s", d.Detail)
+			add(Warn, "? The agent asks to run: %s", d.Detail)
 			add(Plain, "  in %s", d.Cwd)
 		} else {
-			add(Warn, "? Codex asks to change: %s", d.Detail)
+			add(Warn, "? The agent asks to change: %s", d.Detail)
 		}
 		if d.Reason != "" {
 			add(Plain, "  because: %s", d.Reason)

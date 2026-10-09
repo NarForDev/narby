@@ -128,7 +128,7 @@ func repoCommand(version string) *cobra.Command {
 
 func taskCommand(version string) *cobra.Command {
 	task := &cobra.Command{Use: "task", Short: "Plan tasks and start them in isolated worktrees", Args: cobra.NoArgs}
-	var objective, base string
+	var objective, base, provider string
 	var criteria []string
 	var archived bool
 	goalFlags := func(cmd *cobra.Command) {
@@ -138,10 +138,14 @@ func taskCommand(version string) *cobra.Command {
 	task.AddCommand(
 		command{
 			use: "new <repo-id> <title>", short: "Add a task to the backlog", args: cobra.ExactArgs(2),
-			timeout: quickTimeout, method: "task.create", result: newTask, flags: goalFlags,
+			timeout: quickTimeout, method: "task.create", result: newTask,
+			flags: func(cmd *cobra.Command) {
+				goalFlags(cmd)
+				cmd.Flags().StringVar(&provider, "provider", "", "The agent the task works with: codex (default) or claude")
+			},
 			params: func(args []string) (any, error) {
 				repo, err := parseID("repo", args[0])
-				return map[string]any{"project": repo, "title": args[1], "objective": objective, "criteria": criteria}, err
+				return map[string]any{"project": repo, "title": args[1], "objective": objective, "criteria": criteria, "provider": provider}, err
 			},
 			print: printLine("Created task %d in the backlog: %s", func(r any) []any {
 				t := r.(*supervisor.TaskView)

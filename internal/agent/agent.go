@@ -40,8 +40,10 @@ var (
 )
 
 type Config struct {
-	Store    *store.Store
-	Provider Provider
+	Store *store.Store
+	// Providers run turns; a task's conversation stays with the one it
+	// started with. The first is the default.
+	Providers []Provider
 	// Ops is cancelled at shutdown; running turns then end as lost.
 	Ops context.Context
 	// Track counts a running turn as an operation in progress.
@@ -71,6 +73,7 @@ type session struct {
 	m      *Manager
 	id     int64
 	taskID int64
+	agent  Provider
 
 	// mu guards the fields below. It is never held while waiting on the
 	// agent, whose replies may arrive on the goroutine that reports events.
@@ -104,13 +107,27 @@ func (m *Manager) sessionLocked(taskID int64) (*session, error) {
 	if s, ok := m.sessions[taskID]; ok {
 		return s, nil
 	}
-	rec, err := m.cfg.Store.Session(taskID, m.cfg.Provider.Name(), time.Now())
+	rec, err := m.cfg.Store.Session(taskID, m.cfg.Providers[0].Name(), time.Now())
 	if err != nil {
 		return nil, err
 	}
-	s := &session{m: m, id: rec.ID, taskID: taskID, threadID: rec.ThreadID, subs: map[*subscriber]struct{}{}}
+	p := m.provider(rec.Provider)
+	if p == nil {
+		return nil, fmt.Errorf("task %d's conversation is with %s, which this suki cannot run", taskID, rec.Provider)
+	}
+	s := &session{m: m, id: rec.ID, taskID: taskID, agent: p, threadID: rec.ThreadID, subs: map[*subscriber]struct{}{}}
 	m.sessions[taskID] = s
 	return s, nil
+}
+
+// provider returns the provider called name, or nil.
+func (m *Manager) provider(name string) Provider {
+	for _, p := range m.cfg.Providers {
+		if p.Name() == name {
+			return p
+		}
+	}
+	return nil
 }
 
 // Hold keeps turns from starting on a task while its workspace or state
@@ -179,9 +196,9 @@ func (s *session) run(t *turn, cwd, threadID, prompt string) {
 	m := s.m
 	ctx, cancel := context.WithTimeout(m.cfg.Ops, startTimeout)
 	defer cancel()
-	run, err := m.cfg.Provider.Open(ctx, cwd, handler{s, t})
+	run, err := s.agent.Open(ctx, cwd, handler{s, t})
 	if err != nil {
-		s.finish(t, "failed", fmt.Sprintf("start %s: %v", m.cfg.Provider.Name(), err))
+		s.finish(t, "failed", fmt.Sprintf("start %s: %v", s.agent.Name(), err))
 		return
 	}
 	s.mu.Lock()
@@ -295,7 +312,7 @@ func (m *Manager) Stop(taskID int64) (state string, err error) {
 	}
 	ctx, cancel := context.WithTimeout(m.cfg.Ops, StopTimeout)
 	defer cancel()
-	name := m.cfg.Provider.Name()
+	name := s.agent.Name()
 	reason := fmt.Sprintf("%s did not stop within %s, so it was killed", name, StopTimeout)
 	select {
 	case <-t.done:

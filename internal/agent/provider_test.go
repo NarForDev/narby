@@ -52,7 +52,7 @@ func (r *fakeRun) Close()                            { r.p.closed.Add(1) }
 func TestManagerRunsAnyProvider(t *testing.T) {
 	e := setup(t, codextest.Options{})
 	p := &fakeProvider{}
-	e.m.cfg.Provider = p
+	e.m.cfg.Providers = []Provider{p}
 	events := e.turn(t, "hi", func(id int64) {
 		if _, err := e.m.Decide(id, "accept"); err != nil {
 			t.Error(err)

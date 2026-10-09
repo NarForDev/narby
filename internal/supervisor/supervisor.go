@@ -42,6 +42,9 @@ type Config struct {
 	// Codex is the command that starts `codex app-server`; nil means
 	// codex.DefaultCommand. Tests substitute a fake.
 	Codex []string
+	// Claude is the command that starts Claude Code; nil means
+	// claude.DefaultCommand. Tests substitute a fake.
+	Claude []string
 }
 
 // Status is the "status" response: identity, health, and resource use.
@@ -143,7 +146,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		log.Printf("marked %d interrupted turn(s) as lost", n)
 	}
 	s := &supervisor{cfg: cfg, store: db, ws: ws, startedAt: time.Now(), stop: make(chan struct{}), ops: ops}
-	s.agents = agent.New(agent.Config{Store: db, Provider: agent.Codex(cfg.Codex, cfg.Version), Ops: ops, Track: s.track, Ended: s.turnEnded})
+	s.agents = agent.New(agent.Config{Store: db, Providers: providers(cfg), Ops: ops, Track: s.track, Ended: s.turnEnded})
 	s.handlers = s.taskHandlers()
 	maps.Copy(s.handlers, s.codexHandlers())
 	maps.Copy(s.handlers, s.agentHandlers())
@@ -441,4 +444,9 @@ func lockOwner(dir string) (int, bool, error) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
+}
+
+// providers are the agents tasks can run, the default first.
+func providers(cfg Config) []agent.Provider {
+	return []agent.Provider{agent.Codex(cfg.Codex, cfg.Version), agent.Claude(cfg.Claude)}
 }
