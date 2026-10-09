@@ -159,6 +159,7 @@ var migrations = []string{
 		body       TEXT    NOT NULL,
 		created_at INTEGER NOT NULL
 	);`,
+	`ALTER TABLE tasks ADD COLUMN archived_at INTEGER; -- NULL unless archived`,
 }
 
 type Store struct {

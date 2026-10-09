@@ -39,6 +39,7 @@ suki repo add .                       # register the repository you are in
 suki task new 1 "Fix login timeout" --objective "Login works on slow networks" --criterion "tests pass"
 suki task start 1                     # new worktree on branch suki/1-fix-login-timeout
 suki task list                        # every task, its state, and its workspace
+suki task archive 1                   # hide it from lists (worktree and chat kept); list --archived, task restore 1
 suki workspace remove 1               # remove a clean worktree; the branch is kept
                                       # (add --discard-ignored to also delete .env, build output)
 ```

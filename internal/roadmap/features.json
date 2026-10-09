@@ -95,7 +95,7 @@
     "name": "Archive/restore workspaces",
     "delivery": "Native",
     "description": "Archive task records and retain workspaces by default. Removing files is a separate operation.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 15,

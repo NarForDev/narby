@@ -108,7 +108,7 @@ func (s *supervisor) taskHandlers() map[string]func(json.RawMessage) (any, error
 		"project.remove":   with(s.removeProject),
 		"project.find":     with(s.findProject),
 		"task.create":      with(s.createTask),
-		"task.list":        func(json.RawMessage) (any, error) { return s.listTasks() },
+		"task.list":        s.listTasksRequest,
 		"task.show":        with(func(p idParams) (any, error) { return s.taskView(p.ID, true) }),
 		"task.start":       with(s.startTask),
 		"task.done":        with(s.finishTask),
@@ -311,6 +311,31 @@ func slugify(title string) string {
 		return slug
 	}
 	return "task"
+}
+
+// taskListParams are optional: without them, archived tasks are left out.
+type taskListParams struct {
+	Archived bool `json:"archived"` // list only archived tasks
+}
+
+func (s *supervisor) listTasksRequest(raw json.RawMessage) (any, error) {
+	var p taskListParams
+	if len(raw) > 0 && string(raw) != "null" {
+		if err := decode(raw, &p); err != nil {
+			return nil, err
+		}
+	}
+	views, err := s.listTasks()
+	if err != nil {
+		return nil, err
+	}
+	selected := []TaskView{}
+	for _, v := range views {
+		if (v.ArchivedAt != nil) == p.Archived {
+			selected = append(selected, v)
+		}
+	}
+	return selected, nil
 }
 
 func (s *supervisor) listTasks() ([]TaskView, error) {
