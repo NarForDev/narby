@@ -230,3 +230,14 @@ func (s *Store) RecoverTurns(now time.Time) (int, error) {
 	n, _ := result.RowsAffected()
 	return int(n), tx.Commit()
 }
+
+// TaskSession returns the task's session, if it has one.
+func (s *Store) TaskSession(taskID int64) (Session, bool, error) {
+	var session Session
+	err := s.db.QueryRow(`SELECT id, task_id, provider, thread_id FROM sessions WHERE task_id = ?`, taskID).
+		Scan(&session.ID, &session.TaskID, &session.Provider, &session.ThreadID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return session, false, nil
+	}
+	return session, err == nil, err
+}

@@ -67,6 +67,7 @@ suki diff 1 --worktree                # uncommitted changes only
 suki approvals                        # requests waiting for an answer
 suki approve 3                        # allow; or: suki deny 3 [--cancel-turn]
 suki search "login timeout"           # every conversation, newest first; --task, --repo, --since 7d
+suki export 1 -o fix.md              # the conversation as Markdown; --format json|ndjson, --no-tool-output
 ```
 
 Codex may edit files inside the task's worktree; network access is off. It asks
