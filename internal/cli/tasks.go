@@ -5,6 +5,7 @@ import (
 	"io"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -131,6 +132,7 @@ func taskCommand(version string) *cobra.Command {
 	var objective, base string
 	var criteria []string
 	var archived bool
+	var label, sortBy string
 	goalFlags := func(cmd *cobra.Command) {
 		cmd.Flags().StringVar(&objective, "objective", "", "What the task must achieve")
 		cmd.Flags().StringArrayVar(&criteria, "criterion", nil, "A completion criterion (repeatable)")
@@ -153,13 +155,18 @@ func taskCommand(version string) *cobra.Command {
 			timeout: quickTimeout, method: "task.list", result: func() any { return &[]supervisor.TaskView{} },
 			flags: func(cmd *cobra.Command) {
 				cmd.Flags().BoolVar(&archived, "archived", false, "Show archived tasks instead")
+				cmd.Flags().StringVar(&label, "label", "", "Only tasks with this label")
+				cmd.Flags().StringVar(&sortBy, "sort", "id", "id, or priority (highest first)")
 			},
-			params: func([]string) (any, error) { return map[string]bool{"archived": archived}, nil },
+			params: func([]string) (any, error) {
+				return map[string]any{"archived": archived, "label": label, "sort": sortBy}, nil
+			},
 			print: func(w io.Writer, r any) error {
 				t := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
-				fmt.Fprintln(t, "ID\tREPO\tSTATE\tWORKSPACE\tTITLE")
+				fmt.Fprintln(t, "ID\tREPO\tSTATE\tWORKSPACE\tPRIORITY\tTITLE")
 				for _, task := range *r.(*[]supervisor.TaskView) {
-					fmt.Fprintf(t, "%d\t%s\t%s\t%s\t%s\n", task.ID, task.ProjectName, task.State, workspaceLabel(task), task.Title)
+					fmt.Fprintf(t, "%d\t%s\t%s\t%s\t%s\t%s\n", task.ID, task.ProjectName, backlogState(task), workspaceLabel(task),
+						priorityName(task.Priority), titleWithLabels(task))
 				}
 				return t.Flush()
 			},
@@ -209,6 +216,7 @@ func taskCommand(version string) *cobra.Command {
 		}.build(version),
 	)
 	task.AddCommand(archiveCommands(version)...)
+	task.AddCommand(taskEditCommand(version))
 	return task
 }
 
@@ -249,6 +257,22 @@ func printTask(w io.Writer, t *supervisor.TaskView) error {
 	fmt.Fprintf(w, "State:     %s\n", t.State)
 	if t.ArchivedAt != nil {
 		fmt.Fprintf(w, "Archived:  %s\n", t.ArchivedAt.Local().Format(time.DateTime))
+	}
+	if t.Priority > 0 {
+		fmt.Fprintf(w, "Priority:  %s\n", priorityName(t.Priority))
+	}
+	if len(t.Labels) > 0 {
+		fmt.Fprintf(w, "Labels:    %s\n", strings.Join(t.Labels, ", "))
+	}
+	if len(t.DependsOn) > 0 {
+		fmt.Fprintf(w, "Needs:     tasks %s", ids(t.DependsOn))
+		if len(t.Blockers) > 0 {
+			fmt.Fprintf(w, " (not done: %s)", ids(t.Blockers))
+		}
+		fmt.Fprintln(w)
+	}
+	if t.Description != "" {
+		fmt.Fprintf(w, "\n%s\n\n", t.Description)
 	}
 	if t.Workspace != nil {
 		fmt.Fprintf(w, "Workspace: %s on %s\n           %s\n", workspaceLabel(*t), t.Workspace.Branch, t.Workspace.Path)

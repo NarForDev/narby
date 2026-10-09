@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -31,6 +32,10 @@ type Task struct {
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
 	ArchivedAt  *time.Time `json:"archived_at,omitempty"`
+	Description string     `json:"description"`
+	Priority    int        `json:"priority"` // 0 none, 1 low, 2 medium, 3 high, 4 urgent
+	Labels      []string   `json:"labels"`
+	DependsOn   []int64    `json:"depends_on"` // tasks to finish first
 }
 
 type Criterion struct {
@@ -253,14 +258,28 @@ func transition(tx *sql.Tx, id int64, from []string, to string, now time.Time) e
 	return nil
 }
 
-const taskColumns = `t.id, t.project_id, p.name, p.root, t.title, t.slug, t.state, t.created_at, t.updated_at, t.archived_at`
+const taskColumns = `t.id, t.project_id, p.name, p.root, t.title, t.slug, t.state, t.created_at, t.updated_at, t.archived_at,
+	t.description, t.priority,
+	coalesce((SELECT group_concat(label, ',' ORDER BY label) FROM task_labels WHERE task_id = t.id), ''),
+	coalesce((SELECT group_concat(depends_on, ',' ORDER BY depends_on) FROM task_dependencies WHERE task_id = t.id), '')`
 
 func scanTask(row interface{ Scan(...any) error }) (Task, error) {
 	var t Task
 	var created, updated int64
 	var archived sql.NullInt64
-	err := row.Scan(&t.ID, &t.ProjectID, &t.ProjectName, &t.ProjectRoot, &t.Title, &t.Slug, &t.State, &created, &updated, &archived)
+	var labels, deps string
+	err := row.Scan(&t.ID, &t.ProjectID, &t.ProjectName, &t.ProjectRoot, &t.Title, &t.Slug, &t.State, &created, &updated, &archived,
+		&t.Description, &t.Priority, &labels, &deps)
 	t.CreatedAt, t.UpdatedAt = time.UnixMilli(created), time.UnixMilli(updated)
+	t.Labels, t.DependsOn = []string{}, []int64{}
+	if labels != "" {
+		t.Labels = strings.Split(labels, ",")
+	}
+	for _, d := range strings.Split(deps, ",") {
+		if id, err := strconv.ParseInt(d, 10, 64); err == nil {
+			t.DependsOn = append(t.DependsOn, id)
+		}
+	}
 	if archived.Valid {
 		at := time.UnixMilli(archived.Int64)
 		t.ArchivedAt = &at

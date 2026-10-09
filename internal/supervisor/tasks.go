@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -31,8 +32,9 @@ type TaskView struct {
 	WorkspaceMissing bool             `json:"workspace_missing"`
 	Goal             *store.Goal      `json:"goal,omitempty"`
 	Progress         []store.Note     `json:"progress,omitempty"`
-	Running          bool             `json:"running"` // a turn is running
-	Queued           int              `json:"queued"`  // messages queued; set by task.list
+	Running          bool             `json:"running"`            // a turn is running
+	Queued           int              `json:"queued"`             // messages queued; set by task.list
+	Blockers         []int64          `json:"blockers,omitempty"` // dependencies not done; set by task.list and task.show
 }
 
 // FoundProject is the repository containing a directory: Root, and the
@@ -315,7 +317,9 @@ func slugify(title string) string {
 
 // taskListParams are optional: without them, archived tasks are left out.
 type taskListParams struct {
-	Archived bool `json:"archived"` // list only archived tasks
+	Archived bool   `json:"archived"` // list only archived tasks
+	Label    string `json:"label"`    // only tasks with this label
+	Sort     string `json:"sort"`     // "id" (the default) or "priority": highest first
 }
 
 func (s *supervisor) listTasksRequest(raw json.RawMessage) (any, error) {
@@ -325,15 +329,27 @@ func (s *supervisor) listTasksRequest(raw json.RawMessage) (any, error) {
 			return nil, err
 		}
 	}
+	if p.Sort != "" && p.Sort != "id" && p.Sort != "priority" {
+		return nil, badRequest("sort must be id or priority")
+	}
 	views, err := s.listTasks()
 	if err != nil {
 		return nil, err
 	}
+	states := map[int64]string{}
+	for _, v := range views {
+		states[v.ID] = v.State
+	}
+	label := strings.ToLower(strings.TrimSpace(p.Label))
 	selected := []TaskView{}
 	for _, v := range views {
-		if (v.ArchivedAt != nil) == p.Archived {
+		if (v.ArchivedAt != nil) == p.Archived && (label == "" || slices.Contains(v.Labels, label)) {
+			v.Blockers = blockers(v.DependsOn, func(id int64) string { return states[id] })
 			selected = append(selected, v)
 		}
+	}
+	if p.Sort == "priority" {
+		slices.SortStableFunc(selected, func(a, b TaskView) int { return b.Priority - a.Priority })
 	}
 	return selected, nil
 }
@@ -377,6 +393,10 @@ func (s *supervisor) taskView(id int64, detail bool) (TaskView, error) {
 		return TaskView{}, err
 	}
 	view.Goal = &goal
+	view.Blockers = blockers(task.DependsOn, func(id int64) string {
+		dep, _ := s.store.Task(id)
+		return dep.State
+	})
 	view.Progress, err = s.store.Progress(id)
 	return view, err
 }
