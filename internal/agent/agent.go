@@ -1,8 +1,8 @@
-// Package agent runs a task's conversation with Codex. Each turn starts its
-// own app-server in the task's worktree and stops it when the turn ends; the
-// conversation continues across turns through Codex's thread. Every event is
-// stored before it is published, and approvals are routed between Codex and
-// the user.
+// Package agent runs a task's conversation with a coding agent through a
+// Provider. Each turn starts the agent in the task's worktree and stops it
+// when the turn ends; the conversation continues across turns through the
+// provider's thread. Every event is stored before it is published, and
+// approvals are routed between the agent and the user.
 package agent
 
 import (
@@ -11,17 +11,13 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"runtime"
-	"strings"
 	"sync"
 	"time"
 
-	"github.com/NarForDev/suki/internal/codex"
 	"github.com/NarForDev/suki/internal/store"
 )
 
 const (
-	provider     = "codex"
 	startTimeout = time.Minute
 	maxOutput    = 16 << 10 // command output kept per event (the end)
 	maxDiff      = 32 << 10 // diff shown with a file change approval
@@ -31,8 +27,8 @@ const (
 // subscriberBuffer is how many live events a follower may fall behind by.
 var subscriberBuffer = 1024
 
-// StopTimeout is how long Stop waits for Codex to end an interrupted turn
-// before killing its app-server.
+// StopTimeout is how long Stop waits for the agent to end an interrupted turn
+// before killing it.
 var StopTimeout = 10 * time.Second
 
 var (
@@ -44,9 +40,8 @@ var (
 )
 
 type Config struct {
-	Store       *store.Store
-	Codex       []string // app-server command; codex.DefaultCommand if nil
-	SukiVersion string
+	Store    *store.Store
+	Provider Provider
 	// Ops is cancelled at shutdown; running turns then end as lost.
 	Ops context.Context
 	// Track counts a running turn as an operation in progress.
@@ -77,8 +72,8 @@ type session struct {
 	id     int64
 	taskID int64
 
-	// mu guards the fields below. It is never held while waiting on Codex:
-	// Codex's replies arrive on the goroutine that delivers its notifications.
+	// mu guards the fields below. It is never held while waiting on the
+	// agent, whose replies may arrive on the goroutine that reports events.
 	mu       sync.Mutex
 	threadID string
 	turn     *turn // the running turn, or nil
@@ -87,13 +82,11 @@ type session struct {
 
 type turn struct {
 	id       int64
-	done     chan struct{} // closed when the turn ends
-	state    string        // how it ended; set before done is closed
-	accepted chan struct{} // closed once srv and codexID are set
-	srv      *codex.Server
-	codexID  string                        // Codex's id for the turn
-	pending  map[int64]json.RawMessage     // approval id -> Codex request id
-	files    map[string][]codex.FileChange // fileChange item id -> changes
+	done     chan struct{}    // closed when the turn ends
+	state    string           // how it ended; set before done is closed
+	accepted chan struct{}    // closed once the agent has accepted the turn
+	run      Run              // set once the agent has started
+	pending  map[int64]string // approval id -> the agent's request key
 	release  func()
 }
 
@@ -111,7 +104,7 @@ func (m *Manager) sessionLocked(taskID int64) (*session, error) {
 	if s, ok := m.sessions[taskID]; ok {
 		return s, nil
 	}
-	rec, err := m.cfg.Store.Session(taskID, provider, time.Now())
+	rec, err := m.cfg.Store.Session(taskID, m.cfg.Provider.Name(), time.Now())
 	if err != nil {
 		return nil, err
 	}
@@ -153,7 +146,7 @@ type Started struct {
 }
 
 // Start begins a turn on the task with prompt, in its worktree cwd. It
-// returns once the turn is recorded; Codex starts in the background, and a
+// returns once the turn is recorded; the agent starts in the background, and a
 // failure to start ends the turn as failed.
 func (m *Manager) Start(taskID int64, cwd, prompt string) (Started, error) {
 	m.mu.Lock()
@@ -174,7 +167,7 @@ func (m *Manager) Start(taskID int64, cwd, prompt string) (Started, error) {
 	if err != nil {
 		return Started{}, err
 	}
-	t := &turn{id: turnID, done: make(chan struct{}), accepted: make(chan struct{}), pending: map[int64]json.RawMessage{}, files: map[string][]codex.FileChange{}, release: m.cfg.Track()}
+	t := &turn{id: turnID, done: make(chan struct{}), accepted: make(chan struct{}), pending: map[int64]string{}, release: m.cfg.Track()}
 	s.turn = t
 	m.wg.Add(1)
 	seq := s.emitLocked(t, "turn.started", map[string]string{"prompt": prompt})
@@ -186,72 +179,35 @@ func (s *session) run(t *turn, cwd, threadID, prompt string) {
 	m := s.m
 	ctx, cancel := context.WithTimeout(m.cfg.Ops, startTimeout)
 	defer cancel()
-	srv, err := codex.Start(ctx, codex.Options{
-		Command: m.cfg.Codex, SukiVersion: m.cfg.SukiVersion,
-		Notify:  func(n codex.Notification) { s.notify(t, n) },
-		Request: func(r codex.Request) bool { return s.request(t, r) },
-	})
+	run, err := m.cfg.Provider.Open(ctx, cwd, handler{s, t})
 	if err != nil {
-		s.finish(t, "failed", fmt.Sprintf("start codex: %v", err))
+		s.finish(t, "failed", fmt.Sprintf("start %s: %v", m.cfg.Provider.Name(), err))
 		return
 	}
 	s.mu.Lock()
-	if s.turn != t { // stopped while Codex was starting
+	if s.turn != t { // stopped while the agent was starting
 		s.mu.Unlock()
-		srv.Close()
+		run.Close()
 		return
 	}
-	t.srv = srv
+	t.run = run
 	s.mu.Unlock()
 	go func() {
 		select {
-		case <-srv.Done():
-			s.finish(t, "failed", fmt.Sprintf("codex stopped: %v", srv.Err()))
+		case <-t.done:
 		case <-m.cfg.Ops.Done():
 			s.finish(t, "lost", "the supervisor stopped during this turn")
 		}
 	}()
-
-	policy := codex.Policy{Sandbox: "workspace-write", Approval: "on-request"}
-	if runtime.GOOS == "windows" {
-		status, err := srv.SandboxReadiness(ctx)
-		if err != nil || status != "ready" {
-			if err != nil {
-				status = err.Error()
-			}
-			policy = codex.Policy{Sandbox: "read-only", Approval: "untrusted"}
-			s.emit(t, "notice", map[string]string{"text": "Codex's Windows sandbox is not ready (" + status +
-				"), so this turn is read-only and asks before almost every command. Run `codex` once to set the sandbox up."})
-		}
-	}
-	if threadID != "" {
-		if err := srv.ResumeThread(ctx, threadID, cwd, policy); err != nil {
-			s.emit(t, "notice", map[string]string{"text": fmt.Sprintf("Could not resume the earlier conversation (%v); starting a new one.", err)})
-			threadID = ""
-		}
-	}
-	if threadID == "" {
-		if threadID, err = srv.StartThread(ctx, cwd, policy); err != nil {
-			s.finish(t, "failed", fmt.Sprintf("start conversation: %v", err))
-			return
-		}
-		if err := m.cfg.Store.SetThread(s.id, threadID); err != nil {
-			log.Printf("task %d: record thread: %v", s.taskID, err)
-		}
-		s.mu.Lock()
-		s.threadID = threadID
-		s.mu.Unlock()
-	}
-	codexTurn, err := srv.StartTurn(ctx, threadID, cwd, prompt, policy)
+	providerTurn, err := run.Begin(ctx, threadID, prompt)
 	if err != nil {
-		s.finish(t, "failed", fmt.Sprintf("start turn: %v", err))
+		s.finish(t, "failed", err.Error())
 		return
 	}
-	if err := m.cfg.Store.SetTurnCodexID(t.id, codexTurn); err != nil {
+	if err := m.cfg.Store.SetTurnCodexID(t.id, providerTurn); err != nil {
 		log.Printf("task %d: record turn: %v", s.taskID, err)
 	}
 	s.mu.Lock()
-	t.codexID = codexTurn
 	close(t.accepted)
 	s.mu.Unlock()
 }
@@ -288,8 +244,8 @@ func (m *Manager) Note(taskID int64, typ string, data any) bool {
 }
 
 // Steer adds text to the task's running turn, waiting up to StopTimeout for
-// Codex to have accepted the turn. It fails with ErrConflict if no turn is
-// running or Codex refuses because the turn ended meanwhile.
+// the agent to have accepted the turn. It fails with ErrConflict if no turn is
+// running or the agent refuses because the turn ended meanwhile.
 func (m *Manager) Steer(taskID int64, text string) error {
 	m.mu.Lock()
 	s := m.sessions[taskID]
@@ -312,20 +268,17 @@ func (m *Manager) Steer(taskID int64, text string) error {
 	case <-ctx.Done():
 		return conflict("task %d's turn has not started yet", taskID)
 	}
-	s.mu.Lock()
-	srv, threadID, codexID := t.srv, s.threadID, t.codexID
-	s.mu.Unlock()
-	if err := srv.Steer(ctx, threadID, codexID, text); err != nil {
-		return conflict("Codex did not take the message: %v", err)
+	if err := t.run.Steer(ctx, text); err != nil {
+		return conflict("%v", err)
 	}
 	s.emit(t, "steer", map[string]string{"text": text})
 	return nil
 }
 
-// Stop ends the task's running turn. It asks Codex to interrupt the turn and
-// waits up to StopTimeout for it to end. If Codex does not accept the
-// interrupt or end the turn in time, its app-server and every command it
-// started are killed, and the turn is recorded as interrupted. It returns how
+// Stop ends the task's running turn. It asks the agent to interrupt the turn
+// and waits up to StopTimeout for it to end. If the agent does not accept the
+// interrupt or end the turn in time, it and every command it started are
+// killed, and the turn is recorded as interrupted. It returns how
 // the turn ended, which differs if it ended on its own first.
 func (m *Manager) Stop(taskID int64) (state string, err error) {
 	m.mu.Lock()
@@ -342,17 +295,15 @@ func (m *Manager) Stop(taskID int64) (state string, err error) {
 	}
 	ctx, cancel := context.WithTimeout(m.cfg.Ops, StopTimeout)
 	defer cancel()
-	reason := fmt.Sprintf("Codex did not stop within %s, so it was killed", StopTimeout)
+	name := m.cfg.Provider.Name()
+	reason := fmt.Sprintf("%s did not stop within %s, so it was killed", name, StopTimeout)
 	select {
 	case <-t.done:
 		return t.state, nil
 	case <-ctx.Done():
-	case <-t.accepted: // Codex is running the turn; ask it to stop
-		s.mu.Lock()
-		srv, threadID, codexID := t.srv, s.threadID, t.codexID
-		s.mu.Unlock()
-		if err := srv.Interrupt(ctx, threadID, codexID); err != nil {
-			reason = fmt.Sprintf("Codex did not accept the interrupt (%v), so it was killed", err)
+	case <-t.accepted: // the agent is running the turn; ask it to stop
+		if err := t.run.Interrupt(ctx); err != nil {
+			reason = fmt.Sprintf("%s did not accept the interrupt (%v), so it was killed", name, err)
 		} else {
 			select {
 			case <-t.done:
@@ -367,7 +318,7 @@ func (m *Manager) Stop(taskID int64) (state string, err error) {
 }
 
 // finish ends the turn once: it expires unanswered approvals, records the
-// outcome, ends followers, and stops the app-server.
+// outcome, ends followers, and stops the agent.
 func (s *session) finish(t *turn, state, message string) {
 	s.mu.Lock()
 	if s.turn != t {
@@ -387,10 +338,10 @@ func (s *session) finish(t *turn, state, message string) {
 		close(sub.c)
 		delete(s.subs, sub)
 	}
-	srv := t.srv
+	run := t.run
 	s.mu.Unlock()
-	if srv != nil {
-		srv.Close()
+	if run != nil {
+		run.Close()
 	}
 	t.release()
 	close(t.done) // after teardown: Stop returns once the turn is over
@@ -437,158 +388,68 @@ func (s *session) publishLocked(e store.Event) {
 	}
 }
 
-func (s *session) notify(t *turn, n codex.Notification) {
-	switch n.Method {
-	case "item/agentMessage/delta":
-		var d codex.Delta
-		if json.Unmarshal(n.Params, &d) == nil {
-			data, _ := json.Marshal(map[string]string{"item_id": d.ItemID, "text": d.Delta})
-			s.mu.Lock()
-			if s.turn == t {
-				s.publishLocked(store.Event{TaskID: s.taskID, TurnID: t.id, Type: "delta", At: time.Now(), Data: data})
-			}
-			s.mu.Unlock()
-		}
-	case "item/started":
-		var it codex.ItemNotification
-		if json.Unmarshal(n.Params, &it) != nil {
-			return
-		}
-		switch it.Item.Type {
-		case "commandExecution":
-			s.emit(t, "command.started", map[string]string{"item_id": it.Item.ID, "command": it.Item.Command, "cwd": it.Item.Cwd})
-		case "fileChange":
-			s.mu.Lock()
-			t.files[it.Item.ID] = it.Item.Changes
-			s.mu.Unlock()
-		}
-	case "item/completed":
-		var it codex.ItemNotification
-		if json.Unmarshal(n.Params, &it) == nil {
-			s.completed(t, it.Item)
-		}
-	case "turn/completed":
-		var tn codex.TurnNotification
-		if json.Unmarshal(n.Params, &tn) != nil {
-			return
-		}
-		state := tn.Turn.Status
-		if state != "completed" && state != "interrupted" {
-			state = "failed"
-		}
-		var message string
-		if tn.Turn.Error != nil {
-			message = tn.Turn.Error.Message
-		}
-		s.finish(t, state, message)
-	case "error":
-		var e codex.ErrorNotification
-		if json.Unmarshal(n.Params, &e) == nil && !e.WillRetry {
-			s.emit(t, "error", map[string]string{"message": e.Error.Message})
-		}
-	case "serverRequest/resolved":
-		var r codex.RequestResolved
-		if json.Unmarshal(n.Params, &r) != nil {
-			return
-		}
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if s.turn != t {
-			return
-		}
-		for id, rpcID := range t.pending {
-			if string(rpcID) == string(r.RequestID) {
-				s.decideLocked(t, id, "expired")
-			}
-		}
+// handler receives a turn's events from its agent.
+type handler struct {
+	s *session
+	t *turn
+}
+
+func (h handler) Event(typ string, data any) { h.s.emit(h.t, typ, data) }
+
+func (h handler) Delta(itemID, text string) {
+	data, _ := json.Marshal(map[string]string{"item_id": itemID, "text": text})
+	s := h.s
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.turn == h.t {
+		s.publishLocked(store.Event{TaskID: s.taskID, TurnID: h.t.id, Type: "delta", At: time.Now(), Data: data})
 	}
 }
 
-func (s *session) completed(t *turn, item codex.Item) {
-	switch item.Type {
-	case "agentMessage":
-		s.emit(t, "message", map[string]string{"item_id": item.ID, "text": item.Text})
-	case "reasoning":
-		if len(item.Summary) > 0 {
-			s.emit(t, "reasoning", map[string]string{"text": strings.Join(item.Summary, "\n")})
-		}
-	case "commandExecution":
-		var output string
-		if item.AggregatedOutput != nil {
-			output = tail(*item.AggregatedOutput, maxOutput)
-		}
-		s.emit(t, "command", map[string]any{
-			"item_id": item.ID, "command": item.Command, "cwd": item.Cwd, "status": item.Status,
-			"exit_code": item.ExitCode, "duration_ms": item.DurationMs, "output": output,
-		})
-	case "fileChange":
-		changes := make([]map[string]string, len(item.Changes))
-		for i, c := range item.Changes {
-			changes[i] = map[string]string{"path": c.Path, "kind": c.Kind.Type}
-		}
-		s.emit(t, "file_change", map[string]any{"item_id": item.ID, "status": item.Status, "changes": changes})
-	case "userMessage":
-		// already recorded as the turn's prompt
-	default:
-		detail := item.Query
-		if item.Tool != "" {
-			detail = item.Server + "/" + item.Tool
-		}
-		s.emit(t, "item", map[string]string{"item_type": item.Type, "detail": detail})
+func (h handler) Thread(id string) {
+	s := h.s
+	if err := s.m.cfg.Store.SetThread(s.id, id); err != nil {
+		log.Printf("task %d: record thread: %v", s.taskID, err)
 	}
+	s.mu.Lock()
+	s.threadID = id
+	s.mu.Unlock()
 }
 
-// request records an approval request from Codex. It reports false for
-// requests Suki does not handle, which are then refused.
-func (s *session) request(t *turn, r codex.Request) bool {
-	var kind, detail, cwd, reason, diff string
+func (h handler) Approval(key string, r ApprovalRequest) bool {
+	s, t := h.s, h.t
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.turn != t {
 		return false
 	}
-	switch r.Method {
-	case "item/commandExecution/requestApproval":
-		var p codex.CommandApproval
-		if json.Unmarshal(r.Params, &p) != nil {
-			return false
-		}
-		kind, detail, cwd, reason = "command", p.Command, p.Cwd, p.Reason
-		if detail == "" {
-			detail = "(command not given)"
-		}
-	case "item/fileChange/requestApproval":
-		var p codex.FileChangeApproval
-		if json.Unmarshal(r.Params, &p) != nil {
-			return false
-		}
-		var paths, diffs []string
-		for _, c := range t.files[p.ItemID] {
-			paths = append(paths, c.Path)
-			diffs = append(diffs, "--- "+c.Path+"\n"+c.Diff)
-		}
-		kind, reason, diff = "file_change", p.Reason, head(strings.Join(diffs, "\n"), maxDiff)
-		detail = strings.Join(paths, ", ")
-		if detail == "" {
-			detail = "(files not given)"
-		}
-		if p.GrantRoot != "" {
-			detail += " and write access to " + p.GrantRoot
-		}
-	default:
-		return false
-	}
-	id, err := s.m.cfg.Store.AddApproval(t.id, kind, detail, cwd, reason, time.Now())
+	id, err := s.m.cfg.Store.AddApproval(t.id, r.Kind, r.Detail, r.Cwd, r.Reason, time.Now())
 	if err != nil {
 		log.Printf("task %d: record approval: %v", s.taskID, err)
 		return false
 	}
-	t.pending[id] = r.ID
+	t.pending[id] = key
 	s.emitLocked(t, "approval", map[string]any{
-		"approval_id": id, "kind": kind, "detail": detail, "cwd": cwd, "reason": reason, "diff": diff,
+		"approval_id": id, "kind": r.Kind, "detail": r.Detail, "cwd": r.Cwd, "reason": r.Reason, "diff": r.Diff,
 	})
 	return true
 }
+
+func (h handler) Resolved(key string) {
+	s, t := h.s, h.t
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.turn != t {
+		return
+	}
+	for id, k := range t.pending {
+		if k == key {
+			s.decideLocked(t, id, "expired")
+		}
+	}
+}
+
+func (h handler) Done(state, message string) { h.s.finish(h.t, state, message) }
 
 var decisions = map[string]string{"accept": "accepted", "decline": "declined", "cancel": "cancelled"}
 
@@ -612,11 +473,15 @@ func (m *Manager) Decide(approvalID int64, decision string) (store.Approval, err
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	t := s.turn
-	if t == nil || t.srv == nil || t.pending[approvalID] == nil {
+	var key string
+	if t != nil {
+		key, ok = t.pending[approvalID]
+	}
+	if t == nil || !ok || t.run == nil {
 		return a, conflict("approval %d is no longer pending", a.ID)
 	}
-	if err := t.srv.Reply(t.pending[approvalID], codex.ApprovalDecision{Decision: decision}); err != nil {
-		return a, fmt.Errorf("answer codex: %w", err)
+	if err := t.run.Answer(key, decision); err != nil {
+		return a, err
 	}
 	s.decideLocked(t, approvalID, state)
 	a.State = state
