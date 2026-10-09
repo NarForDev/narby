@@ -340,7 +340,7 @@
     "name": "Shared repository config",
     "delivery": "Native",
     "description": "Versioned project configuration, with machine-specific and secret values kept local.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 50,

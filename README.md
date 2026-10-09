@@ -90,6 +90,21 @@ suki check results 1                  # latest result of each; stale once the wo
 Checks run with your privileges, not in Codex's sandbox: only add commands you
 would run yourself. No agent turn starts while checks run.
 
+```sh
+suki config 1                         # repo 1's shared .suki/config.json and local settings
+```
+
+`.suki/config.json` is versioned and committed with the repository; unknown
+fields and versions are rejected. It is read from the repository's checkout,
+never from a task's worktree, so an agent cannot change it. Machine-specific and
+secret values go in the local file `suki config` names, in Suki's state
+directory, which overrides the shared one; Suki never shows local values.
+`env` is for project scripts, which are planned (#44); nothing uses it yet.
+
+```json
+{"version": 1, "env": {"NODE_ENV": "development"}}
+```
+
 Worktrees live under `%LOCALAPPDATA%\suki\wt`. Your main checkout is never
 modified. Repository git hooks run as they would for plain git.
 
