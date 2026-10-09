@@ -228,7 +228,7 @@
     "name": "Prompt snippets",
     "delivery": "Native",
     "description": "Named snippets with parameters and searchable insertion.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 34,

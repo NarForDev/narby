@@ -68,6 +68,8 @@ suki approvals                        # requests waiting for an answer
 suki approve 3                        # allow; or: suki deny 3 [--cancel-turn]
 suki search "login timeout"           # every conversation, newest first; --task, --repo, --since 7d
 suki export 1 -o fix.md              # the conversation as Markdown; --format json|ndjson, --no-tool-output
+suki snippet add review "Review {{file}} for bugs"   # also: snippet list [query], show, rm
+suki chat 1 --snippet review --set file=login.go     # text after the snippet is appended
 ```
 
 Codex may edit files inside the task's worktree; network access is off. It asks
