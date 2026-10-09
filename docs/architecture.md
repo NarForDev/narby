@@ -51,6 +51,12 @@ there at once. External editors/processes remain outside this coordination.
 
 ## Provider strategy
 
+`internal/agent` owns sessions, turns, stored events, approvals and followers
+for every provider. A provider (`agent.Provider`) only starts its agent for a
+turn, begins, steers or interrupts it, answers approvals, and reports what
+happens through `agent.Handler`. Codex is the first implementation
+(`internal/agent/codex.go`).
+
 - Codex: documented app-server protocol; initialization, threads, turns, approvals,
   events, interruption and supported resume. Maintain versioned compatibility tests.
 - Claude: supported structured CLI integration first. Investigate the documented
