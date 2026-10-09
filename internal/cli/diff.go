@@ -13,25 +13,42 @@ import (
 )
 
 func diffCommand(version string) *cobra.Command {
-	var stat bool
+	var stat, worktree bool
+	var commit, commits string
+	// scope says what was compared, to follow "changes" or "changed".
+	scope := func(d *supervisor.TaskDiff) string {
+		switch {
+		case commit != "":
+			return "in commit " + short(d.To)
+		case commits != "":
+			return fmt.Sprintf("from %s to %s", short(d.From), short(d.To))
+		case worktree:
+			return fmt.Sprintf("uncommitted on %s since %s", d.Branch, short(d.From))
+		}
+		return fmt.Sprintf("on %s since %s", d.Branch, short(d.Base))
+	}
 	return command{
 		use: "diff <task-id>", short: "Show what changed in a task's worktree since it started", args: cobra.ExactArgs(1),
 		timeout: quickTimeout, method: "task.diff", result: func() any { return &supervisor.TaskDiff{} },
 		flags: func(cmd *cobra.Command) {
 			cmd.Flags().BoolVar(&stat, "stat", false, "List changed files and line counts only")
+			cmd.Flags().StringVar(&commit, "commit", "", "Show only the changes one commit made")
+			cmd.Flags().StringVar(&commits, "range", "", "Show the changes between two commits, as `from..to`")
+			cmd.Flags().BoolVar(&worktree, "worktree", false, "Show only uncommitted changes")
+			cmd.MarkFlagsMutuallyExclusive("commit", "range", "worktree")
 		},
 		params: func(args []string) (any, error) {
 			id, err := parseID("task", args[0])
-			return map[string]any{"id": id, "stat": stat}, err
+			return map[string]any{"id": id, "stat": stat, "commit": commit, "range": commits, "worktree": worktree}, err
 		},
 		print: func(w io.Writer, r any) error {
 			d := r.(*supervisor.TaskDiff)
 			if len(d.Files) == 0 {
-				_, err := fmt.Fprintf(w, "No changes on %s since %s.\n", d.Branch, short(d.Base))
+				_, err := fmt.Fprintf(w, "No changes %s.\n", scope(d))
 				return err
 			}
 			if stat {
-				return printStat(w, d)
+				return printStat(w, d, scope(d))
 			}
 			return printPatch(w, d.Patch, d.Truncated, isTerminal(w) || wantsColor(w))
 		},
@@ -42,7 +59,7 @@ func short(commit string) string {
 	return commit[:min(len(commit), 12)]
 }
 
-func printStat(w io.Writer, d *supervisor.TaskDiff) error {
+func printStat(w io.Writer, d *supervisor.TaskDiff, scope string) error {
 	t := tabwriter.NewWriter(w, 0, 4, 1, ' ', 0)
 	var added, deleted int
 	for _, f := range d.Files {
@@ -60,7 +77,7 @@ func printStat(w io.Writer, d *supervisor.TaskDiff) error {
 	if len(d.Files) == 1 {
 		files = "file"
 	}
-	_, err := fmt.Fprintf(w, "%d %s changed, +%d -%d on %s since %s\n", len(d.Files), files, added, deleted, d.Branch, short(d.Base))
+	_, err := fmt.Fprintf(w, "%d %s changed, +%d -%d %s\n", len(d.Files), files, added, deleted, scope)
 	return err
 }
 

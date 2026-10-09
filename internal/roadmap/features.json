@@ -361,7 +361,7 @@
     "name": "Commit-filtered diffs",
     "delivery": "Native",
     "description": "Select commits, ranges, task base, or working-tree changes.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 53,

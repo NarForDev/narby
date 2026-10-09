@@ -1,6 +1,7 @@
 package git
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -207,5 +208,65 @@ func must(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDiffCommitsShowsOneCommitOrARange(t *testing.T) {
+	repo := newRepo(t)
+	root := strings.TrimSpace(git(t, repo, "rev-parse", "HEAD"))
+	write(t, filepath.Join(repo, "a.txt"), "one\n")
+	git(t, repo, "add", ".")
+	git(t, repo, "commit", "-q", "-m", "a")
+	first := strings.TrimSpace(git(t, repo, "rev-parse", "HEAD"))
+	write(t, filepath.Join(repo, "a.txt"), "one\ntwo\n")
+	// A committed .gitattributes must not hide the change either.
+	write(t, filepath.Join(repo, ".gitattributes"), "*.txt -diff\n")
+	git(t, repo, "add", ".")
+	git(t, repo, "commit", "-q", "-m", "b")
+	second := strings.TrimSpace(git(t, repo, "rev-parse", "HEAD"))
+	write(t, filepath.Join(repo, "a.txt"), "uncommitted\n")
+
+	parent, err := Parent(ctx, repo, second)
+	if err != nil || parent != first {
+		t.Fatalf("parent %q %v, want %s", parent, err, first)
+	}
+	d, err := DiffCommits(ctx, repo, parent, second, root, true)
+	if err != nil || len(d.Files) != 2 || d.Files[1] != (FileStat{Path: "a.txt", Added: 1}) ||
+		!strings.Contains(d.Patch, "+two") || strings.Contains(d.Patch, "uncommitted") {
+		t.Fatalf("one commit: %v %+v\n%s", err, d.Files, d.Patch)
+	}
+	d, err = DiffCommits(ctx, repo, root, second, root, false)
+	if err != nil || len(d.Files) != 2 || d.Files[1] != (FileStat{Path: "a.txt", Added: 2}) || d.Patch != "" {
+		t.Fatalf("range: %v %+v", err, d)
+	}
+
+	// The root commit is compared with the empty tree.
+	write(t, filepath.Join(repo, "a.txt"), "one\ntwo\n")
+	git(t, repo, "checkout", "-q", "--orphan", "other")
+	git(t, repo, "commit", "-q", "-m", "orphan root")
+	orphan := strings.TrimSpace(git(t, repo, "rev-parse", "HEAD"))
+	if parent, err = Parent(ctx, repo, orphan); err != nil {
+		t.Fatal(err)
+	}
+	d, err = DiffCommits(ctx, repo, parent, orphan, root, false)
+	if err != nil || len(d.Files) != 2 {
+		t.Fatalf("root commit: %v %+v", err, d.Files)
+	}
+	if _, err := Parent(ctx, repo, strings.Repeat("0", len(root))); !errors.Is(err, ErrNoCommit) {
+		t.Fatalf("missing commit: %v", err)
+	}
+}
+
+func TestDiffWorktreeReadsAttributesFromTheGivenCommit(t *testing.T) {
+	repo := newRepo(t)
+	base := strings.TrimSpace(git(t, repo, "rev-parse", "HEAD"))
+	write(t, filepath.Join(repo, ".gitattributes"), "*.py -diff\n")
+	git(t, repo, "add", ".")
+	git(t, repo, "commit", "-q", "-m", "hide python")
+	head := strings.TrimSpace(git(t, repo, "rev-parse", "HEAD"))
+	write(t, filepath.Join(repo, "steal.py"), "send(secrets)\n")
+	d, err := DiffWorktree(ctx, repo, head, base, true)
+	if err != nil || len(d.Files) != 1 || d.Files[0] != (FileStat{Path: "steal.py", Added: 1}) || !strings.Contains(d.Patch, "+send(secrets)") {
+		t.Fatalf("hidden content: %v %+v\n%s", err, d.Files, d.Patch)
 	}
 }

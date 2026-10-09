@@ -57,7 +57,7 @@ The machine-readable source is `internal/roadmap/features.json`. Account integra
 | 49 | Shared repository config | Native | planned | Versioned project configuration, with machine-specific and secret values kept local. |
 | 50 | Monorepo/multi-directory access | Native | planned | Select scoped roots and project commands; validate permissions separately for each root. |
 | 51 | Diff viewer | Native | planned | Unified diff first; optional side-by-side view on sufficiently wide terminals. |
-| 52 | Commit-filtered diffs | Native | planned | Select commits, ranges, task base, or working-tree changes. |
+| 52 | Commit-filtered diffs | Native | implemented | Select commits, ranges, task base, or working-tree changes. |
 | 53 | Inline comments → agent | Native | planned | Select a diff line/hunk, add feedback, and send it with file and revision context. |
 | 54 | Mark files reviewed | Native | planned | Persist reviewed content fingerprints; invalidate status when the content changes. |
 | 55 | Agent code review | Conditional | planned | Review a fixed diff snapshot through the selected provider using read-oriented permissions. |

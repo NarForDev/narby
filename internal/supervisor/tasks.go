@@ -73,16 +73,24 @@ type workspaceRemoveParams struct {
 	DiscardIgnored bool  `json:"discard_ignored"`
 }
 
+// diffParams select what to compare: by default the worktree with the
+// task's base commit. At most one of Commit, Range and Worktree is set.
 type diffParams struct {
-	ID   int64 `json:"id"`
-	Stat bool  `json:"stat"` // files only, without the patch
+	ID       int64  `json:"id"`
+	Stat     bool   `json:"stat"`     // files only, without the patch
+	Commit   string `json:"commit"`   // one commit's changes, against its first parent
+	Range    string `json:"range"`    // "from..to": between two commits
+	Worktree bool   `json:"worktree"` // uncommitted changes: the worktree against HEAD
 }
 
-// TaskDiff is what changed in a task's worktree since its base commit.
+// TaskDiff is what changed in a task's worktree: from the commit From to the
+// commit To, or to the working tree if To is empty.
 type TaskDiff struct {
 	Task   int64  `json:"task"`
 	Branch string `json:"branch"`
 	Base   string `json:"base"`
+	From   string `json:"from"`
+	To     string `json:"to,omitempty"`
 	git.Diff
 }
 
@@ -431,15 +439,59 @@ func (s *supervisor) removeWorkspace(p workspaceRemoveParams) (any, error) {
 	return s.taskView(task.ID, false)
 }
 
-// diffTask compares the task's worktree with the commit it started from.
+// diffTask compares the task's worktree with the commit it started from, or
+// what diffParams selects. Attributes are always read from the base commit,
+// which the agent cannot have written.
 func (s *supervisor) diffTask(p diffParams) (any, error) {
 	_, w, err := s.worktree(p.ID)
 	if err != nil {
 		return nil, err
 	}
-	d, err := git.DiffSince(s.ops, w.Path, w.BaseCommit, !p.Stat)
+	selected := 0
+	for _, set := range []bool{p.Commit != "", p.Range != "", p.Worktree} {
+		if set {
+			selected++
+		}
+	}
+	if selected > 1 {
+		return nil, badRequest("choose at most one of a commit, a range and the worktree")
+	}
+	r := TaskDiff{Task: p.ID, Branch: w.Branch, Base: w.BaseCommit, From: w.BaseCommit}
+	switch {
+	case p.Commit != "":
+		if r.To, err = s.commit(w.Path, p.Commit); err == nil {
+			r.From, err = git.Parent(s.ops, w.Path, r.To)
+		}
+	case p.Range != "":
+		from, to, ok := strings.Cut(p.Range, "..")
+		if !ok || from == "" || to == "" || strings.HasPrefix(to, ".") {
+			return nil, badRequest("a range is <from>..<to>, such as main..HEAD")
+		}
+		if r.From, err = s.commit(w.Path, from); err == nil {
+			r.To, err = s.commit(w.Path, to)
+		}
+	case p.Worktree:
+		r.From, err = s.commit(w.Path, "HEAD")
+	}
 	if err != nil {
 		return nil, err
 	}
-	return TaskDiff{Task: p.ID, Branch: w.Branch, Base: w.BaseCommit, Diff: d}, nil
+	if r.To == "" {
+		r.Diff, err = git.DiffWorktree(s.ops, w.Path, r.From, w.BaseCommit, !p.Stat)
+	} else {
+		r.Diff, err = git.DiffCommits(s.ops, w.Path, r.From, r.To, w.BaseCommit, !p.Stat)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return r, nil
+}
+
+// commit resolves ref in dir, reporting an unknown commit as not found.
+func (s *supervisor) commit(dir, ref string) (string, error) {
+	id, err := git.ResolveCommit(s.ops, dir, ref)
+	if errors.Is(err, git.ErrNoCommit) {
+		return "", ipc.Errorf("not_found", "%v", err)
+	}
+	return id, err
 }
