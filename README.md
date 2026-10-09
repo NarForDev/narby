@@ -65,6 +65,8 @@ suki diff 1                           # what changed since the task started, new
 suki diff 1 --stat                    # changed files and line counts
 suki diff 1 --commit HEAD             # one commit's changes; or --range main..HEAD
 suki diff 1 --worktree                # uncommitted changes only
+suki review mark 1 fix.go             # record that you reviewed fix.go as it is now
+suki review status 1                  # reviewed, changed since review, or unreviewed
 suki approvals                        # requests waiting for an answer
 suki approve 3                        # allow; or: suki deny 3 [--cancel-turn]
 suki search "login timeout"           # every conversation, newest first; --task, --repo, --since 7d

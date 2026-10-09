@@ -20,6 +20,7 @@ type Exec func(ctx context.Context, args []string, out io.Writer) error
 var taskCommands = [][]string{
 	{"diff"}, {"stop"}, {"steer"}, {"queue"}, {"chat"},
 	{"check", "run"}, {"check", "results"},
+	{"review", "mark"}, {"review", "status"},
 	{"task", "show"}, {"task", "note"}, {"task", "goal"}, {"task", "done"}, {"task", "start"},
 	{"workspace", "remove"},
 }

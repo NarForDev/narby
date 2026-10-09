@@ -164,6 +164,13 @@ var migrations = []string{
 		task_id INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
 		turn_id INTEGER NOT NULL -- the latest ended turn the user has seen
 	);`,
+	`CREATE TABLE reviewed_files (
+		task_id     INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+		path        TEXT    NOT NULL, -- relative to the worktree, slash-separated
+		blob        TEXT    NOT NULL, -- blob ID of the content reviewed; '' if deleted
+		reviewed_at INTEGER NOT NULL,
+		PRIMARY KEY (task_id, path)
+	);`,
 }
 
 type Store struct {
