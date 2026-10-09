@@ -1,0 +1,42 @@
+name: Release build
+
+# Builds release binaries and checksums as a workflow artifact. It does not
+# publish a GitHub release; that remains a deliberate manual step.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch: # a dry run from any branch, versioned 0.0.0-dryrun.<commit>
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: go mod verify
+      - run: go test ./...
+      - name: Choose the version
+        id: version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}"; else version="0.0.0-dryrun.${GITHUB_SHA::12}"; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build every platform
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: .github/scripts/build-release.sh "$VERSION"
+      - name: Check the version is stamped in
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: test "$(dist/suki_${VERSION}_linux_amd64 version)" = "suki $VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: suki-${{ steps.version.outputs.version }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
