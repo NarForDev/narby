@@ -160,6 +160,10 @@ var migrations = []string{
 		created_at INTEGER NOT NULL
 	);`,
 	`ALTER TABLE tasks ADD COLUMN archived_at INTEGER; -- NULL unless archived`,
+	`CREATE TABLE task_views (
+		task_id INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+		turn_id INTEGER NOT NULL -- the latest ended turn the user has seen
+	);`,
 }
 
 type Store struct {

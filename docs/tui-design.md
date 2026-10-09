@@ -4,7 +4,8 @@
 and a chat screen per task. Every CLI command is also available inside it as a
 `/` command. It is a client of the supervisor, so agents keep working when it
 closes and the CLI works alongside it. It implements the foundations of
-features 64 (task status), 35 (attention, approvals only), 24 (streaming chat)
+features 64 (task status), 35 (attention: approvals, failed turns, failing
+checks, finished turns; not yet agent questions), 24 (streaming chat)
 and 28 (follow-up queue and live steering). All stay `planned` in the catalog
 until their full descriptions are met.
 
@@ -174,6 +175,7 @@ cmd/suki ─► cli.NewCommand ─► tui.Run(ctx, Options{Version, Cwd, Exec})
 | `turn.steer {task, text}` | Adds input to the running turn (`turn/steer` with the expected turn id); `conflict` if no turn is running |
 | `turn.start {queue: true}` | If a turn is running, store the message instead of failing |
 | `queue.list`, `queue.clear {task}` | Inspect and drop queued messages |
+| `attention.list`, `attention.seen {task}` | Each task's latest turn outcome, the latest ended turn the user has seen (table `task_views`), and checks whose latest run failed; polled with the task list for the home attention queue |
 
 **Queue rules.** Queued messages are stored (table `queued_messages`, so they
 survive a supervisor restart) and shown in the transcript as `⧗ queued: …`.

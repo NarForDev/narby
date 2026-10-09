@@ -64,7 +64,7 @@ var suggestions = func() []string {
 	for _, c := range taskCommands {
 		s = append(s, "/"+strings.Join(c, " "))
 	}
-	return append(s, "/home", "/help", "/quit", "/task list", "/task new", "/repo list", "/repo add",
+	return append(s, "/home", "/attention", "/help", "/quit", "/task list", "/task new", "/repo list", "/repo add",
 		"/check add", "/check list", "/approvals", "/codex status", "/codex login", "/status", "/doctor", "/roadmap")
 }()
 
@@ -190,7 +190,7 @@ func (c *chat) key(a *app, msg tea.KeyPressMsg) tea.Cmd {
 				c.cancel()
 			}
 			a.pop()
-			return a.c.refresh
+			return a.c.see(c.id)
 		}
 		return nil
 	case "tab":

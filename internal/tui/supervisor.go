@@ -61,17 +61,39 @@ func (c client) follow(ctx context.Context, task, after int64, onEvent func(stor
 	})
 }
 
-// refreshMsg is the latest tasks and pending approvals, polled while open.
+// refreshMsg is the latest tasks, pending approvals and attention state,
+// polled while open.
 type refreshMsg struct {
 	tasks     []supervisor.TaskView
 	approvals []store.Approval
+	attention []store.Attention
 	err       error
+	polled    bool // from the poll, which this re-arms; other refreshes do not
 }
 
 func (c client) refresh() tea.Msg {
 	var r refreshMsg
 	if r.err = c.call("task.list", nil, &r.tasks); r.err == nil {
-		r.err = c.call("approval.list", nil, &r.approvals)
+		if r.err = c.call("approval.list", nil, &r.approvals); r.err == nil {
+			r.err = c.call("attention.list", nil, &r.attention)
+		}
 	}
 	return r
+}
+
+// poll is the refresh that keeps polling: exactly one runs at a time.
+func (c client) poll() tea.Msg {
+	r := c.refresh().(refreshMsg)
+	r.polled = true
+	return r
+}
+
+// see marks the task's latest ended turn as seen, then refreshes.
+func (c client) see(task int64) tea.Cmd {
+	return func() tea.Msg {
+		if err := c.call("attention.seen", map[string]int64{"task": task}, nil); err != nil {
+			return refreshMsg{err: err}
+		}
+		return c.refresh()
+	}
 }
