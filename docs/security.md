@@ -34,7 +34,11 @@ Ollama turns have no provider sandbox: Suki's own tools let the model read,
 list and write files only inside the task's worktree, all opened through
 `os.Root`, so the OS refuses symbolic links and junctions leading outside,
 even if swapped in mid-turn. Paths through any `.git` and, on Windows, paths
-with `:` (alternate data streams) are refused. A file is replaced only with the
+with `:` (alternate data streams) are refused. `.git` is refused by identity
+too: any existing part of a path that is the same file as the worktree's
+`.git` (or the `.git` beside it), such as a link to it or a Windows 8.3 name
+like `GIT~1`, is refused and left out of listings, and on Windows so is any
+name ending in a dot or space (`.git.` opens `.git`). A file is replaced only with the
 hash of the whole content the model last read; files shown only in part
 cannot be replaced.
 Writes need no approval, like Codex's `workspace-write`, and are shown as file
@@ -45,7 +49,9 @@ conversation's history, which may contain file contents and command output, in
 its state directory.
 `suki diff` reads git attributes from the task's base commit and disables
 external diff tools, textconv and fsmonitor, so files the agent writes cannot
-change what the diff shows or run programs. `chat --attach` reads only text files inside the task's worktree, after resolving
+change what the diff shows or run programs. Every git command Suki runs
+disables fsmonitor, so a `core.fsmonitor` planted in a worktree's config does
+not make Suki run a program (repository hooks still run, as above). `chat --attach` reads only text files inside the task's worktree, after resolving
 symbolic links; a link swapped during the read is not prevented. Agent text, diffs and check output
 are shown with terminal control and bidirectional override characters removed
 or made visible. `doctor`

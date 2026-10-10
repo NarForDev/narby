@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -60,18 +61,23 @@ func (s *supervisor) preset(name string) (store.Preset, error) {
 // checkPreset validates a preset against the providers this suki runs and
 // returns it with its settings trimmed.
 func (s *supervisor) checkPreset(p store.Preset) (store.Preset, error) {
+	return s.checkPresetWith(providers(s.cfg), p)
+}
+
+// checkPresetWith is checkPreset against provs.
+func (s *supervisor) checkPresetWith(provs []agent.Provider, p store.Preset) (store.Preset, error) {
 	if !snippetName.MatchString(p.Name) {
 		return p, badRequest("invalid preset name %q: use 1 to 40 letters, digits, '.', '_' or '-', starting with a letter or digit", p.Name)
 	}
 	if utf8.RuneCountInString(p.Description) > 200 || strings.ContainsFunc(p.Description, unicode.IsControl) {
 		return p, badRequest("preset %s: the description must be one line of at most 200 characters", p.Name)
 	}
-	i := slices.IndexFunc(providers(s.cfg), func(a agent.Provider) bool { return a.Name() == p.Provider })
+	i := slices.IndexFunc(provs, func(a agent.Provider) bool { return a.Name() == p.Provider })
 	if i < 0 {
 		return p, badRequest("preset %s: unknown provider %q; use %s", p.Name, p.Provider, providerNames(s.cfg))
 	}
 	var err error
-	if p.Settings, err = s.validSettings(providers(s.cfg)[i], p.Settings); err != nil {
+	if p.Settings, err = s.validSettings(provs[i], p.Settings); err != nil {
 		var ipcErr *ipc.Error
 		if errors.As(err, &ipcErr) {
 			return p, badRequest("preset %s: %s", p.Name, ipcErr.Message)
@@ -158,9 +164,15 @@ func (s *supervisor) importPresets(p presetParams) (any, error) {
 	if err != nil {
 		return nil, badRequest("invalid preset file: %v", err)
 	}
+	// Listing Codex's models starts an app-server, so each provider lists
+	// its models once for the whole file rather than once per preset.
+	provs := slices.Clone(providers(s.cfg)) // not the configured slice itself
+	for i, a := range provs {
+		provs[i] = &listedOnce{Provider: a}
+	}
 	seen := map[string]bool{}
 	for i, preset := range file.Presets {
-		if file.Presets[i], err = s.checkPreset(preset); err != nil {
+		if file.Presets[i], err = s.checkPresetWith(provs, preset); err != nil {
 			return nil, err
 		}
 		if seen[preset.Name] {
@@ -175,6 +187,31 @@ func (s *supervisor) importPresets(p presetParams) (any, error) {
 		return nil, err
 	}
 	return file.Presets, nil
+}
+
+// listedOnce is a provider whose model list, or failure to list, is asked
+// for once and then reused.
+type listedOnce struct {
+	agent.Provider
+	asked  bool
+	models []agent.Model
+	err    error
+}
+
+func (l *listedOnce) Models(ctx context.Context) ([]agent.Model, error) {
+	if !l.asked {
+		l.asked = true
+		l.models, l.err = l.Provider.Models(ctx)
+	}
+	return l.models, l.err
+}
+
+// CheckSettings keeps the wrapped provider's own check, if it has one.
+func (l *listedOnce) CheckSettings(s agent.Settings) error {
+	if c, ok := l.Provider.(agent.SettingsChecker); ok {
+		return c.CheckSettings(s)
+	}
+	return nil
 }
 
 // decodePresetFile checks the version before anything else, so that a file

@@ -123,7 +123,7 @@ func (r *codexRun) Begin(ctx context.Context, thread, prompt string, settings Se
 		}
 		r.h.Thread(thread)
 	}
-	turn, err := r.srv.StartTurn(ctx, thread, r.cwd, prompt, policy, codex.TurnSettings{Model: settings.Model, Effort: settings.Effort})
+	turn, err := r.srv.StartTurn(ctx, thread, r.cwd, prompt, policy, r.turnSettings(ctx, settings))
 	if err != nil {
 		return "", fmt.Errorf("start turn: %w", err)
 	}
@@ -131,6 +131,40 @@ func (r *codexRun) Begin(ctx context.Context, thread, prompt string, settings Se
 	r.setTurnLocked(thread, turn)
 	r.mu.Unlock()
 	return turn, nil
+}
+
+// turnSettings is what the turn asks Codex for. Codex keeps a thread's
+// model and effort for its later turns, so leaving one out would keep an
+// earlier turn's choice after the user reset it to the default. An unset
+// model is therefore sent as the one Codex lists as its default, and an
+// unset effort as the chosen model's default effort. If Codex cannot list
+// its models, unset settings are left out as before.
+func (r *codexRun) turnSettings(ctx context.Context, s Settings) codex.TurnSettings {
+	out := codex.TurnSettings{Model: s.Model, Effort: s.Effort}
+	if out.Model != "" && out.Effort != "" {
+		return out
+	}
+	listed, err := r.srv.Models(ctx)
+	if err != nil {
+		return out
+	}
+	if out.Model == "" {
+		for _, m := range listed {
+			if m.IsDefault {
+				out.Model = m.ID
+				break
+			}
+		}
+	}
+	if out.Effort == "" {
+		for _, m := range listed {
+			if m.ID == out.Model {
+				out.Effort = m.DefaultReasoningEffort
+				break
+			}
+		}
+	}
+	return out
 }
 
 func (r *codexRun) ids() (thread, turn string) {

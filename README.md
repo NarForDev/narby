@@ -124,8 +124,10 @@ with the reasoning efforts each accepts, and the models installed in Ollama. `su
 (or `--model`/`--effort` on `task new`) chooses them for the task's next turns;
 a flag you leave out keeps its value and `--model ""` goes back to the
 provider's default. Suki checks Codex settings against that list. A Codex
-conversation may keep the model it last used, so "default" means Codex's own
-choice rather than a reset. Claude Code cannot list models, so any name is
+conversation keeps the model and effort it last used, so for an unset model
+Suki sends the model Codex lists as its default, and for an unset effort that
+model's default effort; a reset therefore takes effect on the next turn (if
+Codex cannot list its models, unset settings are left to Codex). Claude Code cannot list models, so any name is
 passed as `--model` (an alias such as `sonnet` or a full name) for Claude Code
 to accept or refuse, and `--effort` takes its documented levels (low, medium,
 high, xhigh, max). Neither provider offers personalities today (Codex's setting

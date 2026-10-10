@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -32,6 +33,49 @@ func (p modelProvider) Models(context.Context) ([]agent.Model, error) {
 
 func (modelProvider) Open(context.Context, string, agent.Handler) (agent.Run, error) {
 	return nil, errors.New("no turns in this test")
+}
+
+// countingProvider is a modelProvider that counts how often it lists models.
+type countingProvider struct {
+	modelProvider
+	calls *atomic.Int32
+}
+
+func (p countingProvider) Models(ctx context.Context) ([]agent.Model, error) {
+	p.calls.Add(1)
+	return p.modelProvider.Models(ctx)
+}
+
+// TestPresetImportListsModelsOncePerProvider: listing Codex's models starts
+// an app-server, so an import asks each provider once, not once per preset.
+func TestPresetImportListsModelsOncePerProvider(t *testing.T) {
+	dir := stateDir(t)
+	var fakeCalls, otherCalls atomic.Int32
+	fake := countingProvider{modelProvider{name: "fake", models: []agent.Model{
+		{ID: "small", Default: true, Efforts: []string{"low", "high"}}, {ID: "big", Efforts: []string{"high"}},
+	}}, &fakeCalls}
+	other := countingProvider{modelProvider{name: "other", models: []agent.Model{{ID: "m", Default: true}}}, &otherCalls}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- Run(ctx, Config{Dir: dir, Version: "test", Providers: []agent.Provider{fake, other}}) }()
+	t.Cleanup(func() { cancel(); <-done })
+	status(t, dir, func() error { return nil })
+
+	data := `{"version": 1, "presets": [
+		{"name": "a", "provider": "fake", "effort": "low"},
+		{"name": "b", "provider": "fake", "model": "big", "effort": "high"},
+		{"name": "c", "provider": "fake", "model": "small"},
+		{"name": "d", "provider": "other", "model": "m"},
+		{"name": "e", "provider": "other", "model": "m"}]}`
+	must(t, call(t, dir, "preset.import", presetParams{Data: data}, nil))
+	if fakeCalls.Load() != 1 || otherCalls.Load() != 1 {
+		t.Fatalf("models listed %d times for fake and %d for other; want once each", fakeCalls.Load(), otherCalls.Load())
+	}
+	// Each later check lists afresh: the memo lasts one import.
+	must(t, call(t, dir, "preset.add", presetParams{Preset: store.Preset{Name: "f", Provider: "fake", Settings: store.Settings{Model: "big"}}}, nil))
+	if fakeCalls.Load() != 2 {
+		t.Fatalf("add after import listed models %d times in all", fakeCalls.Load())
+	}
 }
 
 func serveWithModels(t *testing.T, dir string) {
