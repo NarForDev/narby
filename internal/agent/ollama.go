@@ -1,0 +1,349 @@
+package agent
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+
+	"github.com/NarForDev/suki/internal/ollama"
+)
+
+// Limits of an Ollama turn; variables so tests can lower them.
+var (
+	ollamaMaxRounds       = 25      // model replies with tool calls per turn
+	ollamaHistoryMessages = 400     // messages kept for the next turn
+	ollamaHistoryBytes    = 2 << 20 // their text, about
+)
+
+const ollamaSystemPrompt = `You are a coding agent working in a git worktree through tools.
+Paths are relative to the worktree's root; you cannot reach outside it or into .git.
+read_file returns a file's text and its sha256. To change an existing file, call
+write_file with its whole new content and the sha256 from your latest read_file of
+it; omit sha256 only to create a new file. run_command runs one program with its
+arguments (no shell, so no pipes or globs) in the worktree once the user approves
+it, and returns its exit code and output. Work in small steps and say briefly what
+you changed.`
+
+// Ollama runs turns against the Ollama server at host (ollama.Host() if "")
+// with Suki's own tool loop. Ollama keeps no conversations, so each thread's
+// messages are kept in dir, one bounded JSON file per thread.
+func Ollama(host, dir string) Provider {
+	if host == "" {
+		host = ollama.Host()
+	}
+	return ollamaProvider{client: ollama.New(host), dir: dir}
+}
+
+type ollamaProvider struct {
+	client *ollama.Client
+	dir    string
+}
+
+func (ollamaProvider) Name() string { return "ollama" }
+
+// Models lists the installed models. Ollama reports no efforts or
+// personalities for them, and none is the default.
+func (p ollamaProvider) Models(ctx context.Context) ([]Model, error) {
+	infos, err := p.client.Models(ctx)
+	if err != nil {
+		return nil, err
+	}
+	models := make([]Model, len(infos))
+	for i, m := range infos {
+		models[i] = Model{ID: m.Name, Name: m.Name}
+	}
+	return models, nil
+}
+
+func (p ollamaProvider) Open(_ context.Context, cwd string, h Handler) (Run, error) {
+	root, err := filepath.EvalSymlinks(cwd)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	return &ollamaRun{client: p.client, dir: p.dir, cwd: cwd, root: root, h: h,
+		ctx: ctx, cancel: cancel, exited: make(chan struct{}), waiting: map[string]chan string{}}, nil
+}
+
+// ollamaRun runs one turn's loop on its own goroutine, which alone calls
+// h.Done. It never calls the Handler while holding mu: Answer takes mu with
+// the session locked.
+type ollamaRun struct {
+	client *ollama.Client
+	dir    string
+	cwd    string
+	root   string // cwd with symbolic links resolved
+	h      Handler
+	ctx    context.Context // ends when the turn is interrupted or closed
+	cancel context.CancelFunc
+
+	exited chan struct{} // closed when the loop returns
+
+	mu          sync.Mutex
+	running     bool // the loop is running the turn and has not yet ended it
+	interrupted bool
+	waiting     map[string]chan string // approval key -> the user's decision
+	next        int
+}
+
+func (r *ollamaRun) Begin(ctx context.Context, thread, prompt string, settings Settings) (string, error) {
+	if settings.Effort != "" || settings.Personality != "" {
+		return "", errors.New("ollama: effort and personality settings are not supported; clear them for this task")
+	}
+	if settings.Model == "" {
+		return "", errors.New("ollama has no default model: choose one for this task with `suki task set <id> --model <name>` " +
+			"(`suki models --provider ollama` or `ollama list` shows the installed ones)")
+	}
+	infos, err := r.client.Models(ctx)
+	if err != nil {
+		return "", err
+	}
+	var names []string
+	found := false
+	for _, m := range infos {
+		names = append(names, m.Name)
+		found = found || m.Name == settings.Model || m.Name == settings.Model+":latest"
+	}
+	if !found {
+		return "", fmt.Errorf("Ollama at %s has no model %q; install it with `ollama pull %s`, or choose an installed one: %s",
+			r.client.Base(), settings.Model, settings.Model, strings.Join(names, ", "))
+	}
+	thread, history := r.load(thread)
+	r.mu.Lock()
+	if r.ctx.Err() != nil {
+		r.mu.Unlock()
+		return "", errors.New("the turn was stopped")
+	}
+	r.running = true
+	r.mu.Unlock()
+	go func() {
+		defer close(r.exited)
+		state, message := r.converse(thread, settings.Model, history, prompt)
+		r.mu.Lock()
+		r.running = false
+		r.mu.Unlock()
+		r.h.Done(state, message) // which calls Close on this goroutine
+	}()
+	return "", nil
+}
+
+var ollamaThread = regexp.MustCompile(`^ollama-[0-9a-f]{16}$`)
+
+// load returns the thread's earlier messages, or starts a new thread if
+// there is none or they cannot be read.
+func (r *ollamaRun) load(thread string) (string, []ollama.Message) {
+	if ollamaThread.MatchString(thread) {
+		data, err := os.ReadFile(r.historyPath(thread))
+		var history []ollama.Message
+		if err == nil {
+			err = json.Unmarshal(data, &history)
+		}
+		if err == nil {
+			return thread, history
+		}
+		r.h.Event("notice", map[string]string{"text": fmt.Sprintf("Could not read the earlier conversation (%v); starting a new one.", err)})
+	}
+	thread = "ollama-" + randomHex(8)
+	r.h.Thread(thread)
+	return thread, nil
+}
+
+func (r *ollamaRun) historyPath(thread string) string { return filepath.Join(r.dir, thread+".json") }
+
+// save keeps the thread's messages for the next turn, dropping the oldest
+// turns beyond the limits.
+func (r *ollamaRun) save(thread string, msgs []ollama.Message) {
+	data, err := json.Marshal(boundHistory(msgs))
+	if err == nil {
+		err = os.MkdirAll(r.dir, 0o700)
+	}
+	if err == nil {
+		tmp := r.historyPath(thread) + ".tmp"
+		if err = os.WriteFile(tmp, data, 0o600); err == nil {
+			err = os.Rename(tmp, r.historyPath(thread))
+		}
+	}
+	if err != nil {
+		r.h.Event("notice", map[string]string{"text": fmt.Sprintf("Could not save the conversation for the next turn: %v", err)})
+	}
+}
+
+// boundHistory drops whole turns, oldest first, until msgs fit the limits
+// or only the latest turn is left.
+func boundHistory(msgs []ollama.Message) []ollama.Message {
+	size := 0
+	sizes := make([]int, len(msgs))
+	for i, m := range msgs {
+		sizes[i] = len(m.Content) + len(m.Thinking) + len(m.ToolName)
+		for _, c := range m.ToolCalls {
+			sizes[i] += len(c.Function.Name) + len(c.Function.Arguments)
+		}
+		size += sizes[i]
+	}
+	start := 0
+	for start < len(msgs) && (len(msgs)-start > ollamaHistoryMessages || size > ollamaHistoryBytes) {
+		next := -1
+		for i := start + 1; i < len(msgs); i++ {
+			if msgs[i].Role == "user" {
+				next = i
+				break
+			}
+		}
+		if next < 0 {
+			break
+		}
+		for _, s := range sizes[start:next] {
+			size -= s
+		}
+		start = next
+	}
+	return msgs[start:]
+}
+
+// converse runs the turn: it sends the conversation to the model and runs
+// the tools it calls until it answers without one. It returns how the turn
+// ended.
+func (r *ollamaRun) converse(thread, model string, msgs []ollama.Message, prompt string) (state, message string) {
+	msgs = append(msgs, ollama.Message{Role: "user", Content: prompt})
+	r.save(thread, msgs)
+	tag := randomHex(4)
+	for round := 0; round < ollamaMaxRounds; round++ {
+		id := fmt.Sprintf("ollama-%s-%d", tag, round)
+		req := ollama.ChatRequest{Model: model, Tools: ollamaTools,
+			Messages: append([]ollama.Message{{Role: "system", Content: ollamaSystemPrompt}}, msgs...)}
+		reply, err := r.client.Chat(r.ctx, req, func(text string) { r.h.Delta(id, text) })
+		if err != nil {
+			return r.stopped(err)
+		}
+		if reply.Thinking != "" {
+			r.h.Event("reasoning", map[string]string{"text": reply.Thinking})
+		}
+		if reply.Content != "" {
+			r.h.Event("message", map[string]string{"item_id": id, "text": reply.Content})
+		}
+		msgs = append(msgs, reply)
+		if len(reply.ToolCalls) == 0 {
+			r.save(thread, msgs)
+			return "completed", ""
+		}
+		for i, call := range reply.ToolCalls {
+			if err := r.ctx.Err(); err != nil { // stopped: run none of the rest
+				r.save(thread, msgs)
+				return r.stopped(err)
+			}
+			result, cancelled := r.call(fmt.Sprintf("%s-%d", id, i), call.Function)
+			msgs = append(msgs, ollama.Message{Role: "tool", ToolName: call.Function.Name, Content: head(result, maxToolResult)})
+			if cancelled {
+				r.save(thread, msgs)
+				if err := r.ctx.Err(); err != nil {
+					return r.stopped(err)
+				}
+				return "interrupted", "the user cancelled the turn"
+			}
+		}
+		r.save(thread, msgs)
+		if err := r.ctx.Err(); err != nil {
+			return r.stopped(err)
+		}
+	}
+	return "failed", fmt.Sprintf("the model called tools for %d rounds without finishing, so the turn was stopped; "+
+		"send another message to let it continue", ollamaMaxRounds)
+}
+
+// stopped is how the turn ends after err ended a request.
+func (r *ollamaRun) stopped(err error) (string, string) {
+	r.mu.Lock()
+	interrupted := r.interrupted
+	r.mu.Unlock()
+	switch {
+	case interrupted:
+		return "interrupted", ""
+	case r.ctx.Err() != nil:
+		return "failed", "the turn was stopped"
+	}
+	return "failed", err.Error()
+}
+
+// ask asks the user to approve a and waits for the decision. A request the
+// turn cannot show, or that the turn ends before answering, is cancelled.
+func (r *ollamaRun) ask(a ApprovalRequest) string {
+	r.mu.Lock()
+	r.next++
+	key := fmt.Sprint(r.next)
+	answer := make(chan string, 1)
+	r.waiting[key] = answer
+	r.mu.Unlock()
+	defer func() {
+		r.mu.Lock()
+		delete(r.waiting, key)
+		r.mu.Unlock()
+	}()
+	if !r.h.Approval(key, a) {
+		return "cancel"
+	}
+	select {
+	case decision := <-answer:
+		return decision
+	case <-r.ctx.Done():
+		r.h.Resolved(key)
+		return "cancel"
+	}
+}
+
+func (r *ollamaRun) Steer(context.Context, string) error {
+	return errors.New("Ollama cannot add to a running turn; queue the message instead")
+}
+
+// Interrupt stops the request or command in flight; the turn then ends as
+// interrupted.
+func (r *ollamaRun) Interrupt(context.Context) error {
+	r.mu.Lock()
+	running := r.running
+	r.interrupted = r.interrupted || running
+	r.mu.Unlock()
+	if !running {
+		return errors.New("ollama is not running a turn")
+	}
+	r.cancel()
+	return nil
+}
+
+func (r *ollamaRun) Answer(key, decision string) error {
+	r.mu.Lock()
+	answer := r.waiting[key]
+	r.mu.Unlock()
+	if answer == nil {
+		return errors.New("ollama is no longer waiting for this answer")
+	}
+	select {
+	case answer <- decision:
+	default:
+	}
+	return nil
+}
+
+// Close stops the turn's request and any command it runs, and waits for the
+// loop to return unless the loop itself is ending the turn.
+func (r *ollamaRun) Close() {
+	r.cancel()
+	r.mu.Lock()
+	wait := r.running
+	r.mu.Unlock()
+	if wait {
+		<-r.exited
+	}
+}
+
+func randomHex(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}

@@ -271,7 +271,7 @@ func (s *supervisor) createTask(p taskCreateParams) (any, error) {
 		return nil, err
 	}
 	if p.Provider != "" && !slices.ContainsFunc(providers(s.cfg), func(a agent.Provider) bool { return a.Name() == p.Provider }) {
-		return nil, badRequest("unknown provider %q; use codex or claude", p.Provider)
+		return nil, badRequest("unknown provider %q; use codex, claude or ollama", p.Provider)
 	}
 	if _, err := s.store.Project(p.Project); err != nil {
 		return nil, fmt.Errorf("repo %d: %w", p.Project, err)
