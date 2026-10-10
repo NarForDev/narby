@@ -11,6 +11,7 @@ import (
 
 	"github.com/NarForDev/suki/internal/agent"
 	"github.com/NarForDev/suki/internal/codex"
+	"github.com/NarForDev/suki/internal/config"
 	"github.com/NarForDev/suki/internal/git"
 	"github.com/NarForDev/suki/internal/ipc"
 	"github.com/NarForDev/suki/internal/store"
@@ -71,6 +72,7 @@ type goalSetParams struct {
 type workspaceRemoveParams struct {
 	ID             int64 `json:"id"`
 	DiscardIgnored bool  `json:"discard_ignored"`
+	SkipCleanup    bool  `json:"skip_cleanup"` // remove without running, or trusting, the cleanup script
 }
 
 // diffParams select what to compare: by default the worktree with the
@@ -408,8 +410,19 @@ func (s *supervisor) startTask(p taskStartParams) (any, error) {
 	if p.Base == "" {
 		p.Base = "HEAD"
 	}
+	setup, err := s.lifecycle(task, config.Setup)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.agents.Hold(task.ID); err != nil {
+		return nil, err
+	}
+	defer s.agents.Release(task.ID)
 	defer s.track()()
 	if _, err := s.ws.Create(s.ops, task, p.Base); err != nil {
+		return nil, err
+	}
+	if err := setup(); err != nil {
 		return nil, err
 	}
 	return s.taskView(task.ID, false)
@@ -453,11 +466,28 @@ func (s *supervisor) removeWorkspace(p workspaceRemoveParams) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("task %d: %w", p.ID, err)
 	}
+	cleanup := func() error { return nil }
+	if !p.SkipCleanup {
+		if cleanup, err = s.lifecycle(task, config.Cleanup); err != nil {
+			var e *ipc.Error
+			if errors.As(err, &e) && (e.Code == "untrusted" || e.Code == "bad_config") {
+				err = ipc.Errorf(e.Code, "%s; or remove the worktree without running cleanup: --skip-cleanup", e.Message)
+			}
+			return nil, err
+		}
+	}
 	if err := s.agents.Hold(task.ID); err != nil {
 		return nil, err
 	}
 	defer s.agents.Release(task.ID)
 	defer s.track()()
+	// Cleanup runs only if the worktree can then be removed.
+	if err := s.ws.CheckRemovable(s.ops, task, p.DiscardIgnored); err != nil {
+		return nil, err
+	}
+	if err := cleanup(); err != nil {
+		return nil, err
+	}
 	if err := s.ws.Remove(s.ops, task, p.DiscardIgnored); err != nil {
 		return nil, err
 	}

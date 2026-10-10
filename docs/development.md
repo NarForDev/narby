@@ -66,6 +66,7 @@ proof that it runs on that platform.
 - `internal/git`: running git safely (no shell, no prompts, bounded, killable).
 - `internal/workspace`: task worktree lifecycle and crash reconciliation.
 - `internal/config`: shared `.suki/config.json` and machine-local repository settings.
+- `internal/scripts`: running project scripts (setup, cleanup, named commands).
 - `docs`: approved direction, planned implementation, and developer guidance.
 
 The machine-readable source of feature definitions is

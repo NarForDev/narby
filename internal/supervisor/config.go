@@ -10,7 +10,6 @@ import (
 
 	"github.com/NarForDev/suki/internal/config"
 	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/store"
 )
 
 // RepoConfig is a repository's configuration as clients see it. Local values
@@ -47,8 +46,8 @@ func (s *supervisor) localConfigPath(repo int64) string {
 // repoConfig loads a repository's configuration. The shared file is read from
 // the registered checkout, not from a task's worktree, where an agent could
 // change it.
-func (s *supervisor) repoConfig(p store.Project) (config.Config, error) {
-	c, err := config.Load(p.Root, s.localConfigPath(p.ID))
+func (s *supervisor) repoConfig(repo int64, root string) (config.Config, error) {
+	c, err := config.Load(root, s.localConfigPath(repo))
 	if err != nil {
 		return c, ipc.Errorf("bad_config", "%v", err)
 	}
@@ -60,7 +59,7 @@ func (s *supervisor) showConfig(p repoParams) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("repo %d: %w", p.Repo, err)
 	}
-	c, err := s.repoConfig(project)
+	c, err := s.repoConfig(project.ID, project.Root)
 	if err != nil {
 		return nil, err
 	}
