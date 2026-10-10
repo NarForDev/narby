@@ -92,20 +92,47 @@ commands or changing files. Only your user settings load, not hooks or MCP
 servers from the worktree. `steer` is not supported (use `--queue`), and
 `stop` ends a Claude turn by killing it.
 
+`suki models` lists the models Codex offers (from its app-server's model list)
+with the reasoning efforts each accepts, and the models installed in Ollama. `suki task set 1 --model M --effort E`
+(or `--model`/`--effort` on `task new`) chooses them for the task's next turns;
+a flag you leave out keeps its value and `--model ""` goes back to the
+provider's default. Suki checks Codex settings against that list. A Codex
+conversation may keep the model it last used, so "default" means Codex's own
+choice rather than a reset. Claude Code cannot list models, so any name is
+passed as `--model` (an alias such as `sonnet` or a full name) for Claude Code
+to accept or refuse, and `--effort` takes its documented levels (low, medium,
+high, xhigh, max). Neither provider offers personalities today (Codex's setting
+is deprecated), so Suki refuses one. In the TUI chat, the header shows the
+task's model; `/model` lists models, and `/model <id> [effort]` or
+`/effort <level>` choose them.
+
+With `--provider ollama`, Suki runs the conversation itself against your local
+Ollama server (`OLLAMA_HOST`, or `http://127.0.0.1:11434`). Ollama has no
+default model, so a turn fails until the task names an installed one:
+`suki models --provider ollama` lists them and `suki task set <id> --model M`
+chooses one. The model gets four tools confined to the task's worktree: read a file, list a directory, write a file (replacing one only with the hash
+of the content it last read) and run a command (without a shell, only after
+you approve it, with its real exit code and output returned). Each turn allows
+at most 25 rounds of tool calls. Ollama keeps no conversations, so Suki keeps a
+bounded history per task under its state directory's `ollama` folder. `steer`
+is not supported (use `--queue`); `stop` ends the turn at once. Ollama
+`:cloud` models are not local: your Ollama server forwards their prompts, file
+contents and command output to ollama.com.
+
 ```sh
-suki preset add deep --provider codex --model gpt-x --effort high --description "hard bugs"
+suki preset add deep --provider codex --model gpt-5 --effort high --description "hard bugs"
 suki preset list                      # also: preset show <name>, preset rm <name>
-suki task new 1 "Fix login" --preset deep  # the preset's agent and settings
+suki task new 1 "Fix login" --preset deep  # the preset's agent and settings (not with --model/--effort)
 suki preset apply deep 2              # task 2's next turns use deep; it must use the same agent
 suki preset export -o presets.json    # all presets, or name some; import with --replace to overwrite
 suki preset import presets.json       # validated first; all or nothing
 ```
 
 A preset names a provider and the model, effort and personality its turns use;
-empty settings leave the provider's defaults. Where a provider lists its models,
-Suki checks a preset against them. Codex and Claude do not list models or apply
-these settings yet: a turn with settings fails rather than ignoring them, so
-until they do, only presets with empty settings run. Preset files are versioned JSON
+empty settings leave the provider's defaults. Presets are checked like
+`suki task set`: against the provider's model list where it has one. Applying
+a preset changes the task's settings from its next turn. Presets do not yet
+hold permissions or context preferences. Preset files are versioned JSON
 (`{"version": 1, "presets": [...]}`) and hold no credentials; import rejects
 other versions and unknown fields.
 

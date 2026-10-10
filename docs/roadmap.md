@@ -8,10 +8,10 @@ The machine-readable source is `internal/roadmap/features.json`. Account integra
 | --- | --- | --- | --- | --- |
 | 1 | Parallel agents | Native | planned | Run concurrent sessions with separate workspaces, concurrency limits, and an attention queue. |
 | 2 | Own Claude/Codex accounts | Conditional | planned | Supported provider sign-in flows; account eligibility and third-party permissions must be resolved. |
-| 3 | Local Ollama | Native | planned | Detect the local server, discover models, and run Suki’s tool loop against it. |
+| 3 | Local Ollama | Native | implemented | Detect the local server, discover models, and run Suki’s tool loop against it. |
 | 4 | Own API keys | Conditional | planned | Local credential profiles for supported provider paths; secure storage and explicit authentication selection. |
-| 5 | Model picker | Conditional | planned | Interactive selector using provider discovery where available; validated configuration otherwise. |
-| 6 | Model/effort presets | Native + conditional | planned | Named presets storing provider, model, supported effort, permissions, and context preferences. |
+| 5 | Model picker | Conditional | implemented | Interactive selector using provider discovery where available; validated configuration otherwise. |
+| 6 | Model/effort presets | Native + conditional | implemented | Named presets storing provider, model, supported effort, permissions, and context preferences. |
 | 7 | Import/export presets | Native | implemented | Versioned JSON files. Exclude credentials; reject unsupported fields or versions clearly. |
 | 8 | Repository import | Native | planned | Register an existing repository; optionally clone through an explicit command. |
 | 9 | Isolated task workspaces | Native | planned | Each editing task gets a separate working directory. Explain shared external resources. |
@@ -22,7 +22,7 @@ The machine-readable source is `internal/roadmap/features.json`. Account integra
 | 14 | Archive/restore workspaces | Native | implemented | Archive task records and retain workspaces by default. Removing files is a separate operation. |
 | 15 | Preferred editor | Companion | planned | Open the workspace or a selected file in the configured editor. |
 | 16 | Plan mode + approval | Native + conditional | planned | Store a proposed plan and approval. Enforce read-oriented access using supported runtime controls. |
-| 17 | Fast/reasoning controls | Conditional | planned | Expose only settings actually supported by the selected provider and model. |
+| 17 | Fast/reasoning controls | Conditional | implemented | Expose only settings actually supported by the selected provider and model. |
 | 18 | Agent personalities | Conditional | planned | Named instruction profiles; native personality controls where available. |
 | 19 | Persistent task goals | Native | planned | Store objective, constraints, acceptance criteria, progress, and next steps across sessions. |
 | 20 | Repository instructions | Native + conditional | planned | Discover applicable instructions and show what was loaded; preserve provider-specific precedence. |

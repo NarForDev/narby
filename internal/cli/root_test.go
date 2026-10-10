@@ -68,7 +68,7 @@ func TestRoadmapSearchReturnsStructuredMatchingFeature(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &features); err != nil {
 		t.Fatal(err)
 	}
-	if len(features) != 1 || features[0].ID != 3 || features[0].Status != "planned" {
+	if len(features) != 1 || features[0].ID != 3 || features[0].Status != "implemented" {
 		t.Fatalf("unexpected matching roadmap: %+v", features)
 	}
 }

@@ -21,7 +21,7 @@ var taskCommands = [][]string{
 	{"diff"}, {"stop"}, {"steer"}, {"queue"}, {"chat"},
 	{"check", "run"}, {"check", "results"},
 	{"review", "mark"}, {"review", "status"},
-	{"task", "show"}, {"task", "note"}, {"task", "goal"}, {"task", "done"}, {"task", "start"},
+	{"task", "show"}, {"task", "set"}, {"task", "note"}, {"task", "goal"}, {"task", "done"}, {"task", "start"},
 	{"workspace", "remove"},
 	{"run"},
 }

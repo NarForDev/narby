@@ -20,7 +20,7 @@ func TestPresetCommands(t *testing.T) {
 	if out := run("preset", "list"); !strings.HasPrefix(out, "No presets.") {
 		t.Fatalf("empty list: %q", out)
 	}
-	if out := run("preset", "add", "deep", "--provider", "codex", "--model", "gpt-x", "--effort", "high", "--description", "hard bugs"); out != "Saved preset deep\n" {
+	if out := run("preset", "add", "deep", "--provider", "codex", "--model", "gpt-fake-mini", "--effort", "medium", "--description", "hard bugs"); out != "Saved preset deep\n" {
 		t.Fatalf("add: %q", out)
 	}
 	run("preset", "add", "careful", "--provider", "claude")
@@ -30,15 +30,24 @@ func TestPresetCommands(t *testing.T) {
 	if _, _, err := execute("preset", "add", "deep", "--provider", "codex"); err == nil || !strings.Contains(err.Error(), "already exists") {
 		t.Fatalf("duplicate: %v", err)
 	}
-	if out := run("preset", "list"); !strings.Contains(out, "deep     codex     gpt-x    high") || !strings.Contains(out, "careful  claude    default") {
+	if _, _, err := execute("preset", "add", "x", "--provider", "codex", "--model", "gpt-fake-mini", "--effort", "high"); err == nil || !strings.Contains(err.Error(), "choose one of: low, medium") {
+		t.Fatalf("effort the model lacks: %v", err)
+	}
+	if out := run("preset", "list"); !strings.Contains(out, "deep     codex     gpt-fake-mini  medium") || !strings.Contains(out, "careful  claude    default") {
 		t.Fatalf("list:\n%s", out)
 	}
-	if out := run("preset", "show", "deep"); !strings.Contains(out, "Effort:       high\n") || !strings.Contains(out, "Description:  hard bugs\n") {
+	if out := run("preset", "show", "deep"); !strings.Contains(out, "Effort:       medium\n") || !strings.Contains(out, "Description:  hard bugs\n") {
 		t.Fatalf("show:\n%s", out)
 	}
 
 	if out := run("preset", "apply", "deep", "1"); out != "Task 1 uses preset deep from its next turn\n" {
 		t.Fatalf("apply: %q", out)
+	}
+	if out := run("task", "show", "1"); !strings.Contains(out, "codex, model gpt-fake-mini, effort medium") {
+		t.Fatalf("settings after apply: %q", out)
+	}
+	if out := run("chat", "1", "hello"); !strings.Contains(out, "turn completed") {
+		t.Fatalf("turn with the preset's settings:\n%s", out)
 	}
 	if _, _, err := execute("preset", "apply", "careful", "1"); err == nil || !strings.Contains(err.Error(), "keeps its agent") {
 		t.Fatalf("apply for another agent: %v", err)
@@ -48,6 +57,9 @@ func TestPresetCommands(t *testing.T) {
 	}
 	if _, _, err := execute("task", "new", "1", "X", "--preset", "careful", "--provider", "codex"); err == nil || !strings.Contains(err.Error(), "is for claude") {
 		t.Fatalf("preset and another provider: %v", err)
+	}
+	if _, _, err := execute("task", "new", "1", "X", "--preset", "deep", "--effort", "low"); err == nil || !strings.Contains(err.Error(), "--preset sets") {
+		t.Fatalf("preset and explicit settings: %v", err)
 	}
 
 	// Export, then import into a clean slate: all or nothing.

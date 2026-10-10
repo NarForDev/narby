@@ -2,13 +2,11 @@ package supervisor
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -59,47 +57,41 @@ func (s *supervisor) preset(name string) (store.Preset, error) {
 	return p, nil
 }
 
-// checkPreset validates a preset against the providers this suki runs.
-func (s *supervisor) checkPreset(p store.Preset) error {
+// checkPreset validates a preset against the providers this suki runs and
+// returns it with its settings trimmed.
+func (s *supervisor) checkPreset(p store.Preset) (store.Preset, error) {
 	if !snippetName.MatchString(p.Name) {
-		return badRequest("invalid preset name %q: use 1 to 40 letters, digits, '.', '_' or '-', starting with a letter or digit", p.Name)
+		return p, badRequest("invalid preset name %q: use 1 to 40 letters, digits, '.', '_' or '-', starting with a letter or digit", p.Name)
 	}
 	if utf8.RuneCountInString(p.Description) > 200 || strings.ContainsFunc(p.Description, unicode.IsControl) {
-		return badRequest("preset %s: the description must be one line of at most 200 characters", p.Name)
+		return p, badRequest("preset %s: the description must be one line of at most 200 characters", p.Name)
 	}
-	var provider agent.Provider
-	var names []string
-	for _, a := range providers(s.cfg) {
-		names = append(names, a.Name())
-		if a.Name() == p.Provider {
-			provider = a
-		}
+	i := slices.IndexFunc(providers(s.cfg), func(a agent.Provider) bool { return a.Name() == p.Provider })
+	if i < 0 {
+		return p, badRequest("preset %s: unknown provider %q; use %s", p.Name, p.Provider, providerNames(s.cfg))
 	}
-	if provider == nil {
-		return badRequest("preset %s: unknown provider %q; choose from: %s", p.Name, p.Provider, choices(names))
-	}
-	ctx, cancel := context.WithTimeout(s.ops, 30*time.Second)
-	defer cancel()
-	if err := checkSettings(ctx, provider, p.Settings); err != nil {
+	var err error
+	if p.Settings, err = s.validSettings(providers(s.cfg)[i], p.Settings); err != nil {
 		var ipcErr *ipc.Error
 		if errors.As(err, &ipcErr) {
-			return badRequest("preset %s: %s", p.Name, ipcErr.Message)
+			return p, badRequest("preset %s: %s", p.Name, ipcErr.Message)
 		}
-		return err
+		return p, err
 	}
-	return nil
+	return p, nil
 }
 
 func (s *supervisor) addPreset(p presetParams) (any, error) {
-	if err := s.checkPreset(p.Preset); err != nil {
+	preset, err := s.checkPreset(p.Preset)
+	if err != nil {
 		return nil, err
 	}
-	if err := s.store.AddPreset(p.Preset); errors.Is(err, store.ErrConflict) {
+	if err := s.store.AddPreset(preset); errors.Is(err, store.ErrConflict) {
 		return nil, ipc.Errorf("conflict", "a preset named %s already exists; remove it first with `suki preset rm %s`", p.Name, p.Name)
 	} else if err != nil {
 		return nil, err
 	}
-	return p.Preset, nil
+	return preset, nil
 }
 
 func (s *supervisor) removePreset(p presetParams) (any, error) {
@@ -127,7 +119,7 @@ func (s *supervisor) applyPreset(p presetParams) (any, error) {
 	if provider.Name() != preset.Provider {
 		return nil, badRequest("preset %s is for %s, but task %d works with %s; a task keeps its agent", preset.Name, preset.Provider, p.Task, provider.Name())
 	}
-	if err := s.checkPreset(preset); err != nil {
+	if preset, err = s.checkPreset(preset); err != nil {
 		return nil, err
 	}
 	if err := s.agents.SetSettings(p.Task, preset.Settings); err != nil {
@@ -167,14 +159,14 @@ func (s *supervisor) importPresets(p presetParams) (any, error) {
 		return nil, badRequest("invalid preset file: %v", err)
 	}
 	seen := map[string]bool{}
-	for _, preset := range file.Presets {
+	for i, preset := range file.Presets {
+		if file.Presets[i], err = s.checkPreset(preset); err != nil {
+			return nil, err
+		}
 		if seen[preset.Name] {
 			return nil, badRequest("invalid preset file: preset %s appears twice", preset.Name)
 		}
 		seen[preset.Name] = true
-		if err := s.checkPreset(preset); err != nil {
-			return nil, err
-		}
 	}
 	if err := s.store.ImportPresets(file.Presets, p.Replace); errors.Is(err, store.ErrConflict) {
 		return nil, ipc.Errorf("conflict", "%s; nothing was imported (use --replace to overwrite)",

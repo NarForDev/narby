@@ -45,8 +45,11 @@ type Config struct {
 	// Claude is the command that starts Claude Code; nil means
 	// claude.DefaultCommand. Tests substitute a fake.
 	Claude []string
-	// Providers, if not nil, replaces Codex and Claude; the first is the
-	// default. Tests substitute fakes.
+	// Ollama is the Ollama server's URL; "" means OLLAMA_HOST or
+	// ollama.DefaultHost. Tests substitute a fake.
+	Ollama string
+	// Providers, if not nil, replaces Codex, Claude and Ollama; the first is
+	// the default. Tests substitute fakes.
 	Providers []agent.Provider
 }
 
@@ -167,6 +170,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	maps.Copy(s.handlers, s.reviewHandlers())
 	maps.Copy(s.handlers, s.backlogHandlers())
 	maps.Copy(s.handlers, s.scriptHandlers())
+	maps.Copy(s.handlers, s.settingsHandlers())
 	maps.Copy(s.handlers, s.presetHandlers())
 	runID, err := db.StartRun(os.Getpid(), cfg.Version, s.startedAt)
 	if err != nil {
@@ -466,5 +470,6 @@ func providers(cfg Config) []agent.Provider {
 	if cfg.Providers != nil {
 		return cfg.Providers
 	}
-	return []agent.Provider{agent.Codex(cfg.Codex, cfg.Version), agent.Claude(cfg.Claude)}
+	return []agent.Provider{agent.Codex(cfg.Codex, cfg.Version), agent.Claude(cfg.Claude),
+		agent.Ollama(cfg.Ollama, filepath.Join(cfg.Dir, "ollama"))}
 }

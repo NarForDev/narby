@@ -62,11 +62,11 @@ func TestPresetsOverIPC(t *testing.T) {
 	}{
 		"duplicate":           {store.Preset{Name: "quick", Provider: "fake"}, "conflict", "already exists"},
 		"bad name":            {store.Preset{Name: "-x", Provider: "fake"}, "bad_request", "invalid preset name"},
-		"unknown provider":    {store.Preset{Name: "x", Provider: "gpt"}, "bad_request", "choose from: fake, open"},
-		"unknown model":       {store.Preset{Name: "x", Provider: "fake", Settings: store.Settings{Model: "huge"}}, "bad_request", "choose from: small, big"},
-		"effort of default":   {store.Preset{Name: "x", Provider: "fake", Settings: store.Settings{Effort: "max"}}, "bad_request", "choose from: low, high"},
-		"effort of model":     {store.Preset{Name: "x", Provider: "fake", Settings: store.Settings{Model: "big", Effort: "low"}}, "bad_request", "choose from: high"},
-		"no personalities":    {store.Preset{Name: "x", Provider: "fake", Settings: store.Settings{Personality: "terse"}}, "bad_request", "choose from: none"},
+		"unknown provider":    {store.Preset{Name: "x", Provider: "gpt"}, "bad_request", "use fake or open"},
+		"unknown model":       {store.Preset{Name: "x", Provider: "fake", Settings: store.Settings{Model: "huge"}}, "bad_request", "choose one of: small, big"},
+		"effort of default":   {store.Preset{Name: "x", Provider: "fake", Settings: store.Settings{Effort: "max"}}, "bad_request", "choose one of: low, high"},
+		"effort of model":     {store.Preset{Name: "x", Provider: "fake", Settings: store.Settings{Model: "big", Effort: "low"}}, "bad_request", "choose one of: high"},
+		"no personalities":    {store.Preset{Name: "x", Provider: "fake", Settings: store.Settings{Personality: "terse"}}, "bad_request", "it offers none"},
 		"multiline describes": {store.Preset{Name: "x", Provider: "fake", Description: "a\nb"}, "bad_request", "one line"},
 	} {
 		if err := add(c.p); errCode(err) != c.code || !strings.Contains(err.Error(), c.want) {

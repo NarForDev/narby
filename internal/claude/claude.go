@@ -35,6 +35,9 @@ type Options struct {
 	Cwd     string
 	// Resume continues the conversation with this session id.
 	Resume string
+	// Model and Effort are passed as --model and --effort; "" leaves Claude
+	// Code's own setting.
+	Model, Effort string
 	// Message is called with each line Claude Code writes, in order, from one
 	// goroutine.
 	Message func(Message)
@@ -85,6 +88,12 @@ func Start(opts Options) (*Process, error) {
 		"--mcp-config", config, "--strict-mcp-config", "--setting-sources", "user")
 	if opts.Resume != "" {
 		args = append(args, "--resume", opts.Resume)
+	}
+	if opts.Model != "" {
+		args = append(args, "--model", opts.Model)
+	}
+	if opts.Effort != "" {
+		args = append(args, "--effort", opts.Effort)
 	}
 	cmd := exec.Command(command[0], args...)
 	cmd.Dir = opts.Cwd
