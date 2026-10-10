@@ -508,7 +508,7 @@
     "name": "CLI/JSON automation",
     "delivery": "Native",
     "description": "Stable commands, JSON results, NDJSON events, documented exit codes.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 74,
