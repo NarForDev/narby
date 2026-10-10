@@ -26,8 +26,31 @@ type codexProvider struct {
 
 func (codexProvider) Name() string { return "codex" }
 
-// Models is not known yet: settings are not applied to Codex turns yet.
-func (codexProvider) Models(context.Context) ([]Model, error) { return nil, errors.ErrUnsupported }
+// Models asks a Codex app-server for the models in Codex's picker. Codex
+// offers no personalities: its personality setting is deprecated and no
+// longer selects a style.
+func (p codexProvider) Models(ctx context.Context) ([]Model, error) {
+	srv, err := codex.Start(ctx, codex.Options{Command: p.command, SukiVersion: p.sukiVersion})
+	if err != nil {
+		return nil, err
+	}
+	defer srv.Close()
+	listed, err := srv.Models(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list codex models: %w", err)
+	}
+	models := make([]Model, len(listed))
+	for i, m := range listed {
+		models[i] = Model{ID: m.ID, Name: m.DisplayName, Default: m.IsDefault, DefaultEffort: m.DefaultReasoningEffort}
+		if models[i].Name == "" {
+			models[i].Name = m.ID
+		}
+		for _, e := range m.SupportedReasoningEfforts {
+			models[i].Efforts = append(models[i].Efforts, e.ReasoningEffort)
+		}
+	}
+	return models, nil
+}
 
 type codexRun struct {
 	h   Handler
@@ -57,8 +80,8 @@ func (p codexProvider) Open(ctx context.Context, cwd string, h Handler) (Run, er
 }
 
 func (r *codexRun) Begin(ctx context.Context, thread, prompt string, settings Settings) (string, error) {
-	if settings != (Settings{}) {
-		return "", errors.New("codex: model, effort and personality settings are not supported yet")
+	if settings.Personality != "" {
+		return "", errors.New("codex does not offer personalities; clear the personality setting")
 	}
 	policy := codex.Policy{Sandbox: "workspace-write", Approval: "on-request"}
 	if runtime.GOOS == "windows" {
@@ -85,7 +108,7 @@ func (r *codexRun) Begin(ctx context.Context, thread, prompt string, settings Se
 		}
 		r.h.Thread(thread)
 	}
-	turn, err := r.srv.StartTurn(ctx, thread, r.cwd, prompt, policy)
+	turn, err := r.srv.StartTurn(ctx, thread, r.cwd, prompt, policy, codex.TurnSettings{Model: settings.Model, Effort: settings.Effort})
 	if err != nil {
 		return "", fmt.Errorf("start turn: %w", err)
 	}

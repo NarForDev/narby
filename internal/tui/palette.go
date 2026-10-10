@@ -175,7 +175,7 @@ func fuzzy(query, text string) (int, bool) {
 // commandSuggestions completes "/" in a chat: the TUI's own commands, then
 // every CLI command.
 func commandSuggestions(cmds []Command) []string {
-	s := []string{"/home", "/attention", "/help", "/quit"}
+	s := []string{"/home", "/attention", "/help", "/quit", "/model", "/effort"}
 	for _, c := range cmds {
 		s = append(s, "/"+c.Path)
 	}

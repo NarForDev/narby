@@ -115,16 +115,3 @@ func TestSettingsReachTheProvider(t *testing.T) {
 		t.Fatalf("stored %+v %v", rec, err)
 	}
 }
-
-// TestCodexRefusesSettingsItCannotApply: until Codex applies settings, a
-// turn with any fails instead of silently running with the defaults.
-func TestCodexRefusesSettingsItCannotApply(t *testing.T) {
-	e := setup(t, codextest.Options{})
-	if err := e.m.SetSettings(e.task, Settings{Model: "gpt-x"}); err != nil {
-		t.Fatal(err)
-	}
-	events := e.turn(t, "hi", nil)
-	if outcome(t, events) != "failed" {
-		t.Fatalf("events: %s", types(events))
-	}
-}

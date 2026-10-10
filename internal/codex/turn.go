@@ -61,6 +61,15 @@ type turnStartParams struct {
 	Cwd            string        `json:"cwd"`
 	ApprovalPolicy string        `json:"approvalPolicy"`
 	SandboxPolicy  sandboxPolicy `json:"sandboxPolicy"`
+	Model          string        `json:"model,omitempty"`
+	Effort         string        `json:"effort,omitempty"`
+}
+
+// TurnSettings override Codex's model and reasoning effort; "" leaves
+// Codex's choice. Codex keeps an override for the thread's later turns.
+type TurnSettings struct {
+	Model  string
+	Effort string
 }
 
 // Turn is one exchange: the user's input and the agent's work on it.
@@ -79,7 +88,7 @@ type turnResponse struct {
 }
 
 // StartTurn sends text to the thread. Network access is always off.
-func (s *Server) StartTurn(ctx context.Context, threadID, cwd, text string, p Policy) (string, error) {
+func (s *Server) StartTurn(ctx context.Context, threadID, cwd, text string, p Policy, ts TurnSettings) (string, error) {
 	sandbox := sandboxPolicy{Type: "workspaceWrite"}
 	if p.Sandbox == "read-only" {
 		sandbox.Type = "readOnly"
@@ -87,7 +96,7 @@ func (s *Server) StartTurn(ctx context.Context, threadID, cwd, text string, p Po
 	var r turnResponse
 	err := s.Call(ctx, "turn/start", turnStartParams{
 		ThreadID: threadID, Input: []userInput{{Type: "text", Text: text}}, Cwd: cwd,
-		ApprovalPolicy: p.Approval, SandboxPolicy: sandbox,
+		ApprovalPolicy: p.Approval, SandboxPolicy: sandbox, Model: ts.Model, Effort: ts.Effort,
 	}, &r)
 	return r.Turn.ID, err
 }

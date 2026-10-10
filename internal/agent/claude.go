@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/NarForDev/suki/internal/claude"
 )
@@ -21,8 +23,29 @@ type claudeProvider struct{ command []string }
 
 func (claudeProvider) Name() string { return "claude" }
 
-// Models is not known yet: settings are not applied to Claude turns yet.
+// Models is unknown: Claude Code has no command that lists the models an
+// account may use, so any model name is passed on as --model for Claude Code
+// to accept or refuse.
 func (claudeProvider) Models(context.Context) ([]Model, error) { return nil, errors.ErrUnsupported }
+
+// claudeEfforts are the levels Claude Code documents for --effort; which of
+// them a model accepts depends on the model.
+var claudeEfforts = []string{"low", "medium", "high", "xhigh", "max"}
+
+// checkClaudeSettings refuses what Claude Code cannot take: it has no
+// personalities, and only its documented effort levels.
+func checkClaudeSettings(s Settings) error {
+	if s.Personality != "" {
+		return errors.New("claude does not offer personalities; clear the personality setting")
+	}
+	if s.Effort != "" && !slices.Contains(claudeEfforts, s.Effort) {
+		return fmt.Errorf("claude effort must be one of %s, not %q", strings.Join(claudeEfforts, ", "), s.Effort)
+	}
+	if strings.HasPrefix(s.Model, "-") || strings.ContainsFunc(s.Model, unicode.IsSpace) {
+		return fmt.Errorf("%q is not a model name", s.Model)
+	}
+	return nil
+}
 
 func (p claudeProvider) Open(_ context.Context, cwd string, h Handler) (Run, error) {
 	return &claudeRun{command: p.command, cwd: cwd, h: h,
@@ -41,6 +64,7 @@ type claudeRun struct {
 	closed   bool
 	prompt   string
 	resume   string                  // the session being continued, if any
+	settings Settings                // the turn's model and effort
 	started  bool                    // Claude Code reported its session
 	message  string                  // id of the message being streamed
 	tools    map[string]claude.Block // tool_use id -> the call
@@ -50,11 +74,11 @@ type claudeRun struct {
 }
 
 func (r *claudeRun) Begin(_ context.Context, thread, prompt string, settings Settings) (string, error) {
-	if settings != (Settings{}) {
-		return "", errors.New("claude: model, effort and personality settings are not supported yet")
+	if err := checkClaudeSettings(settings); err != nil {
+		return "", err
 	}
 	r.mu.Lock()
-	r.prompt, r.resume = prompt, thread
+	r.prompt, r.resume, r.settings = prompt, thread, settings
 	r.mu.Unlock()
 	return "", r.start()
 }
@@ -66,7 +90,8 @@ func (r *claudeRun) start() error {
 		r.mu.Unlock()
 		return errors.New("the turn was stopped")
 	}
-	p, err := claude.Start(claude.Options{Command: r.command, Cwd: r.cwd, Resume: r.resume, Message: r.onMessage, Approve: r.approve})
+	p, err := claude.Start(claude.Options{Command: r.command, Cwd: r.cwd, Resume: r.resume,
+		Model: r.settings.Model, Effort: r.settings.Effort, Message: r.onMessage, Approve: r.approve})
 	if err != nil {
 		r.mu.Unlock()
 		return fmt.Errorf("start claude: %w", err)

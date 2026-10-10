@@ -92,6 +92,20 @@ commands or changing files. Only your user settings load, not hooks or MCP
 servers from the worktree. `steer` is not supported (use `--queue`), and
 `stop` ends a Claude turn by killing it.
 
+`suki models` lists the models Codex offers (from its app-server's model list)
+with the reasoning efforts each accepts. `suki task set 1 --model M --effort E`
+(or `--model`/`--effort` on `task new`) chooses them for the task's next turns;
+a flag you leave out keeps its value and `--model ""` goes back to the
+provider's default. Suki checks Codex settings against that list. A Codex
+conversation may keep the model it last used, so "default" means Codex's own
+choice rather than a reset. Claude Code cannot list models, so any name is
+passed as `--model` (an alias such as `sonnet` or a full name) for Claude Code
+to accept or refuse, and `--effort` takes its documented levels (low, medium,
+high, xhigh, max). Neither provider offers personalities today (Codex's setting
+is deprecated), so Suki refuses one. In the TUI chat, the header shows the
+task's model; `/model` lists models, and `/model <id> [effort]` or
+`/effort <level>` choose them.
+
 ```sh
 suki check add 1 test -- go test ./...   # a named command for repo 1, run without a shell
 suki check add 1 lint --timeout 5m -- golangci-lint run
