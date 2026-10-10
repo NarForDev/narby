@@ -1,0 +1,216 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/NarForDev/suki/internal/claude"
+	"github.com/NarForDev/suki/internal/claude/claudetest"
+	"github.com/NarForDev/suki/internal/codex/codextest"
+	"github.com/NarForDev/suki/internal/store"
+)
+
+// setupClaude is setup with Claude Code as the only provider; runs' arguments
+// are logged to e.log.
+func setupClaude(t *testing.T, opts claudetest.Options) *env {
+	e := setup(t, codextest.Options{})
+	opts.LogFile = filepath.Join(t.TempDir(), "claude.log")
+	e.log = opts.LogFile
+	e.m.cfg.Providers = []Provider{Claude(claudetest.Command(t, opts))}
+	return e
+}
+
+func TestClaudeTurnStreamsAndContinuesItsSession(t *testing.T) {
+	e := setupClaude(t, claudetest.Options{})
+	events := e.turn(t, "hello", nil)
+	if got := types(events); got != "turn.started reasoning delta delta message turn.completed" || outcome(t, events) != "completed" {
+		t.Fatalf("events: %s", got)
+	}
+	if e.busy.Load() != 0 {
+		t.Fatal("the turn is still tracked")
+	}
+	rec, err := e.store.Session(e.task, "codex", time.Now())
+	if err != nil || rec.Provider != "claude" || !strings.HasPrefix(rec.ThreadID, "session-") {
+		t.Fatalf("session %+v %v", rec, err)
+	}
+	if outcome(t, e.turn(t, "again", nil)) != "completed" {
+		t.Fatal("second turn")
+	}
+	runs := claudetest.ReadLog(t, e.log)
+	if len(runs) != 2 {
+		t.Fatalf("runs: %q", runs)
+	}
+	for _, want := range []string{"--strict-mcp-config", "--permission-prompt-tool", "mcp__suki__approve", "--setting-sources"} {
+		if !slices.Contains(runs[0], want) {
+			t.Errorf("first run lacks %s: %q", want, runs[0])
+		}
+	}
+	if slices.Contains(runs[0], "--resume") || !slices.Contains(runs[1], rec.ThreadID) {
+		t.Fatalf("resume: %q", runs)
+	}
+}
+
+func TestClaudeApprovals(t *testing.T) {
+	for _, c := range []struct {
+		prompt, decision, outcome, want string
+	}{
+		{"run the tests", "accept", "completed", "Tests pass."},
+		{"run the tests", "decline", "completed", "Skipped."},
+		{"edit main", "accept", "completed", "Edited."},
+		{"run the tests", "cancel", "interrupted", ""},
+	} {
+		t.Run(c.prompt+" "+c.decision, func(t *testing.T) {
+			e := setupClaude(t, claudetest.Options{})
+			events := e.turn(t, c.prompt, func(id int64) {
+				if _, err := e.m.Decide(id, c.decision); err != nil {
+					t.Error(err)
+				}
+			})
+			if outcome(t, events) != c.outcome {
+				t.Fatalf("events: %s", types(events))
+			}
+			approval, _ := find(events, "approval")
+			if strings.HasPrefix(c.prompt, "run") {
+				if field[string](t, approval, "kind") != "command" || field[string](t, approval, "detail") != "go test ./..." ||
+					field[string](t, approval, "reason") != "run the tests" {
+					t.Fatalf("approval: %s", approval.Data)
+				}
+			} else if field[string](t, approval, "kind") != "file_change" || field[string](t, approval, "detail") != "main.go" ||
+				!strings.Contains(field[string](t, approval, "diff"), "-a\n+b") {
+				t.Fatalf("approval: %s", approval.Data)
+			}
+			if c.want == "" {
+				return
+			}
+			var said []string
+			for _, ev := range events {
+				if ev.Type == "message" {
+					said = append(said, field[string](t, ev, "text"))
+				}
+			}
+			if !slices.Contains(said, c.want) {
+				t.Fatalf("messages %q, want %q", said, c.want)
+			}
+			result, ok := find(events, "command")
+			if !ok {
+				result, _ = find(events, "file_change")
+			}
+			want := map[string]string{"accept": "completed", "decline": "declined"}[c.decision]
+			if field[string](t, result, "status") != want {
+				t.Fatalf("result: %s", result.Data)
+			}
+		})
+	}
+}
+
+func TestClaudeFailures(t *testing.T) {
+	e := setupClaude(t, claudetest.Options{})
+	events := e.turn(t, "fail please", nil)
+	last := events[len(events)-1]
+	if outcome(t, events) != "failed" || field[string](t, last, "error") != "model overloaded" {
+		t.Fatalf("fail: %s", last.Data)
+	}
+	events = e.turn(t, "crash now", nil)
+	last = events[len(events)-1]
+	if outcome(t, events) != "failed" || !strings.Contains(field[string](t, last, "error"), "boom") {
+		t.Fatalf("crash: %s", last.Data)
+	}
+	e = setupClaude(t, claudetest.Options{})
+	e.m.cfg.Providers = []Provider{Claude([]string{"suki-no-such-claude"})}
+	events = e.turn(t, "hello", nil)
+	if outcome(t, events) != "failed" || !strings.Contains(field[string](t, events[len(events)-1], "error"), "not installed") {
+		t.Fatalf("missing: %s", events[len(events)-1].Data)
+	}
+}
+
+func TestClaudeStopKillsAndSteerIsRefused(t *testing.T) {
+	e := setupClaude(t, claudetest.Options{})
+	started, err := e.m.Start(e.task, e.cwd, "wait for me")
+	must(t, err)
+	var events []store.Event
+	type stopped struct {
+		steer error
+		state string
+	}
+	done := make(chan stopped, 1)
+	must(t, e.m.Follow(context.Background(), e.task, started.After, func(ev store.Event) error {
+		events = append(events, ev)
+		if ev.Type == "message" {
+			go func() {
+				steer := e.m.Steer(e.task, "also this")
+				state, _ := e.m.Stop(e.task)
+				done <- stopped{steer, state}
+			}()
+		}
+		return nil
+	}))
+	r := <-done
+	e.m.Wait()
+	if !errors.Is(r.steer, ErrConflict) || !strings.Contains(r.steer.Error(), "queue") {
+		t.Fatalf("steer: %v", r.steer)
+	}
+	last := events[len(events)-1]
+	if r.state != "interrupted" || outcome(t, events) != "interrupted" || !strings.Contains(field[string](t, last, "error"), "killed") || e.busy.Load() != 0 {
+		t.Fatalf("stop %q: %s %s", r.state, types(events), last.Data)
+	}
+	if outcome(t, e.turn(t, "hello", nil)) != "completed" {
+		t.Fatal("the next turn did not run")
+	}
+}
+
+func TestClaudeLostConversationStartsANewOne(t *testing.T) {
+	e := setupClaude(t, claudetest.Options{ResumeFails: true})
+	if outcome(t, e.turn(t, "hello", nil)) != "completed" {
+		t.Fatal("first turn")
+	}
+	events := e.turn(t, "again", nil)
+	if outcome(t, events) != "completed" {
+		t.Fatalf("events: %s", types(events))
+	}
+	if notice, ok := find(events, "notice"); !ok || !strings.Contains(field[string](t, notice, "text"), "No conversation found") {
+		t.Fatalf("notice: %s", types(events))
+	}
+	runs := claudetest.ReadLog(t, e.log)
+	if len(runs) != 3 || !slices.Contains(runs[1], "--resume") || slices.Contains(runs[2], "--resume") {
+		t.Fatalf("runs: %q", runs)
+	}
+}
+
+// TestClaudeEarlyExitKeepsTheConversation: a resume that fails for another
+// reason, such as a flag this claude rejects, must not lose the session.
+func TestClaudeEarlyExitKeepsTheConversation(t *testing.T) {
+	e := setupClaude(t, claudetest.Options{ResumeCrashes: true})
+	if outcome(t, e.turn(t, "hello", nil)) != "completed" {
+		t.Fatal("first turn")
+	}
+	before, err := e.store.Session(e.task, "codex", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := e.turn(t, "again", nil)
+	if outcome(t, events) != "failed" {
+		t.Fatalf("events: %s", types(events))
+	}
+	after, err := e.store.Session(e.task, "codex", time.Now())
+	if err != nil || after.ThreadID == "" || after.ThreadID != before.ThreadID {
+		t.Fatalf("session %+v, was %+v (%v)", after, before, err)
+	}
+	if runs := claudetest.ReadLog(t, e.log); len(runs) != 2 {
+		t.Fatalf("runs: %q", runs)
+	}
+}
+
+func TestApprovalsSayWhenInputIsCut(t *testing.T) {
+	r := &claudeRun{cwd: "."}
+	long := `{"query":"` + strings.Repeat("a", 600) + `"}`
+	a := r.approvalFor(claude.Permission{ToolName: "mcp__x__search", Input: json.RawMessage(long)})
+	if !strings.Contains(a.Detail, "cut: 612 bytes in all") {
+		t.Fatalf("detail: %q", a.Detail)
+	}
+}

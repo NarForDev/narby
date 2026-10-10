@@ -36,7 +36,7 @@ func TestFormatKindsAndCleaning(t *testing.T) {
 		{event("delta", map[string]any{"text": "partial"}), nil},
 		{event("message", map[string]any{"text": "one\ntwo\n"}), []Line{{Plain, "one"}, {Plain, "two"}}},
 		{event("command", map[string]any{"exit_code": 2, "duration_ms": 5, "output": "boom\n"}), []Line{{Bad, "  exit 2 in 5ms"}, {Plain, "  │ boom"}}},
-		{event("approval", map[string]any{"kind": "command", "detail": "curl x", "cwd": "/wt"}), []Line{{Warn, "? Codex asks to run: curl x"}, {Plain, "  in /wt"}}},
+		{event("approval", map[string]any{"kind": "command", "detail": "curl x", "cwd": "/wt"}), []Line{{Warn, "? The agent asks to run: curl x"}, {Plain, "  in /wt"}}},
 		{event("turn.completed", map[string]any{"state": "completed"}), []Line{{Good, "✓ turn completed"}}},
 		{event("turn.completed", map[string]any{"state": "failed", "error": "model down"}), []Line{{Bad, "✗ turn failed: model down"}}},
 	} {

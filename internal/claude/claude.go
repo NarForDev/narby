@@ -1,0 +1,284 @@
+// Package claude runs Claude Code headless for one turn: `claude -p` with
+// stream-json input and output, signed in with the user's own Claude Code
+// login, which Suki never reads. Permission prompts go to a local MCP tool
+// served by this package (see approve.go), so the user answers them in Suki.
+package claude
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+
+	"github.com/NarForDev/suki/internal/proc"
+)
+
+var ErrNotInstalled = errors.New("claude is not installed or not on PATH")
+
+// DefaultCommand runs the claude on PATH.
+var DefaultCommand = []string{"claude"}
+
+// approvalTimeout bounds how long Claude Code waits for the user to answer a
+// permission prompt (MCP_TOOL_TIMEOUT and the server's own timeout).
+const approvalTimeout = "86400000" // 24h, in milliseconds
+
+// Options configure one run.
+type Options struct {
+	Command []string // DefaultCommand if empty
+	Cwd     string
+	// Resume continues the conversation with this session id.
+	Resume string
+	// Message is called with each line Claude Code writes, in order, from one
+	// goroutine.
+	Message func(Message)
+	// Approve answers a permission prompt; it may block until ctx ends.
+	Approve func(ctx context.Context, p Permission) Decision
+}
+
+// Process is a running `claude -p`. Closing it kills it and everything it
+// started.
+type Process struct {
+	tree    *proc.Tree
+	stdin   io.WriteCloser
+	stderr  *tail
+	srv     *approvalServer
+	dir     string        // holds the MCP config
+	exited  chan struct{} // closed when the process has exited
+	waitErr error
+	done    chan struct{} // closed after exiting and reading all output
+	err     error
+	once    sync.Once
+}
+
+// Start runs Claude Code in opts.Cwd. Send gives it the prompt.
+func Start(opts Options) (*Process, error) {
+	command := opts.Command
+	if len(command) == 0 {
+		command = DefaultCommand
+	}
+	srv, err := serveApprovals(opts.Approve)
+	if err != nil {
+		return nil, err
+	}
+	p := &Process{srv: srv, stderr: &tail{limit: 8 << 10}, exited: make(chan struct{}), done: make(chan struct{})}
+	if p.dir, err = os.MkdirTemp("", "suki-claude"); err != nil {
+		srv.close()
+		return nil, err
+	}
+	config := filepath.Join(p.dir, "mcp.json")
+	if err := os.WriteFile(config, srv.config(), 0o600); err != nil {
+		p.cleanup()
+		return nil, err
+	}
+	args := append(command[1:len(command):len(command)],
+		"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+		"--permission-mode", "default", "--permission-prompt-tool", "mcp__suki__approve",
+		// Only Suki's MCP server and the user's own settings: hooks and MCP
+		// servers in the worktree are content the agent itself can write.
+		"--mcp-config", config, "--strict-mcp-config", "--setting-sources", "user")
+	if opts.Resume != "" {
+		args = append(args, "--resume", opts.Resume)
+	}
+	cmd := exec.Command(command[0], args...)
+	cmd.Dir = opts.Cwd
+	cmd.Env = append(os.Environ(), "MCP_TOOL_TIMEOUT="+approvalTimeout)
+	noConsole(cmd)
+	if p.stdin, err = cmd.StdinPipe(); err != nil {
+		p.cleanup()
+		return nil, err
+	}
+	// An os.Pipe rather than StdoutPipe: Wait must not close the reader
+	// before the last line has been read.
+	stdout, w, err := os.Pipe()
+	if err != nil {
+		p.cleanup()
+		return nil, err
+	}
+	cmd.Stdout, cmd.Stderr = w, p.stderr
+	p.tree, err = proc.Start(cmd)
+	w.Close()
+	if err != nil {
+		stdout.Close()
+		p.cleanup()
+		if errors.Is(err, exec.ErrNotFound) {
+			return nil, ErrNotInstalled
+		}
+		return nil, fmt.Errorf("start claude: %w", err)
+	}
+	go func() { p.waitErr = p.tree.Wait(); close(p.exited) }()
+	go p.read(stdout, opts.Message)
+	return p, nil
+}
+
+func (p *Process) read(stdout *os.File, onMessage func(Message)) {
+	defer stdout.Close()
+	r := bufio.NewReader(stdout)
+	for {
+		line, err := r.ReadBytes('\n')
+		var m Message
+		if len(strings.TrimSpace(string(line))) > 0 && json.Unmarshal(line, &m) == nil {
+			onMessage(m)
+		}
+		if err != nil {
+			break
+		}
+	}
+	<-p.exited
+	err := p.waitErr
+	if msg := strings.TrimSpace(p.stderr.String()); msg != "" {
+		err = fmt.Errorf("%v: %s", err, msg)
+	}
+	p.err = err
+	close(p.done)
+}
+
+// Done is closed once Claude Code has exited and all its output was read.
+func (p *Process) Done() <-chan struct{} { return p.done }
+
+// Err is how Claude Code exited, with what it wrote to stderr; valid after
+// Done.
+func (p *Process) Err() error { return p.err }
+
+type userMessage struct {
+	Type    string `json:"type"`
+	Message struct {
+		Role    string `json:"role"`
+		Content string `json:"content"`
+	} `json:"message"`
+	ParentToolUseID *string `json:"parent_tool_use_id"`
+}
+
+// Send gives Claude Code a user message.
+func (p *Process) Send(text string) error {
+	var m userMessage
+	m.Type, m.Message.Role, m.Message.Content = "user", "user", text
+	line, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	_, err = p.stdin.Write(append(line, '\n'))
+	return err
+}
+
+// Close kills Claude Code and its descendants, ends waiting permission
+// prompts, and removes its temporary files. It waits for the process to
+// exit but not for its output to be read, so Message may call it.
+func (p *Process) Close() {
+	p.once.Do(func() {
+		p.stdin.Close()
+		p.tree.Kill()
+		<-p.exited
+		p.cleanup()
+	})
+}
+
+func (p *Process) cleanup() {
+	p.srv.close()
+	if p.dir != "" {
+		os.RemoveAll(p.dir)
+	}
+}
+
+// Message is one line of stream-json output. Which fields are set depends
+// on Type: system (Subtype "init": SessionID), assistant and user (Message),
+// stream_event (Event), result (Subtype, IsError, Result).
+type Message struct {
+	Type      string       `json:"type"`
+	Subtype   string       `json:"subtype"`
+	SessionID string       `json:"session_id"`
+	Message   *Content     `json:"message"`
+	Event     *StreamEvent `json:"event"`
+	IsError   bool         `json:"is_error"`
+	Result    string       `json:"result"`
+	Errors    []string     `json:"errors"`
+	Parent    *string      `json:"parent_tool_use_id"`
+}
+
+// Content is an assistant or user message.
+type Content struct {
+	ID      string          `json:"id"`
+	Content json.RawMessage `json:"content"` // a string, or []Block
+}
+
+// Blocks are the message's content blocks; none if its content is text.
+func (c *Content) Blocks() []Block {
+	var blocks []Block
+	if c != nil {
+		_ = json.Unmarshal(c.Content, &blocks)
+	}
+	return blocks
+}
+
+// Block is a content block: text (Text), thinking (Thinking), tool_use (ID,
+// Name, Input) or tool_result (ToolUseID, Content, IsError).
+type Block struct {
+	Type      string          `json:"type"`
+	Text      string          `json:"text"`
+	Thinking  string          `json:"thinking"`
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Input     json.RawMessage `json:"input"`
+	ToolUseID string          `json:"tool_use_id"`
+	Content   json.RawMessage `json:"content"` // a string, or text blocks
+	IsError   bool            `json:"is_error"`
+}
+
+// ResultText is a tool_result's text.
+func (b Block) ResultText() string {
+	var s string
+	if json.Unmarshal(b.Content, &s) == nil {
+		return s
+	}
+	var parts []Block
+	_ = json.Unmarshal(b.Content, &parts)
+	var texts []string
+	for _, p := range parts {
+		if p.Type == "text" {
+			texts = append(texts, p.Text)
+		}
+	}
+	return strings.Join(texts, "\n")
+}
+
+// StreamEvent is a partial message: message_start (Message.ID) or
+// content_block_delta (Delta).
+type StreamEvent struct {
+	Type    string `json:"type"`
+	Message *struct {
+		ID string `json:"id"`
+	} `json:"message"`
+	Delta *struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	} `json:"delta"`
+}
+
+// tail keeps the last limit bytes written to it.
+type tail struct {
+	mu    sync.Mutex
+	limit int
+	buf   []byte
+}
+
+func (t *tail) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.buf = append(t.buf, p...)
+	if len(t.buf) > t.limit {
+		t.buf = t.buf[len(t.buf)-t.limit:]
+	}
+	return len(p), nil
+}
+
+func (t *tail) String() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return string(t.buf)
+}

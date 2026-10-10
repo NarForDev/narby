@@ -58,6 +58,7 @@ type taskCreateParams struct {
 	Title     string   `json:"title"`
 	Objective string   `json:"objective"`
 	Criteria  []string `json:"criteria"`
+	Provider  string   `json:"provider"` // the agent the task's conversation is with; the default if ""
 }
 
 type taskStartParams struct {
@@ -269,12 +270,20 @@ func (s *supervisor) createTask(p taskCreateParams) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if p.Provider != "" && !slices.ContainsFunc(providers(s.cfg), func(a agent.Provider) bool { return a.Name() == p.Provider }) {
+		return nil, badRequest("unknown provider %q; use codex or claude", p.Provider)
+	}
 	if _, err := s.store.Project(p.Project); err != nil {
 		return nil, fmt.Errorf("repo %d: %w", p.Project, err)
 	}
 	id, err := s.store.CreateTask(p.Project, title, slugify(title), goal, time.Now())
 	if err != nil {
 		return nil, err
+	}
+	if p.Provider != "" { // the session records which agent the task uses
+		if _, err := s.store.Session(id, p.Provider, time.Now()); err != nil {
+			return nil, err
+		}
 	}
 	return s.taskView(id, true)
 }

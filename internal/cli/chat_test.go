@@ -103,7 +103,7 @@ func TestApproveAndDenyFromOtherCommands(t *testing.T) {
 		t.Fatalf("approve: %v %q", err, out)
 	}
 	out := <-done
-	for _, want := range []string{"? Codex asks to run: go test ./...", "because: run the tests", "Answer with `suki approve 1` or `suki deny 1`.", "approval 1 accepted", "exit 0 in 12ms", "│ ok", "Tests pass.", "✓ turn completed"} {
+	for _, want := range []string{"? The agent asks to run: go test ./...", "because: run the tests", "Answer with `suki approve 1` or `suki deny 1`.", "approval 1 accepted", "exit 0 in 12ms", "│ ok", "Tests pass.", "✓ turn completed"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("chat output lacks %q:\n%s", want, out)
 		}
