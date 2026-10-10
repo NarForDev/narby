@@ -85,9 +85,12 @@ func TestSearchIndexesEventsStoredBeforeTheMigration(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "suki.db")
 	s := open(t, path)
 	_, taskID := newTask(t, s)
-	session, err := s.Session(taskID, "codex", now)
+	// As the older build wrote it: today's Session reads columns added later.
+	result, err := s.db.Exec(`INSERT INTO sessions (task_id, provider, created_at) VALUES (?, 'codex', ?)`, taskID, ms(now))
 	must(t, err)
-	_, err = s.AddEvent(session.ID, 0, "message", []byte(`{"text":"written by an older build"}`), now)
+	sessionID, err := result.LastInsertId()
+	must(t, err)
+	_, err = s.AddEvent(sessionID, 0, "message", []byte(`{"text":"written by an older build"}`), now)
 	must(t, err)
 	must(t, s.Close())
 

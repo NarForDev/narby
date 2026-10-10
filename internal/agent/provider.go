@@ -1,6 +1,10 @@
 package agent
 
-import "context"
+import (
+	"context"
+
+	"github.com/NarForDev/suki/internal/store"
+)
 
 // Provider runs turns for one kind of agent, such as Codex.
 type Provider interface {
@@ -9,14 +13,31 @@ type Provider interface {
 	// Open starts the agent for one turn in cwd. What happens during the
 	// turn is reported to h until h.Done is called.
 	Open(ctx context.Context, cwd string, h Handler) (Run, error)
+	// Models lists the models the provider can run now, as the provider
+	// reports them. It returns errors.ErrUnsupported if it cannot tell.
+	Models(ctx context.Context) ([]Model, error)
+}
+
+// Settings choose how a task's turns run; "" leaves the provider's default.
+type Settings = store.Settings
+
+// Model is one model a provider offers, with the settings it accepts.
+type Model struct {
+	ID            string   `json:"id"`   // what Settings.Model names
+	Name          string   `json:"name"` // for people; may equal ID
+	Default       bool     `json:"default,omitempty"`
+	Efforts       []string `json:"efforts,omitempty"` // reasoning efforts it accepts; none if it has no such setting
+	DefaultEffort string   `json:"default_effort,omitempty"`
+	Personalities []string `json:"personalities,omitempty"`
 }
 
 // Run is an agent started for one turn.
 type Run interface {
 	// Begin starts the turn with prompt, continuing the conversation thread
-	// if it is not "". It returns the provider's id for the turn once the
-	// agent has accepted it.
-	Begin(ctx context.Context, thread, prompt string) (turnID string, err error)
+	// if it is not "". The provider applies settings or, if it cannot, fails
+	// rather than silently ignoring one. It returns the provider's id for
+	// the turn once the agent has accepted it.
+	Begin(ctx context.Context, thread, prompt string, settings Settings) (turnID string, err error)
 	// Steer adds text to the running turn.
 	Steer(ctx context.Context, text string) error
 	// Interrupt asks the agent to end the turn; it then reports Done.

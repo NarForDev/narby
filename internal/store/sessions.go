@@ -13,6 +13,22 @@ type Session struct {
 	TaskID   int64  `json:"task_id"`
 	Provider string `json:"provider"`
 	ThreadID string `json:"thread_id"`
+	Settings
+}
+
+// Settings choose how a session's turns run. "" leaves the provider's
+// default; which values are valid depends on the provider and model.
+type Settings struct {
+	Model       string `json:"model"`
+	Effort      string `json:"effort"`
+	Personality string `json:"personality"`
+}
+
+const sessionColumns = `id, task_id, provider, thread_id, model, effort, personality`
+
+func (session *Session) scan(row interface{ Scan(...any) error }) error {
+	return row.Scan(&session.ID, &session.TaskID, &session.Provider, &session.ThreadID,
+		&session.Model, &session.Effort, &session.Personality)
 }
 
 // Event is one stored step of a session: a turn starting, a message, a
@@ -55,8 +71,7 @@ func (s *Store) Session(taskID int64, provider string, now time.Time) (Session, 
 		return Session{}, err
 	}
 	var session Session
-	if err := tx.QueryRow(`SELECT id, task_id, provider, thread_id FROM sessions WHERE task_id = ?`, taskID).
-		Scan(&session.ID, &session.TaskID, &session.Provider, &session.ThreadID); err != nil {
+	if err := session.scan(tx.QueryRow(`SELECT `+sessionColumns+` FROM sessions WHERE task_id = ?`, taskID)); err != nil {
 		return Session{}, err
 	}
 	return session, tx.Commit()
@@ -65,6 +80,13 @@ func (s *Store) Session(taskID int64, provider string, now time.Time) (Session, 
 // SetThread records the provider's conversation id for a session.
 func (s *Store) SetThread(sessionID int64, threadID string) error {
 	_, err := s.db.Exec(`UPDATE sessions SET thread_id = ? WHERE id = ?`, threadID, sessionID)
+	return err
+}
+
+// SetSettings records how a session's next turns run.
+func (s *Store) SetSettings(sessionID int64, settings Settings) error {
+	_, err := s.db.Exec(`UPDATE sessions SET model = ?, effort = ?, personality = ? WHERE id = ?`,
+		settings.Model, settings.Effort, settings.Personality, sessionID)
 	return err
 }
 
@@ -234,8 +256,7 @@ func (s *Store) RecoverTurns(now time.Time) (int, error) {
 // TaskSession returns the task's session, if it has one.
 func (s *Store) TaskSession(taskID int64) (Session, bool, error) {
 	var session Session
-	err := s.db.QueryRow(`SELECT id, task_id, provider, thread_id FROM sessions WHERE task_id = ?`, taskID).
-		Scan(&session.ID, &session.TaskID, &session.Provider, &session.ThreadID)
+	err := session.scan(s.db.QueryRow(`SELECT `+sessionColumns+` FROM sessions WHERE task_id = ?`, taskID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return session, false, nil
 	}
