@@ -12,7 +12,7 @@ The machine-readable source is `internal/roadmap/features.json`. Account integra
 | 4 | Own API keys | Conditional | planned | Local credential profiles for supported provider paths; secure storage and explicit authentication selection. |
 | 5 | Model picker | Conditional | planned | Interactive selector using provider discovery where available; validated configuration otherwise. |
 | 6 | Model/effort presets | Native + conditional | planned | Named presets storing provider, model, supported effort, permissions, and context preferences. |
-| 7 | Import/export presets | Native | planned | Versioned JSON files. Exclude credentials; reject unsupported fields or versions clearly. |
+| 7 | Import/export presets | Native | implemented | Versioned JSON files. Exclude credentials; reject unsupported fields or versions clearly. |
 | 8 | Repository import | Native | planned | Register an existing repository; optionally clone through an explicit command. |
 | 9 | Isolated task workspaces | Native | planned | Each editing task gets a separate working directory. Explain shared external resources. |
 | 10 | Git worktrees + branches | Native | planned | Create, inspect, and manage worktrees and task branches through Git. |

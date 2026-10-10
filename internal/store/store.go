@@ -186,6 +186,15 @@ var migrations = []string{
 	`ALTER TABLE sessions ADD COLUMN model TEXT NOT NULL DEFAULT ''; -- '' is the provider's default
 	ALTER TABLE sessions ADD COLUMN effort TEXT NOT NULL DEFAULT '';
 	ALTER TABLE sessions ADD COLUMN personality TEXT NOT NULL DEFAULT '';`,
+	`CREATE TABLE presets (
+		id          INTEGER PRIMARY KEY,
+		name        TEXT    NOT NULL UNIQUE,
+		provider    TEXT    NOT NULL,
+		model       TEXT    NOT NULL DEFAULT '', -- '' is the provider's default
+		effort      TEXT    NOT NULL DEFAULT '',
+		personality TEXT    NOT NULL DEFAULT '',
+		description TEXT    NOT NULL DEFAULT ''
+	);`,
 }
 
 type Store struct {

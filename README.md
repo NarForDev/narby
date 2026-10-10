@@ -93,6 +93,23 @@ servers from the worktree. `steer` is not supported (use `--queue`), and
 `stop` ends a Claude turn by killing it.
 
 ```sh
+suki preset add deep --provider codex --model gpt-x --effort high --description "hard bugs"
+suki preset list                      # also: preset show <name>, preset rm <name>
+suki task new 1 "Fix login" --preset deep  # the preset's agent and settings
+suki preset apply deep 2              # task 2's next turns use deep; it must use the same agent
+suki preset export -o presets.json    # all presets, or name some; import with --replace to overwrite
+suki preset import presets.json       # validated first; all or nothing
+```
+
+A preset names a provider and the model, effort and personality its turns use;
+empty settings leave the provider's defaults. Where a provider lists its models,
+Suki checks a preset against them. Codex and Claude do not list models or apply
+these settings yet: a turn with settings fails rather than ignoring them, so
+until they do, only presets with empty settings run. Preset files are versioned JSON
+(`{"version": 1, "presets": [...]}`) and hold no credentials; import rejects
+other versions and unknown fields.
+
+```sh
 suki check add 1 test -- go test ./...   # a named command for repo 1, run without a shell
 suki check add 1 lint --timeout 5m -- golangci-lint run
 suki check list 1

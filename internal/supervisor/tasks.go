@@ -59,6 +59,7 @@ type taskCreateParams struct {
 	Objective string   `json:"objective"`
 	Criteria  []string `json:"criteria"`
 	Provider  string   `json:"provider"` // the agent the task's conversation is with; the default if ""
+	Preset    string   `json:"preset"`   // a preset choosing the provider and its settings
 }
 
 type taskStartParams struct {
@@ -270,6 +271,19 @@ func (s *supervisor) createTask(p taskCreateParams) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	var preset store.Preset
+	if p.Preset != "" {
+		if preset, err = s.preset(p.Preset); err != nil {
+			return nil, err
+		}
+		if p.Provider != "" && p.Provider != preset.Provider {
+			return nil, badRequest("preset %s is for %s, not %s", preset.Name, preset.Provider, p.Provider)
+		}
+		if err := s.checkPreset(preset); err != nil {
+			return nil, err
+		}
+		p.Provider = preset.Provider
+	}
 	if p.Provider != "" && !slices.ContainsFunc(providers(s.cfg), func(a agent.Provider) bool { return a.Name() == p.Provider }) {
 		return nil, badRequest("unknown provider %q; use codex or claude", p.Provider)
 	}
@@ -281,8 +295,14 @@ func (s *supervisor) createTask(p taskCreateParams) (any, error) {
 		return nil, err
 	}
 	if p.Provider != "" { // the session records which agent the task uses
-		if _, err := s.store.Session(id, p.Provider, time.Now()); err != nil {
+		session, err := s.store.Session(id, p.Provider, time.Now())
+		if err != nil {
 			return nil, err
+		}
+		if p.Preset != "" {
+			if err := s.store.SetSettings(session.ID, preset.Settings); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return s.taskView(id, true)

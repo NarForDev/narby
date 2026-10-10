@@ -46,7 +46,7 @@
     "name": "Import/export presets",
     "delivery": "Native",
     "description": "Versioned JSON files. Exclude credentials; reject unsupported fields or versions clearly.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 8,

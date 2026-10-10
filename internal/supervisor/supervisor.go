@@ -45,6 +45,9 @@ type Config struct {
 	// Claude is the command that starts Claude Code; nil means
 	// claude.DefaultCommand. Tests substitute a fake.
 	Claude []string
+	// Providers, if not nil, replaces Codex and Claude; the first is the
+	// default. Tests substitute fakes.
+	Providers []agent.Provider
 }
 
 // Status is the "status" response: identity, health, and resource use.
@@ -164,6 +167,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	maps.Copy(s.handlers, s.reviewHandlers())
 	maps.Copy(s.handlers, s.backlogHandlers())
 	maps.Copy(s.handlers, s.scriptHandlers())
+	maps.Copy(s.handlers, s.presetHandlers())
 	runID, err := db.StartRun(os.Getpid(), cfg.Version, s.startedAt)
 	if err != nil {
 		return err
@@ -459,5 +463,8 @@ func lockOwner(dir string) (int, bool, error) {
 
 // providers are the agents tasks can run, the default first.
 func providers(cfg Config) []agent.Provider {
+	if cfg.Providers != nil {
+		return cfg.Providers
+	}
 	return []agent.Provider{agent.Codex(cfg.Codex, cfg.Version), agent.Claude(cfg.Claude)}
 }
