@@ -108,6 +108,13 @@ func TestScriptsOverIPC(t *testing.T) {
 	if missing(task.Workspace.Path) {
 		t.Fatal("worktree removed despite failed cleanup")
 	}
+	// Cleanup does not run when the worktree could not be removed anyway.
+	stray := filepath.Join(task.Workspace.Path, "stray.txt")
+	must(t, os.WriteFile(stray, []byte("x"), 0o600))
+	if err := call(t, dir, "workspace.remove", workspaceRemoveParams{ID: task.ID}, nil); errCode(err) != "dirty" {
+		t.Fatalf("dirty remove: %v", err)
+	}
+	must(t, os.Remove(stray))
 
 	writeConfig(t, c.SharedPath, scriptsConfig)
 	must(t, call(t, dir, "script.list", repoParams{Repo: project.ID}, &scripts))
@@ -132,4 +139,46 @@ func TestStartWithoutScriptsNeedsNoTrust(t *testing.T) {
 		t.Fatalf("untrusted run: %v", err)
 	}
 	must(t, call(t, dir, "workspace.remove", workspaceRemoveParams{ID: task.ID}, nil))
+}
+
+// TestUntrustedCleanupCanBeSkipped: an untrusted cleanup script does not
+// force the user to trust it just to remove a worktree.
+func TestUntrustedCleanupCanBeSkipped(t *testing.T) {
+	dir := stateDir(t)
+	startServing(t, dir)
+	var project ProjectView
+	must(t, call(t, dir, "project.add", projectAddParams{Path: newRepo(t, "")}, &project))
+	writeConfig(t, filepath.Join(project.Root, config.Path), `{"version": 1, "scripts": {"cleanup": {"command": ["git", "tag", "cleanup-ran"]}}}`)
+	var task TaskView
+	must(t, call(t, dir, "task.create", taskCreateParams{Project: project.ID, Title: "Fix"}, &task))
+	must(t, call(t, dir, "task.start", taskStartParams{ID: task.ID}, &task))
+	if err := call(t, dir, "workspace.remove", workspaceRemoveParams{ID: task.ID}, nil); errCode(err) != "untrusted" || !strings.Contains(err.Error(), "--skip-cleanup") {
+		t.Fatalf("untrusted remove: %v", err)
+	}
+	must(t, call(t, dir, "workspace.remove", workspaceRemoveParams{ID: task.ID, SkipCleanup: true}, nil))
+	if got := tags(t, project.Root); got != "" || !missing(task.Workspace.Path) {
+		t.Fatalf("after remove, tags %q", got)
+	}
+}
+
+// TestScriptDirStaysInTheWorktree: the agent can turn a script's directory
+// into a symlink; the script must not then run elsewhere.
+func TestScriptDirStaysInTheWorktree(t *testing.T) {
+	dir := stateDir(t)
+	startServing(t, dir)
+	var project ProjectView
+	must(t, call(t, dir, "project.add", projectAddParams{Path: newRepo(t, "")}, &project))
+	writeConfig(t, filepath.Join(project.Root, config.Path), `{"version": 1, "scripts": {"where": {"command": ["git", "status"], "dir": "sub"}}}`)
+	var task TaskView
+	must(t, call(t, dir, "task.create", taskCreateParams{Project: project.ID, Title: "Fix"}, &task))
+	must(t, call(t, dir, "task.start", taskStartParams{ID: task.ID}, &task))
+	var scripts RepoScripts
+	must(t, call(t, dir, "script.list", repoParams{Repo: project.ID}, &scripts))
+	must(t, call(t, dir, "script.trust", scriptTrustParams{Repo: project.ID, Digest: scripts.Digest}, nil))
+	if err := os.Symlink(t.TempDir(), filepath.Join(task.Workspace.Path, "sub")); err != nil {
+		t.Skipf("no symlinks here: %v", err)
+	}
+	if _, err := runScript(t, dir, scriptRunParams{Task: task.ID, Name: "where"}); errCode(err) != "script_failed" || !strings.Contains(err.Error(), "outside the worktree") {
+		t.Fatalf("escaping dir: %v", err)
+	}
 }

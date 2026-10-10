@@ -214,16 +214,17 @@ func taskCommand(version string) *cobra.Command {
 
 func workspaceCommand(version string) *cobra.Command {
 	ws := &cobra.Command{Use: "workspace", Short: "Manage task worktrees", Args: cobra.NoArgs}
-	var discardIgnored bool
+	var discardIgnored, skipCleanup bool
 	ws.AddCommand(command{
 		use: "remove <task-id>", short: "Remove a task's clean worktree; its branch is kept", args: cobra.ExactArgs(1),
 		timeout: gitTimeout, method: "workspace.remove", result: newTask,
 		flags: func(cmd *cobra.Command) {
 			cmd.Flags().BoolVar(&discardIgnored, "discard-ignored", false, "Also delete gitignored files (such as .env or build output)")
+			cmd.Flags().BoolVar(&skipCleanup, "skip-cleanup", false, "Do not run the repository's cleanup script")
 		},
 		params: func(args []string) (any, error) {
 			id, err := parseID("task", args[0])
-			return map[string]any{"id": id, "discard_ignored": discardIgnored}, err
+			return map[string]any{"id": id, "discard_ignored": discardIgnored, "skip_cleanup": skipCleanup}, err
 		},
 		print: printLine("Removed the worktree for task %d; branch %s is kept", func(r any) []any {
 			t := r.(*supervisor.TaskView)

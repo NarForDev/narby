@@ -146,6 +146,10 @@ func (s *supervisor) execScript(task store.Task, name string, script config.Scri
 	if err != nil {
 		return ScriptRun{}, err
 	}
+	dir, err := scriptDir(w.Path, script.Dir)
+	if err != nil {
+		return ScriptRun{}, err
+	}
 	environ := os.Environ()
 	for k, v := range env {
 		environ = append(environ, k+"="+v)
@@ -154,12 +158,29 @@ func (s *supervisor) execScript(task store.Task, name string, script config.Scri
 		"SUKI_TASK="+strconv.FormatInt(task.ID, 10), "SUKI_REPO="+strconv.FormatInt(task.ProjectID, 10),
 		"SUKI_REPO_ROOT="+task.ProjectRoot, "SUKI_WORKTREE="+w.Path)
 	result := scripts.Run(s.ops, scripts.Command{
-		Argv: script.Command, Dir: filepath.Join(w.Path, script.Dir), Env: environ, Timeout: script.TimeoutDuration(),
+		Argv: script.Command, Dir: dir, Env: environ, Timeout: script.TimeoutDuration(),
 	})
 	return ScriptRun{
 		Task: task.ID, Script: name, State: result.State, ExitCode: result.ExitCode,
 		Output: result.Output, DurationMS: result.Duration.Milliseconds(),
 	}, nil
+}
+
+// scriptDir resolves a script's directory in the worktree. The agent can
+// replace it with a symlink, so the real path must stay in the worktree.
+func scriptDir(worktree, dir string) (string, error) {
+	root, err := filepath.EvalSymlinks(worktree)
+	if err != nil {
+		return "", err
+	}
+	real, err := filepath.EvalSymlinks(filepath.Join(root, dir))
+	if err != nil {
+		return "", ipc.Errorf("script_failed", "the script's directory %s: %v", dir, err)
+	}
+	if rel, err := filepath.Rel(root, real); err != nil || !filepath.IsLocal(rel) && rel != "." {
+		return "", ipc.Errorf("script_failed", "the script's directory %s leads outside the worktree", dir)
+	}
+	return real, nil
 }
 
 // runScript runs a named script in the task's worktree and streams its

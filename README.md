@@ -117,8 +117,9 @@ suki run 1 seed                       # run a script in task 1's worktree
 ```
 
 `setup` runs after `task start` creates the worktree and `cleanup` before
-`workspace remove` removes it (each at most 10 minutes); a failed cleanup keeps
-the worktree. Scripts run like checks: without a shell, in the worktree, with
+`workspace remove` removes it (each at most 10 minutes), only once the worktree
+can be removed; a failed cleanup keeps the worktree, and `--skip-cleanup`
+removes it without running cleanup. Scripts run like checks: without a shell, in the worktree, with
 your privileges, plus the configured env and `SUKI_TASK`, `SUKI_REPO`,
 `SUKI_REPO_ROOT` and `SUKI_WORKTREE`. They arrive with the repository, so none
 run until you trust them, and any change to them or the shared env needs
