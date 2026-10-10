@@ -75,7 +75,7 @@ func TestManagerRunsAnyProvider(t *testing.T) {
 func TestNoTurnStartsAfterClose(t *testing.T) {
 	e := setup(t, codextest.Options{})
 	p := &fakeProvider{}
-	e.m.cfg.Provider = p
+	e.m.cfg.Providers = []Provider{p}
 	e.m.Close()
 	if _, err := e.m.Start(e.task, e.cwd, "too late"); !errors.Is(err, ErrConflict) {
 		t.Fatalf("started after Close: %v", err)
