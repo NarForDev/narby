@@ -129,7 +129,7 @@ func repoCommand(version string) *cobra.Command {
 
 func taskCommand(version string) *cobra.Command {
 	task := &cobra.Command{Use: "task", Short: "Plan tasks and start them in isolated worktrees", Args: cobra.NoArgs}
-	var objective, base, provider string
+	var objective, base, provider, preset string
 	var criteria []string
 	var archived bool
 	var label, sortBy string
@@ -145,12 +145,13 @@ func taskCommand(version string) *cobra.Command {
 			flags: func(cmd *cobra.Command) {
 				goalFlags(cmd)
 				cmd.Flags().StringVar(&provider, "provider", "", "The agent the task works with: codex (default), claude or ollama")
+				cmd.Flags().StringVar(&preset, "preset", "", "A preset choosing the agent and its settings (not with --model, --effort or --personality)")
 				settings.add(cmd, "; the provider's default if not given")
 			},
 			params: func(args []string) (any, error) {
 				repo, err := parseID("repo", args[0])
 				return map[string]any{"project": repo, "title": args[1], "objective": objective, "criteria": criteria, "provider": provider,
-					"model": settings.model, "effort": settings.effort, "personality": settings.personality}, err
+					"preset": preset, "model": settings.model, "effort": settings.effort, "personality": settings.personality}, err
 			},
 			print: printLine("Created task %d in the backlog: %s", func(r any) []any {
 				t := r.(*supervisor.TaskView)

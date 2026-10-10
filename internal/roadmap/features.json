@@ -39,14 +39,14 @@
     "name": "Model/effort presets",
     "delivery": "Native + conditional",
     "description": "Named presets storing provider, model, supported effort, permissions, and context preferences.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 7,
     "name": "Import/export presets",
     "delivery": "Native",
     "description": "Versioned JSON files. Exclude credentials; reject unsupported fields or versions clearly.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 8,

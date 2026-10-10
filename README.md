@@ -147,6 +147,23 @@ is not supported (use `--queue`); `stop` ends the turn at once. Ollama
 contents and command output to ollama.com.
 
 ```sh
+suki preset add deep --provider codex --model gpt-5 --effort high --description "hard bugs"
+suki preset list                      # also: preset show <name>, preset rm <name>
+suki task new 1 "Fix login" --preset deep  # the preset's agent and settings (not with --model/--effort)
+suki preset apply deep 2              # task 2's next turns use deep; it must use the same agent
+suki preset export -o presets.json    # all presets, or name some; import with --replace to overwrite
+suki preset import presets.json       # validated first; all or nothing
+```
+
+A preset names a provider and the model, effort and personality its turns use;
+empty settings leave the provider's defaults. Presets are checked like
+`suki task set`: against the provider's model list where it has one. Applying
+a preset changes the task's settings from its next turn. Presets do not yet
+hold permissions or context preferences. Preset files are versioned JSON
+(`{"version": 1, "presets": [...]}`) and hold no credentials; import rejects
+other versions and unknown fields.
+
+```sh
 suki check add 1 test -- go test ./...   # a named command for repo 1, run without a shell
 suki check add 1 lint --timeout 5m -- golangci-lint run
 suki check list 1

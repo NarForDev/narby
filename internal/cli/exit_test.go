@@ -64,6 +64,7 @@ func TestCommandsExitWithDocumentedCodes(t *testing.T) {
 // Commands without --json, and why. Every other command must offer it.
 var withoutJSON = map[string]string{
 	"suki export":          "--format json or ndjson",
+	"suki preset export":   "always writes JSON",
 	"suki supervisor run":  "runs in the foreground until stopped",
 	"suki supervisor stop": "its only result is the exit code",
 	"suki version":         "plain text is the contract",

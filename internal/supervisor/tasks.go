@@ -60,6 +60,7 @@ type taskCreateParams struct {
 	Objective      string   `json:"objective"`
 	Criteria       []string `json:"criteria"`
 	Provider       string   `json:"provider"` // the agent the task's conversation is with; the default if ""
+	Preset         string   `json:"preset"`   // a preset choosing the provider and settings instead
 	agent.Settings          // for the task's turns; checked against the provider
 }
 
@@ -272,6 +273,19 @@ func (s *supervisor) createTask(p taskCreateParams) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if p.Preset != "" {
+		preset, err := s.preset(p.Preset)
+		if err != nil {
+			return nil, err
+		}
+		if p.Provider != "" && p.Provider != preset.Provider {
+			return nil, badRequest("preset %s is for %s, not %s", preset.Name, preset.Provider, p.Provider)
+		}
+		if p.Settings != (agent.Settings{}) {
+			return nil, badRequest("--preset sets the model, effort and personality; give them without it, or change them later with `suki task set`")
+		}
+		p.Provider, p.Settings = preset.Provider, preset.Settings
+	}
 	provider := providers(s.cfg)[0]
 	if p.Provider != "" {
 		i := slices.IndexFunc(providers(s.cfg), func(a agent.Provider) bool { return a.Name() == p.Provider })
@@ -287,19 +301,15 @@ func (s *supervisor) createTask(p taskCreateParams) (any, error) {
 	if _, err := s.store.Project(p.Project); err != nil {
 		return nil, fmt.Errorf("repo %d: %w", p.Project, err)
 	}
-	id, err := s.store.CreateTask(p.Project, title, slugify(title), goal, time.Now())
+	// The session records which agent the task uses and its settings; with
+	// neither chosen, the first turn starts it with the defaults.
+	session := ""
+	if p.Provider != "" || settings != (agent.Settings{}) {
+		session = provider.Name()
+	}
+	id, err := s.store.CreateTaskWithSession(p.Project, title, slugify(title), goal, session, settings, time.Now())
 	if err != nil {
 		return nil, err
-	}
-	if p.Provider != "" { // the session records which agent the task uses
-		if _, err := s.store.Session(id, p.Provider, time.Now()); err != nil {
-			return nil, err
-		}
-	}
-	if settings != (agent.Settings{}) {
-		if err := s.agents.SetSettings(id, settings); err != nil {
-			return nil, err
-		}
 	}
 	return s.taskView(id, true)
 }
