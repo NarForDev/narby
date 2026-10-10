@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/NarForDev/suki/internal/claude"
 )
@@ -36,17 +37,18 @@ type claudeRun struct {
 	cwd     string
 	h       Handler
 
-	mu       sync.Mutex
-	proc     *claude.Process
-	closed   bool
-	prompt   string
-	resume   string                  // the session being continued, if any
-	started  bool                    // Claude Code reported its session
-	message  string                  // id of the message being streamed
-	tools    map[string]claude.Block // tool_use id -> the call
-	declined map[string]bool         // tool_use ids the user refused
-	waiting  map[string]chan string  // approval key -> the user's decision
-	next     int
+	mu        sync.Mutex
+	proc      *claude.Process
+	closed    bool
+	prompt    string
+	resume    string                  // the session being continued, if any
+	started   bool                    // Claude Code reported its session
+	keySource string                  // its apiKeySource, as reported
+	message   string                  // id of the message being streamed
+	tools     map[string]claude.Block // tool_use id -> the call
+	declined  map[string]bool         // tool_use ids the user refused
+	waiting   map[string]chan string  // approval key -> the user's decision
+	next      int
 }
 
 func (r *claudeRun) Begin(_ context.Context, thread, prompt string, settings Settings) (string, error) {
@@ -116,6 +118,7 @@ func (r *claudeRun) onMessage(m claude.Message) {
 		}
 		r.mu.Lock()
 		r.started = true
+		r.keySource = m.APIKeySource
 		changed := m.SessionID != r.resume
 		r.mu.Unlock()
 		if changed {
@@ -145,7 +148,21 @@ func (r *claudeRun) onMessage(m claude.Message) {
 				r.toolResult(b)
 			}
 		}
+	case "rate_limit_event":
+		if l := m.RateLimit; l != nil && l.Status != "allowed" {
+			r.h.Event("notice", map[string]string{"text": rateLimitText(*l)})
+		}
 	case "result":
+		if m.Usage != nil || m.TotalCostUSD != nil {
+			r.mu.Lock()
+			u := Usage{Auth: r.keySource, SessionCostUSD: m.TotalCostUSD}
+			r.mu.Unlock()
+			if t := m.Usage; t != nil {
+				u.InputTokens = t.InputTokens + t.CacheReadInputTokens + t.CacheCreationInputTokens
+				u.CachedInputTokens, u.OutputTokens = t.CacheReadInputTokens, t.OutputTokens
+			}
+			r.h.Event("usage", u)
+		}
 		if !m.IsError && m.Subtype == "success" {
 			r.h.Done("completed", "")
 			return
@@ -159,6 +176,21 @@ func (r *claudeRun) onMessage(m claude.Message) {
 		}
 		r.h.Done("failed", message)
 	}
+}
+
+// rateLimitText describes a usage limit with only what Claude Code reported.
+func rateLimitText(l claude.RateLimitInfo) string {
+	text := "Claude Code reports a usage limit warning"
+	if l.Status == "rejected" {
+		text = "Claude Code reports that a usage limit was reached"
+	}
+	if l.Utilization != nil {
+		text += fmt.Sprintf(": %.0f%% used", *l.Utilization*100)
+	}
+	if l.ResetsAt != nil {
+		text += ", resets " + time.Unix(*l.ResetsAt, 0).Local().Format("Jan 2 15:04")
+	}
+	return text + "."
 }
 
 // toolInput is the input of the tools Suki shows in detail.

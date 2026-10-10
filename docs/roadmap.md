@@ -75,7 +75,7 @@ The machine-readable source is `internal/roadmap/features.json`. Account integra
 | 67 | Themes/focus mode | Native | planned | Terminal color themes, reduced-motion preferences, and focused conversation views. |
 | 68 | Notifications/sounds | Native + OS integration | planned | Attention indicators; optional OS notifications and sound where supported. |
 | 69 | Diagnostics/resource monitoring | Native | planned | Runtime versions, process state, CPU/memory signals, errors, and local diagnostic export. |
-| 70 | Provider usage/limits | Conditional | planned | Display reported values; distinguish estimates and unavailable information. |
+| 70 | Provider usage/limits | Conditional | implemented | Display reported values; distinguish estimates and unavailable information. |
 | 71 | Scheduled routines | Native with background execution | planned | Persist schedules and execute through a local supervisor or OS scheduler. |
 | 72 | GitHub-triggered local polling | Native + integration | planned | Poll with the user’s credentials; deduplicate events and handle rate limits. |
 | 73 | CLI/JSON automation | Native | implemented | Stable commands, JSON results, NDJSON events, documented exit codes. |

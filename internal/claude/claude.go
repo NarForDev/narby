@@ -187,8 +187,9 @@ func (p *Process) cleanup() {
 }
 
 // Message is one line of stream-json output. Which fields are set depends
-// on Type: system (Subtype "init": SessionID), assistant and user (Message),
-// stream_event (Event), result (Subtype, IsError, Result).
+// on Type: system (Subtype "init": SessionID, APIKeySource), assistant and
+// user (Message), stream_event (Event), result (Subtype, IsError, Result,
+// Usage, TotalCostUSD).
 type Message struct {
 	Type      string       `json:"type"`
 	Subtype   string       `json:"subtype"`
@@ -199,6 +200,35 @@ type Message struct {
 	Result    string       `json:"result"`
 	Errors    []string     `json:"errors"`
 	Parent    *string      `json:"parent_tool_use_id"`
+	// APIKeySource is where the session's API key came from: "none" (no
+	// key: a claude.ai login, a bearer token or a cloud provider),
+	// "ANTHROPIC_API_KEY", "apiKeyHelper" or "/login managed key".
+	APIKeySource string `json:"apiKeySource"`
+	// Usage is the turn's tokens in the main agent loop.
+	Usage *Usage `json:"usage"`
+	// TotalCostUSD is Claude Code's estimate of the conversation's cost so
+	// far, including earlier runs it resumed.
+	TotalCostUSD *float64 `json:"total_cost_usd"`
+	// RateLimit is set on a rate_limit_event.
+	RateLimit *RateLimitInfo `json:"rate_limit_info"`
+}
+
+// RateLimitInfo is a subscription usage limit Claude Code ran into.
+// Status is "allowed", "allowed_warning" or "rejected"; ResetsAt is Unix
+// seconds and Utilization a fraction, when reported.
+type RateLimitInfo struct {
+	Status      string   `json:"status"`
+	ResetsAt    *int64   `json:"resetsAt"`
+	Utilization *float64 `json:"utilization"`
+}
+
+// Usage is the Anthropic API's token count. InputTokens excludes the two
+// cache counts.
+type Usage struct {
+	InputTokens              int64 `json:"input_tokens"`
+	OutputTokens             int64 `json:"output_tokens"`
+	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
+	CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
 }
 
 // Content is an assistant or user message.

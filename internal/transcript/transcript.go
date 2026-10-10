@@ -54,6 +54,24 @@ type Data struct {
 	State      string `json:"state"`
 	Error      string `json:"error"`
 	Message    string `json:"message"`
+	// usage
+	InputTokens       int64    `json:"input_tokens"`
+	CachedInputTokens int64    `json:"cached_input_tokens"`
+	OutputTokens      int64    `json:"output_tokens"`
+	SessionCostUSD    *float64 `json:"session_cost_usd"`
+}
+
+// UsageText summarizes a usage event in one short line.
+func UsageText(d Data) string {
+	s := fmt.Sprintf("%d tokens in", d.InputTokens)
+	if d.CachedInputTokens > 0 {
+		s += fmt.Sprintf(" (%d cached)", d.CachedInputTokens)
+	}
+	s += fmt.Sprintf(", %d out", d.OutputTokens)
+	if d.SessionCostUSD != nil {
+		s += fmt.Sprintf(" · conversation ≈ $%.4f (Claude Code's estimate)", *d.SessionCostUSD)
+	}
+	return s
 }
 
 // Decode reads an event's payload.
@@ -151,6 +169,8 @@ func Format(e store.Event) ([]Line, error) {
 		}
 	case "approval.decided":
 		add(Plain, "  approval %d %s", d.ApprovalID, d.State)
+	case "usage":
+		add(Plain, "  %s", UsageText(d))
 	case "turn.completed":
 		switch d.State {
 		case "completed":

@@ -42,6 +42,8 @@ var schemaTypes = map[string]any{
 	"v2/TurnCompletedNotification.json":            TurnNotification{},
 	"v2/ErrorNotification.json":                    ErrorNotification{},
 	"v2/ServerRequestResolvedNotification.json":    RequestResolved{},
+	"v2/ThreadTokenUsageUpdatedNotification.json":  TokenUsageNotification{},
+	"v2/GetAccountRateLimitsResponse.json":         RateLimits{},
 	"CommandExecutionRequestApprovalParams.json":   CommandApproval{},
 	"CommandExecutionRequestApprovalResponse.json": ApprovalDecision{},
 	"FileChangeRequestApprovalParams.json":         FileChangeApproval{},
@@ -52,6 +54,7 @@ var schemaTypes = map[string]any{
 var usedMethods = []string{
 	"request initialize", "request account/read", "request account/login/start", "request account/logout",
 	"request thread/start", "request thread/resume", "request turn/start", "request turn/interrupt", "request turn/steer", "request windowsSandbox/readiness",
+	"request account/rateLimits/read", "notification thread/tokenUsage/updated",
 	"client-notification initialized", "notification account/login/completed",
 	"notification item/started", "notification item/completed", "notification item/agentMessage/delta",
 	"notification turn/completed", "notification error", "notification serverRequest/resolved",

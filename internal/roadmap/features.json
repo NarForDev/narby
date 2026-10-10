@@ -487,7 +487,7 @@
     "name": "Provider usage/limits",
     "delivery": "Conditional",
     "description": "Display reported values; distinguish estimates and unavailable information.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 71,

@@ -4,7 +4,7 @@
 //
 // A turn follows a script chosen by words in its prompt:
 //
-//	(default)  streams a message, reports a web search, completes
+//	(default)  streams a message, reports a web search and token usage, completes
 //	"run"      asks to approve `go test ./...`, then runs it or not
 //	"edit"     asks to approve a change to main.go
 //	"resolve"  asks to approve a command, then withdraws the request
@@ -200,12 +200,27 @@ func (f *fake) handle(m message) {
 		})
 	case "account/read":
 		var account any
-		if data, _ := os.ReadFile(f.opts.StateFile); string(data) == "signed-in" {
+		data, _ := os.ReadFile(f.opts.StateFile)
+		switch {
+		case string(data) == "signed-in":
 			account = map[string]any{"type": "chatgpt", "email": "dev@example.test", "planType": "plus"}
+		case strings.HasPrefix(string(data), "apikey:"):
+			account = map[string]any{"type": "apiKey"}
 		}
 		f.reply(m.ID, map[string]any{"account": account, "requiresOpenaiAuth": true})
 	case "account/login/start":
 		f.login(m)
+	case "account/rateLimits/read":
+		if data, _ := os.ReadFile(f.opts.StateFile); string(data) != "signed-in" {
+			f.send(map[string]any{"id": m.ID, "error": map[string]any{"code": -32600, "message": "chatgpt authentication required to read rate limits"}})
+			return
+		}
+		window := func(used, mins int, resets int64) map[string]any {
+			return map[string]any{"usedPercent": used, "windowDurationMins": mins, "resetsAt": resets}
+		}
+		codexLimit := map[string]any{"limitId": "codex", "limitName": nil, "planType": "plus",
+			"primary": window(42, 300, 1893456000), "secondary": window(7, 10080, 1893888000)}
+		f.reply(m.ID, map[string]any{"rateLimits": codexLimit, "rateLimitsByLimitId": map[string]any{"codex": codexLimit}})
 	case "account/logout":
 		_ = os.Remove(f.opts.StateFile)
 		f.reply(m.ID, map[string]any{})
@@ -281,9 +296,16 @@ func (f *fake) handle(m message) {
 
 func (f *fake) login(m message) {
 	var p struct {
-		Type string `json:"type"`
+		Type   string `json:"type"`
+		APIKey string `json:"apiKey"`
 	}
 	_ = json.Unmarshal(m.Params, &p)
+	if p.Type == "apiKey" { // Codex stores the key and replies at once
+		_ = os.WriteFile(f.opts.StateFile, []byte("apikey:"+p.APIKey), 0o600)
+		f.reply(m.ID, map[string]any{"type": "apiKey"})
+		f.notify("account/login/completed", map[string]any{"loginId": nil, "success": true, "error": nil})
+		return
+	}
 	id := fmt.Sprintf("login-%d", os.Getpid()) // unique, as Codex's are
 	login := map[string]any{"type": p.Type, "loginId": id}
 	if p.Type == "chatgptDeviceCode" {
@@ -326,6 +348,17 @@ func (f *fake) complete(turn, status, errMessage string) {
 		t["error"] = map[string]any{"message": errMessage}
 	}
 	f.notify("turn/completed", map[string]any{"threadId": f.thread, "turn": t})
+}
+
+func usage(input, cached, output int) map[string]any {
+	return map[string]any{"inputTokens": input, "cachedInputTokens": cached, "outputTokens": output,
+		"reasoningOutputTokens": 0, "totalTokens": input + output}
+}
+
+// tokens reports a model request's usage and the thread's total.
+func (f *fake) tokens(turn string, last, total map[string]any) {
+	f.notify("thread/tokenUsage/updated", map[string]any{"threadId": f.thread, "turnId": turn,
+		"tokenUsage": map[string]any{"last": last, "total": total, "modelContextWindow": 200000}})
 }
 
 func decision(result json.RawMessage) string {
@@ -406,6 +439,10 @@ func (f *fake) runTurn(turn, prompt, cwd string, interrupt <-chan struct{}) {
 	default:
 		f.message("Hello from fake codex.")
 		f.item("item/completed", map[string]any{"type": "webSearch", "id": "ws-1", "query": "golang worktrees"})
+		// Two model requests, on a thread that had used 1000/800/50 tokens
+		// before this turn: the turn used 150 input (30 cached), 15 output.
+		f.tokens(turn, usage(100, 20, 10), usage(1100, 820, 60))
+		f.tokens(turn, usage(50, 10, 5), usage(1150, 830, 65))
 	}
 	f.complete(turn, "completed", "")
 }

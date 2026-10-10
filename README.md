@@ -47,13 +47,19 @@ suki workspace remove 1               # remove a clean worktree; the branch is k
 ```
 
 ```sh
-suki codex status                     # Codex version and signed-in account
+suki codex status                     # Codex version, signed-in account, ChatGPT usage limits
 suki codex login                      # sign in with ChatGPT in your browser (--device-code elsewhere)
+op read op://dev/openai/key | suki codex login --with-api-key   # or type it, unechoed, at a terminal
 suki codex logout
 ```
 
 Codex runs the sign-in and stores the credentials; Suki only sees the account
-type, plan and email that Codex reports.
+type, plan and email that Codex reports. With `--with-api-key`, Suki reads the
+key from stdin (never a flag or an environment dump) and passes it to Codex's own
+API-key sign-in through the local supervisor; Codex stores it, Suki keeps no
+copy, and Codex does not check the key until a turn uses it. `codex status` then
+says "signed in with an API key". For a ChatGPT sign-in it also shows the usage
+limits Codex reports: percent used of each window and when it resets.
 
 ```sh
 suki chat 1 "add a test for the login timeout"   # Codex works in task 1's worktree; output streams
@@ -91,6 +97,27 @@ never reads. It reads freely but asks through Suki's approvals before running
 commands or changing files. Only your user settings load, not hooks or MCP
 servers from the worktree. `steer` is not supported (use `--queue`), and
 `stop` ends a Claude turn by killing it.
+
+`claude -p` inherits the supervisor's environment, so if `ANTHROPIC_API_KEY` is
+set there, Claude Code bills that key instead of your subscription. Suki keeps
+no key of its own. `suki claude status` says whether `ANTHROPIC_API_KEY` (or a
+credential Claude Code prefers over it, `ANTHROPIC_AUTH_TOKEN` or a cloud
+provider) is set, never its value, and does not claim the key works. Restart the
+supervisor (`suki supervisor stop`) after changing the environment.
+
+```sh
+suki usage                            # tokens per task and provider; --json
+suki usage 1                          # one task
+```
+
+After each turn Suki stores the usage the provider reported as a `usage` event,
+which `chat`, the TUI and exports show as one line (`150 tokens in (30 cached),
+15 out`). Rows stay apart by how the provider said the turn was signed in: Codex's
+account type and plan, or Claude Code's `apiKeySource` (`none` means no API key;
+Suki does not guess which login). Input counts every input token, cached ones
+included. Claude Code's cost is its own estimate for the whole conversation so
+far, not a bill, and is shown as reported, never summed. A Claude Code usage
+limit warning appears in the conversation as a notice.
 
 ```sh
 suki check add 1 test -- go test ./...   # a named command for repo 1, run without a shell
