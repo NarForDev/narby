@@ -143,7 +143,7 @@ func taskCommand(version string) *cobra.Command {
 			timeout: quickTimeout, method: "task.create", result: newTask,
 			flags: func(cmd *cobra.Command) {
 				goalFlags(cmd)
-				cmd.Flags().StringVar(&provider, "provider", "", "The agent the task works with: codex (default) or claude")
+				cmd.Flags().StringVar(&provider, "provider", "", "The agent the task works with: codex (default), claude or ollama")
 			},
 			params: func(args []string) (any, error) {
 				repo, err := parseID("repo", args[0])

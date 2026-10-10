@@ -1,0 +1,513 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/NarForDev/suki/internal/ollama"
+	"github.com/NarForDev/suki/internal/store"
+)
+
+const fakeCommand = "suki-fake-command"
+
+// fakeCommandMain makes the test binary, run as [binary fakeCommand code],
+// print a line and exit with code: a command for run_command tests.
+func fakeCommandMain() {
+	if len(os.Args) == 3 && os.Args[1] == fakeCommand {
+		code, _ := strconv.Atoi(os.Args[2])
+		fmt.Println("fake output")
+		os.Exit(code)
+	}
+}
+
+// fakeOllama is a scripted Ollama server. script answers the round'th chat
+// request of the test (from 0) by writing chunks.
+type fakeOllama struct {
+	srv    *httptest.Server
+	models []string
+	script func(w http.ResponseWriter, r *http.Request, round int, req ollama.ChatRequest)
+
+	mu       sync.Mutex
+	requests []ollama.ChatRequest
+}
+
+func newFakeOllama(t *testing.T, script func(w http.ResponseWriter, r *http.Request, round int, req ollama.ChatRequest)) *fakeOllama {
+	f := &fakeOllama{models: []string{"llama3.2:latest", "qwen3:8b"}, script: script}
+	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/tags":
+			var list []map[string]string
+			for _, m := range f.models {
+				list = append(list, map[string]string{"name": m, "model": m})
+			}
+			json.NewEncoder(w).Encode(map[string]any{"models": list})
+		case "/api/chat":
+			var req ollama.ChatRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				http.Error(w, `{"error":"bad json"}`, http.StatusBadRequest)
+				return
+			}
+			f.mu.Lock()
+			round := len(f.requests)
+			f.requests = append(f.requests, req)
+			f.mu.Unlock()
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			f.script(w, r, round, req)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(f.srv.Close)
+	return f
+}
+
+func (f *fakeOllama) request(t *testing.T, i int) ollama.ChatRequest {
+	t.Helper()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if i >= len(f.requests) {
+		t.Fatalf("only %d requests", len(f.requests))
+	}
+	return f.requests[i]
+}
+
+// toolResults are the tool messages of the request, in order.
+func (f *fakeOllama) toolResults(t *testing.T, i int) []string {
+	t.Helper()
+	var out []string
+	for _, m := range f.request(t, i).Messages {
+		if m.Role == "tool" {
+			out = append(out, m.Content)
+		}
+	}
+	return out
+}
+
+func send(w http.ResponseWriter, chunks ...any) {
+	for _, c := range chunks {
+		data, _ := json.Marshal(c)
+		w.Write(append(data, '\n'))
+		w.(http.Flusher).Flush()
+	}
+}
+
+func say(text string) any {
+	return map[string]any{"model": "llama3.2", "message": map[string]any{"role": "assistant", "content": text}, "done": false}
+}
+
+func finished() any {
+	return map[string]any{"message": map[string]any{"role": "assistant", "content": ""}, "done": true, "done_reason": "stop"}
+}
+
+func callTool(name string, args any) any {
+	return map[string]any{"message": map[string]any{"role": "assistant", "content": "",
+		"tool_calls": []any{map[string]any{"function": map[string]any{"index": 0, "name": name, "arguments": args}}}}, "done": false}
+}
+
+// toolsThen answers round i with calls[i] and, after the calls, with text.
+func toolsThen(text string, calls ...any) func(http.ResponseWriter, *http.Request, int, ollama.ChatRequest) {
+	return func(w http.ResponseWriter, _ *http.Request, round int, _ ollama.ChatRequest) {
+		if round < len(calls) {
+			send(w, calls[round], finished())
+			return
+		}
+		send(w, say(text), finished())
+	}
+}
+
+// setupOllama is setup with Ollama as the only provider, its model chosen.
+func setupOllama(t *testing.T, f *fakeOllama, settings Settings) *env {
+	e := setupEnv(t)
+	e.m.cfg.Providers = []Provider{Ollama(f.srv.URL, filepath.Join(t.TempDir(), "ollama"))}
+	must(t, e.m.SetSettings(e.task, settings))
+	return e
+}
+
+func setupEnv(t *testing.T) *env {
+	t.Helper()
+	st, err := store.Open(filepath.Join(t.TempDir(), "suki.db"))
+	must(t, err)
+	e := &env{store: st, cwd: t.TempDir()}
+	p, err := st.AddProject("repo", e.cwd, time.Now())
+	must(t, err)
+	e.task, err = st.CreateTask(p.ID, "Fix", "fix", store.Goal{}, time.Now())
+	must(t, err)
+	ops, cancel := context.WithCancel(context.Background())
+	e.cancel = cancel
+	e.m = New(Config{Store: st, Ops: ops, Track: func() func() { e.busy.Add(1); return func() { e.busy.Add(-1) } }})
+	t.Cleanup(func() { cancel(); e.m.Wait(); st.Close() })
+	return e
+}
+
+var llama = Settings{Model: "llama3.2"}
+
+func lastError(t *testing.T, events []store.Event) string {
+	return field[string](t, events[len(events)-1], "error")
+}
+
+func TestOllamaTurnStreamsAndContinuesItsConversation(t *testing.T) {
+	f := newFakeOllama(t, func(w http.ResponseWriter, _ *http.Request, round int, _ ollama.ChatRequest) {
+		send(w, say("Hel"), say("lo"), finished())
+	})
+	e := setupOllama(t, f, llama)
+	events := e.turn(t, "hello", nil)
+	if got := types(events); got != "turn.started delta delta message turn.completed" || outcome(t, events) != "completed" {
+		t.Fatalf("events: %s", got)
+	}
+	if msg, _ := find(events, "message"); field[string](t, msg, "text") != "Hello" {
+		t.Fatalf("message: %s", msg.Data)
+	}
+	rec, err := e.store.Session(e.task, "ollama", time.Now())
+	if err != nil || rec.Provider != "ollama" || !ollamaThread.MatchString(rec.ThreadID) {
+		t.Fatalf("session %+v %v", rec, err)
+	}
+	req := f.request(t, 0)
+	if req.Model != "llama3.2" || !req.Stream || len(req.Tools) != 4 || req.Messages[0].Role != "system" || req.Messages[1].Content != "hello" {
+		t.Fatalf("request: %+v", req)
+	}
+
+	if outcome(t, e.turn(t, "again", nil)) != "completed" {
+		t.Fatal("second turn")
+	}
+	var said []string
+	for _, m := range f.request(t, 1).Messages[1:] {
+		said = append(said, m.Role+":"+m.Content)
+	}
+	if strings.Join(said, "|") != "user:hello|assistant:Hello|user:again" {
+		t.Fatalf("second request: %q", said)
+	}
+	after, _ := e.store.Session(e.task, "ollama", time.Now())
+	if after.ThreadID != rec.ThreadID {
+		t.Fatalf("thread changed: %s -> %s", rec.ThreadID, after.ThreadID)
+	}
+}
+
+func TestOllamaWritesWithVersionChecks(t *testing.T) {
+	hash := digest([]byte("a\nb\n"))
+	f := newFakeOllama(t, nil)
+	f.script = func(w http.ResponseWriter, _ *http.Request, round int, req ollama.ChatRequest) {
+		switch round {
+		case 0:
+			send(w, callTool("write_file", map[string]string{"path": "pkg/new.go", "content": "a\nb\n"}), finished())
+		case 1:
+			send(w, callTool("read_file", map[string]string{"path": "pkg/new.go"}), finished())
+		case 2:
+			send(w, callTool("write_file", map[string]string{"path": "pkg/new.go", "content": "a\nc\n", "sha256": "0000"}), finished())
+		case 3:
+			send(w, callTool("write_file", map[string]string{"path": "pkg/new.go", "content": "a\nc\n"}), finished())
+		case 4:
+			send(w, callTool("write_file", map[string]string{"path": "pkg/new.go", "content": "a\nc\n", "sha256": hash}), finished())
+		default:
+			send(w, say("Done."), finished())
+		}
+	}
+	e := setupOllama(t, f, llama)
+	events := e.turn(t, "write it", nil)
+	if outcome(t, events) != "completed" {
+		t.Fatalf("events: %s %s", types(events), events[len(events)-1].Data)
+	}
+	data, err := os.ReadFile(filepath.Join(e.cwd, "pkg", "new.go"))
+	if err != nil || string(data) != "a\nc\n" {
+		t.Fatalf("file %q %v", data, err)
+	}
+	results := f.toolResults(t, 5)
+	for i, want := range []string{`"written":"add"`, `"sha256":"` + hash, "has changed", "already exists", `"written":"update"`} {
+		if !strings.Contains(results[i], want) {
+			t.Errorf("result %d %q lacks %q", i, results[i], want)
+		}
+	}
+	var changes []store.Event
+	for _, ev := range events {
+		if ev.Type == "file_change" {
+			changes = append(changes, ev)
+		}
+	}
+	if len(changes) != 2 {
+		t.Fatalf("file changes: %s", types(events))
+	}
+	type change struct{ Path, Kind, Diff string }
+	first := field[[]change](t, changes[0], "changes")[0]
+	second := field[[]change](t, changes[1], "changes")[0]
+	if first.Path != "pkg/new.go" || first.Kind != "add" || second.Kind != "update" || !strings.Contains(second.Diff, "-b\n+c") {
+		t.Fatalf("changes: %+v %+v", first, second)
+	}
+}
+
+func TestOllamaCommandsNeedApproval(t *testing.T) {
+	for _, c := range []struct{ decision, outcome, result string }{
+		{"accept", "completed", `"exit_code":3`},
+		{"decline", "completed", "declined"},
+		{"cancel", "interrupted", ""},
+	} {
+		t.Run(c.decision, func(t *testing.T) {
+			f := newFakeOllama(t, toolsThen("Ran it.",
+				callTool("run_command", map[string]any{"argv": []string{os.Args[0], fakeCommand, "3"}, "reason": "check"})))
+			e := setupOllama(t, f, llama)
+			events := e.turn(t, "run it", func(id int64) {
+				if _, err := e.m.Decide(id, c.decision); err != nil {
+					t.Error(err)
+				}
+			})
+			if outcome(t, events) != c.outcome {
+				t.Fatalf("events: %s %s", types(events), events[len(events)-1].Data)
+			}
+			approval, _ := find(events, "approval")
+			if field[string](t, approval, "kind") != "command" || !strings.Contains(field[string](t, approval, "detail"), fakeCommand+" 3") ||
+				field[string](t, approval, "reason") != "check" || field[string](t, approval, "cwd") != e.cwd {
+				t.Fatalf("approval: %s", approval.Data)
+			}
+			result, _ := find(events, "command")
+			if c.decision == "accept" {
+				if field[int](t, result, "exit_code") != 3 || !strings.Contains(field[string](t, result, "output"), "fake output") {
+					t.Fatalf("command: %s", result.Data)
+				}
+			} else if field[string](t, result, "status") != "declined" {
+				t.Fatalf("command: %s", result.Data)
+			}
+			if c.result != "" && !strings.Contains(f.toolResults(t, 1)[0], c.result) {
+				t.Fatalf("tool result: %q", f.toolResults(t, 1))
+			}
+		})
+	}
+}
+
+func TestOllamaLoopLimit(t *testing.T) {
+	defer func(n int) { ollamaMaxRounds = n }(ollamaMaxRounds)
+	ollamaMaxRounds = 3
+	f := newFakeOllama(t, func(w http.ResponseWriter, _ *http.Request, _ int, _ ollama.ChatRequest) {
+		send(w, callTool("list_dir", map[string]string{"path": "."}), finished())
+	})
+	e := setupOllama(t, f, llama)
+	events := e.turn(t, "loop", nil)
+	if outcome(t, events) != "failed" || !strings.Contains(lastError(t, events), "3 rounds") {
+		t.Fatalf("events: %s %s", types(events), events[len(events)-1].Data)
+	}
+	f.request(t, 2)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.requests) != 3 {
+		t.Fatalf("%d requests", len(f.requests))
+	}
+}
+
+func TestOllamaFailures(t *testing.T) {
+	ok := func(w http.ResponseWriter, _ *http.Request, _ int, _ ollama.ChatRequest) {
+		send(w, say("hi"), finished())
+	}
+	for _, c := range []struct {
+		name     string
+		settings Settings
+		script   func(http.ResponseWriter, *http.Request, int, ollama.ChatRequest)
+		down     bool
+		want     string
+	}{
+		{"no model", Settings{}, ok, false, "no default model"},
+		{"effort", Settings{Model: "llama3.2", Effort: "high"}, ok, false, "not supported"},
+		{"unknown model", Settings{Model: "mistral"}, ok, false, `no model "mistral"`},
+		{"server down", llama, ok, true, "cannot reach Ollama"},
+		{"http error", llama, func(w http.ResponseWriter, _ *http.Request, _ int, _ ollama.ChatRequest) {
+			w.WriteHeader(http.StatusInternalServerError)
+			w.Write([]byte(`{"error":"out of memory"}`))
+		}, false, "out of memory"},
+		{"stream error", llama, func(w http.ResponseWriter, _ *http.Request, _ int, _ ollama.ChatRequest) {
+			send(w, say("par"), map[string]string{"error": "model crashed"})
+		}, false, "model crashed"},
+		{"cut short", llama, func(w http.ResponseWriter, _ *http.Request, _ int, _ ollama.ChatRequest) {
+			send(w, say("par"))
+		}, false, "ended before it was done"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFakeOllama(t, c.script)
+			e := setupOllama(t, f, c.settings)
+			if c.down {
+				f.srv.Close()
+			}
+			events := e.turn(t, "hello", nil)
+			if outcome(t, events) != "failed" || !strings.Contains(lastError(t, events), c.want) {
+				t.Fatalf("events: %s %s", types(events), events[len(events)-1].Data)
+			}
+		})
+	}
+}
+
+func TestOllamaStopInterruptsAndSteerIsRefused(t *testing.T) {
+	f := newFakeOllama(t, func(w http.ResponseWriter, r *http.Request, round int, _ ollama.ChatRequest) {
+		if round > 0 {
+			send(w, say("hi"), finished())
+			return
+		}
+		send(w, say("thinking…"))
+		<-r.Context().Done()
+	})
+	e := setupOllama(t, f, llama)
+	started, err := e.m.Start(e.task, e.cwd, "wait for me")
+	must(t, err)
+	type stopped struct {
+		steer error
+		state string
+	}
+	done := make(chan stopped, 1)
+	var events []store.Event
+	var once sync.Once
+	must(t, e.m.Follow(context.Background(), e.task, started.After, func(ev store.Event) error {
+		events = append(events, ev)
+		if ev.Type == "delta" {
+			once.Do(func() {
+				go func() {
+					steer := e.m.Steer(e.task, "also this")
+					state, _ := e.m.Stop(e.task)
+					done <- stopped{steer, state}
+				}()
+			})
+		}
+		return nil
+	}))
+	r := <-done
+	e.m.Wait()
+	if !errors.Is(r.steer, ErrConflict) || !strings.Contains(r.steer.Error(), "queue") {
+		t.Fatalf("steer: %v", r.steer)
+	}
+	if r.state != "interrupted" || outcome(t, events) != "interrupted" || lastError(t, events) != "" || e.busy.Load() != 0 {
+		t.Fatalf("stop %q: %s %s", r.state, types(events), events[len(events)-1].Data)
+	}
+	if outcome(t, e.turn(t, "hello", nil)) != "completed" {
+		t.Fatal("the next turn did not run")
+	}
+}
+
+func TestOllamaModels(t *testing.T) {
+	f := newFakeOllama(t, nil)
+	models, err := Ollama(f.srv.URL, t.TempDir()).Models(context.Background())
+	if err != nil || len(models) != 2 || models[0].ID != "llama3.2:latest" || models[0].Default || len(models[0].Efforts) != 0 {
+		t.Fatalf("models %+v %v", models, err)
+	}
+	f.srv.Close()
+	if _, err := Ollama(f.srv.URL, t.TempDir()).Models(context.Background()); err == nil || !strings.Contains(err.Error(), "cannot reach") {
+		t.Fatalf("down: %v", err)
+	}
+}
+
+// recorder is a Handler that keeps events and declines approvals.
+type recorder struct {
+	mu     sync.Mutex
+	events []string
+}
+
+func (h *recorder) Event(typ string, data any) {
+	raw, _ := json.Marshal(data)
+	h.mu.Lock()
+	h.events = append(h.events, typ+" "+string(raw))
+	h.mu.Unlock()
+}
+func (h *recorder) Delta(string, string)                  {}
+func (h *recorder) Thread(string)                         {}
+func (h *recorder) Approval(string, ApprovalRequest) bool { return false }
+func (h *recorder) Resolved(string)                       {}
+func (h *recorder) Done(string, string)                   {}
+
+func openRun(t *testing.T, cwd string) *ollamaRun {
+	t.Helper()
+	run, err := Ollama("http://127.0.0.1:1", t.TempDir()).Open(context.Background(), cwd, &recorder{})
+	must(t, err)
+	t.Cleanup(run.Close)
+	return run.(*ollamaRun)
+}
+
+func call(t *testing.T, r *ollamaRun, name string, args any) string {
+	t.Helper()
+	raw, _ := json.Marshal(args)
+	result, _ := r.call("item", ollama.FunctionCall{Name: name, Arguments: raw})
+	return result
+}
+
+func TestOllamaToolsStayInTheWorktree(t *testing.T) {
+	parent := t.TempDir()
+	cwd := filepath.Join(parent, "wt")
+	must(t, os.MkdirAll(filepath.Join(cwd, ".git"), 0o755))
+	must(t, os.WriteFile(filepath.Join(parent, "secret.txt"), []byte("secret"), 0o644))
+	must(t, os.WriteFile(filepath.Join(cwd, "ok.txt"), []byte("fine"), 0o644))
+	r := openRun(t, cwd)
+
+	for _, c := range []struct {
+		name string
+		args map[string]string
+		want string
+	}{
+		{"read_file", map[string]string{"path": "ok.txt"}, `"content":"fine"`},
+		{"read_file", map[string]string{"path": "../secret.txt"}, "outside"},
+		{"read_file", map[string]string{"path": filepath.Join(parent, "secret.txt")}, "outside"},
+		{"write_file", map[string]string{"path": "../escape.txt", "content": "x"}, "outside"},
+		{"write_file", map[string]string{"path": ".git/config", "content": "x"}, ".git"},
+		{"write_file", map[string]string{"path": ".", "content": "x"}, "needs a file path"},
+		{"list_dir", map[string]string{"path": ".."}, "outside"},
+		{"list_dir", map[string]string{}, `"entries":["ok.txt"]`},
+		{"delete_file", map[string]string{"path": "ok.txt"}, "no tool"},
+	} {
+		if got := call(t, r, c.name, c.args); !strings.Contains(got, c.want) {
+			t.Errorf("%s %v = %s, want %q", c.name, c.args, got, c.want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(parent, "escape.txt")); err == nil {
+		t.Fatal("wrote outside the worktree")
+	}
+
+	if err := os.Symlink(parent, filepath.Join(cwd, "link")); err != nil {
+		t.Skipf("cannot make symbolic links here: %v", err)
+	}
+	if got := call(t, r, "read_file", map[string]string{"path": "link/secret.txt"}); !strings.Contains(got, "outside") {
+		t.Fatalf("read through link: %s", got)
+	}
+	if got := call(t, r, "write_file", map[string]string{"path": "link/new/x.txt", "content": "x"}); !strings.Contains(got, "outside") {
+		t.Fatalf("write through link: %s", got)
+	}
+	if _, err := os.Stat(filepath.Join(parent, "new")); err == nil {
+		t.Fatal("wrote through the link")
+	}
+}
+
+func TestOllamaToolOutputsAreBounded(t *testing.T) {
+	cwd := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(cwd, "big.txt"), []byte(strings.Repeat("x", 100<<10)), 0o644))
+	r := openRun(t, cwd)
+	got := call(t, r, "read_file", map[string]string{"path": "big.txt"})
+	if len(got) > maxToolResult || !strings.Contains(got, "only the start") || !strings.Contains(got, `"bytes":102400`) {
+		t.Fatalf("read %d bytes: %.200s", len(got), got)
+	}
+	// Commands are declined when the turn cannot ask.
+	got = call(t, r, "run_command", map[string]any{"argv": []string{os.Args[0], fakeCommand, "0"}})
+	if !strings.Contains(got, "declined") {
+		t.Fatalf("command: %s", got)
+	}
+}
+
+func TestOllamaHistoryIsBounded(t *testing.T) {
+	defer func(n int) { ollamaHistoryMessages = n }(ollamaHistoryMessages)
+	ollamaHistoryMessages = 5
+	var msgs []ollama.Message
+	for i := range 4 {
+		msgs = append(msgs, ollama.Message{Role: "user", Content: fmt.Sprint("q", i)}, ollama.Message{Role: "assistant", Content: fmt.Sprint("a", i)})
+	}
+	got := boundHistory(msgs)
+	if len(got) != 4 || got[0].Content != "q2" {
+		t.Fatalf("kept %+v", got)
+	}
+	// The latest turn is kept even if it alone is over the limit.
+	long := []ollama.Message{{Role: "user", Content: "q"}}
+	for range 9 {
+		long = append(long, ollama.Message{Role: "tool", Content: "r"})
+	}
+	if got := boundHistory(long); len(got) != 10 {
+		t.Fatalf("kept %d", len(got))
+	}
+}
