@@ -26,6 +26,7 @@ func execute(args ...string) (string, string, error) {
 
 func TestDoctorJSONDoesNotMixDiagnosticsIntoData(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
+	shortStateDir(t)
 	out, diagnostics, err := execute("doctor", "--json")
 	if err != nil {
 		t.Fatal(err)

@@ -7,12 +7,19 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/NarForDev/suki/internal/config"
 	"github.com/NarForDev/suki/internal/ipc"
 	"github.com/NarForDev/suki/internal/store"
 	"github.com/NarForDev/suki/internal/supervisor"
 )
 
 const callTimeout = 30 * time.Second
+
+// slowCalls may run a repository's setup or cleanup script, which can take
+// up to config.MaxLifecycleTime, besides git.
+var slowCalls = map[string]bool{"task.start": true, "workspace.remove": true}
+
+const slowCallTimeout = config.MaxLifecycleTime + 5*time.Minute
 
 // launch starts a supervisor when none answers. Tests replace it: launching
 // re-runs the current executable, which in a test is the test binary.
@@ -29,7 +36,11 @@ func (c client) connect(ctx context.Context) (*ipc.Client, error) {
 }
 
 func (c client) call(method string, params, out any) error {
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	timeout := callTimeout
+	if slowCalls[method] {
+		timeout = slowCallTimeout
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	conn, err := c.connect(ctx)
 	if err != nil {

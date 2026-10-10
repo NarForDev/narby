@@ -22,6 +22,7 @@ var taskCommands = [][]string{
 	{"check", "run"}, {"check", "results"},
 	{"task", "show"}, {"task", "note"}, {"task", "goal"}, {"task", "done"}, {"task", "start"},
 	{"workspace", "remove"},
+	{"run"},
 }
 
 // unavailable would take over the terminal or never return.

@@ -148,33 +148,50 @@ func (m *Manager) Create(ctx context.Context, task store.Task, baseRef string) (
 	return w, nil
 }
 
+// CheckRemovable returns the error Remove would refuse with now, so that a
+// caller can refuse before doing anything else, such as a cleanup script.
+func (m *Manager) CheckRemovable(ctx context.Context, task store.Task, discardIgnored bool) error {
+	defer m.lock(task.ProjectID)()
+	_, err := m.removable(ctx, task, discardIgnored)
+	return err
+}
+
+// removable returns the task's workspace if Remove may delete it. The caller
+// holds the project's lock.
+func (m *Manager) removable(ctx context.Context, task store.Task, discardIgnored bool) (store.Workspace, error) {
+	w, ok, err := m.store.LatestWorkspace(task.ID)
+	if err != nil {
+		return w, err
+	}
+	if !ok || w.State != "ready" {
+		return w, fmt.Errorf("%w: task %d has no ready workspace", ErrConflict, task.ID)
+	}
+	if exists, err := PathExists(w.Path); err != nil || !exists {
+		return w, err
+	}
+	if dirty, err := git.Dirty(ctx, w.Path); err != nil {
+		return w, err
+	} else if dirty {
+		return w, fmt.Errorf("%w: %s", ErrDirty, w.Path)
+	}
+	if !discardIgnored {
+		if ignored, err := git.Ignored(ctx, w.Path); err != nil {
+			return w, err
+		} else if len(ignored) > 0 {
+			return w, fmt.Errorf("%w: %s", ErrIgnored, summarize(ignored))
+		}
+	}
+	return w, nil
+}
+
 // Remove deletes a task's ready worktree. Its branch is always kept. It
 // refuses if the worktree has uncommitted or untracked files, and if it has
 // gitignored files unless discardIgnored is set.
 func (m *Manager) Remove(ctx context.Context, task store.Task, discardIgnored bool) error {
 	defer m.lock(task.ProjectID)()
-	w, ok, err := m.store.LatestWorkspace(task.ID)
+	w, err := m.removable(ctx, task, discardIgnored)
 	if err != nil {
 		return err
-	}
-	if !ok || w.State != "ready" {
-		return fmt.Errorf("%w: task %d has no ready workspace", ErrConflict, task.ID)
-	}
-	if exists, err := PathExists(w.Path); err != nil {
-		return err
-	} else if exists {
-		if dirty, err := git.Dirty(ctx, w.Path); err != nil {
-			return err
-		} else if dirty {
-			return fmt.Errorf("%w: %s", ErrDirty, w.Path)
-		}
-		if !discardIgnored {
-			if ignored, err := git.Ignored(ctx, w.Path); err != nil {
-				return err
-			} else if len(ignored) > 0 {
-				return fmt.Errorf("%w: %s", ErrIgnored, summarize(ignored))
-			}
-		}
 	}
 	if err := m.store.SetWorkspaceState(w.ID, "ready", "removing", "", time.Now()); err != nil {
 		return err

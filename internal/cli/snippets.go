@@ -120,7 +120,7 @@ func fill(name, body string, sets []string) (string, error) {
 	for _, set := range sets {
 		k, v, ok := strings.Cut(set, "=")
 		if !ok || !placeholder.MatchString("{{"+k+"}}") {
-			return "", fmt.Errorf("invalid --set %q: use name=value", set)
+			return "", usage(fmt.Errorf("invalid --set %q: use name=value", set))
 		}
 		values[k] = v
 	}
@@ -132,11 +132,11 @@ func fill(name, body string, sets []string) (string, error) {
 		}
 	}
 	if len(missing) > 0 {
-		return "", fmt.Errorf("snippet %s needs --set for: %s", name, strings.Join(missing, ", "))
+		return "", usage(fmt.Errorf("snippet %s needs --set for: %s", name, strings.Join(missing, ", ")))
 	}
 	for k := range values {
 		if !slices.Contains(wanted, k) {
-			return "", fmt.Errorf("snippet %s has no parameter %q (it has: %s)", name, k, strings.Join(wanted, ", "))
+			return "", usage(fmt.Errorf("snippet %s has no parameter %q (it has: %s)", name, k, strings.Join(wanted, ", ")))
 		}
 	}
 	return placeholder.ReplaceAllStringFunc(body, func(m string) string {
@@ -163,7 +163,7 @@ func (p *promptFlags) addFlags(cmd *cobra.Command) {
 // attachments, each if given. send is false if none is.
 func (p *promptFlags) message(cmd *cobra.Command, version string, task int64, text []string) (msg string, send bool, err error) {
 	if p.snippet == "" && len(p.sets) > 0 {
-		return "", false, errors.New("--set needs --snippet")
+		return "", false, usage(errors.New("--set needs --snippet"))
 	}
 	var parts []string
 	if p.snippet != "" {
