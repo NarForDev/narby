@@ -40,6 +40,8 @@ suki task new 1 "Fix login timeout" --objective "Login works on slow networks" -
 suki task start 1                     # new worktree on branch suki/1-fix-login-timeout
 suki task list                        # every task, its state, and its workspace
 suki task archive 1                   # hide it from lists (worktree and chat kept); list --archived, task restore 1
+suki task edit 1 --priority high --label bug --depends-on 2   # also --description, --unlabel, --no-depends-on
+suki task list --label bug --sort priority
 suki workspace remove 1               # remove a clean worktree; the branch is kept
                                       # (add --discard-ignored to also delete .env, build output)
 ```
@@ -103,11 +105,29 @@ fields and versions are rejected. It is read from the repository's checkout,
 never from a task's worktree, so an agent cannot change it. Machine-specific and
 secret values go in the local file `suki config` names, in Suki's state
 directory, which overrides the shared one; Suki never shows local values.
-`env` is for project scripts, which are planned (#44); nothing uses it yet.
 
 ```json
-{"version": 1, "env": {"NODE_ENV": "development"}}
+{"version": 1, "env": {"NODE_ENV": "development"}, "scripts": {
+  "setup":   {"command": ["npm", "ci"], "timeout": "5m"},
+  "cleanup": {"command": ["docker", "compose", "down"]},
+  "seed":    {"command": ["npm", "run", "seed"], "dir": "server"}
+}}
 ```
+
+```sh
+suki scripts 1                        # review repo 1's scripts and shared env
+suki scripts trust 1 3fa2c1d9e0b4     # trust exactly what you reviewed (the digest it showed)
+suki run 1 seed                       # run a script in task 1's worktree
+```
+
+`setup` runs after `task start` creates the worktree and `cleanup` before
+`workspace remove` removes it (each at most 10 minutes), only once the worktree
+can be removed; a failed cleanup keeps the worktree, and `--skip-cleanup`
+removes it without running cleanup. Scripts run like checks: without a shell, in the worktree, with
+your privileges, plus the configured env and `SUKI_TASK`, `SUKI_REPO`,
+`SUKI_REPO_ROOT` and `SUKI_WORKTREE`. They arrive with the repository, so none
+run until you trust them, and any change to them or the shared env needs
+trusting again.
 
 Worktrees live under `%LOCALAPPDATA%\suki\wt`. Your main checkout is never
 modified. Repository git hooks run as they would for plain git.
@@ -120,9 +140,14 @@ Esc stops the turn or goes home. Type `/` and any command above, such as
 `/diff` or `/check run`; the open task is filled in. With redirected input or
 output, `suki` prints help.
 
-`doctor` only resolves installed executable paths. It does not run providers,
-read credentials, verify authentication, contact a server, or start Ollama.
-An installed runtime is not a connected account.
+`doctor` resolves installed executable paths and, if a Suki supervisor is
+already running, reports its version, uptime, database schema, running turns
+and the CPU time and memory of its processes. It does not start a supervisor,
+run providers, read credentials, verify authentication, contact a remote
+server, or start Ollama. An installed runtime is not a connected account.
+`doctor --export diagnostics.zip` also writes that report and the end of the
+supervisor log, with secret-shaped text and the home directory redacted, for
+sharing in a bug report; redaction is best effort, so read it first.
 
 ## Build and verify
 
@@ -153,6 +178,7 @@ See [development](docs/development.md) for the race detector and CI details.
 - [74-feature roadmap](docs/roadmap.md)
 - [First engineering milestone](docs/first-milestone.md)
 - [Development](docs/development.md)
+- [Automation: JSON output and exit codes](docs/automation.md)
 - [Security and provider access](docs/security.md)
 - [Terminal design](design.md)
 

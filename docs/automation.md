@@ -1,0 +1,64 @@
+# Automation
+
+Every `suki` command can be scripted. This page is the contract scripts can
+rely on; the tests named here enforce it.
+
+## JSON output
+
+Add `--json` to any command to get structured data on stdout instead of text.
+Diagnostics and errors go to stderr, never into the JSON.
+
+```sh
+suki task list --json
+suki task show 3 --json | jq -r .workspace.path
+suki check results 3 --json
+```
+
+A command that returns one result writes one JSON document. Commands that
+report a sequence of results write **NDJSON**: one compact JSON value per line,
+written as each result arrives.
+
+| Command | NDJSON values |
+| --- | --- |
+| `suki chat <task> [message] --json` | one event per line (`seq`, `task_id`, `turn_id`, `type`, `at`, `data`); with `--detach` or `--queue`, a single turn-start document instead |
+| `suki check run <task> --json` | one check run per line, as each check finishes |
+| `suki codex login --json` | the started sign-in, then the final status |
+
+`suki export --format json|ndjson` writes a transcript and has no `--json`.
+`suki version`, `suki supervisor run` and `suki supervisor stop` are the other
+commands without it.
+
+Field names are `snake_case` and stable: a field may be added, but one that
+exists is not renamed or removed without a deliberate, noted change.
+Timestamps are RFC 3339. An optional value that is not set may be omitted or
+`null`; treat both as absent.
+
+Enforced by `TestEveryCommandOffersJSON`, `TestStreamingCommandsWriteNDJSON`
+and `TestJSONFieldNamesAreStable`, which checks every result type's fields
+against `internal/cli/testdata/json-fields.txt`.
+
+## Exit codes
+
+| Code | Meaning | Examples |
+| --- | --- | --- |
+| 0 | Success | |
+| 1 | Error not covered below | a failed turn, failed checks, git or Codex errors, an unreachable supervisor |
+| 2 | Usage: the command was invoked wrongly | unknown command or flag, wrong number of arguments, an id that is not a number, an invalid `--since` |
+| 3 | Conflict: valid, but the current state does not allow it | starting a task that is already active, removing a worktree with uncommitted changes, a busy supervisor |
+| 4 | Not found | no such repository, task, check, snippet or approval |
+
+The message on stderr says what went wrong; the code says what kind of failure
+it was. Further codes may be added for new kinds of failure; existing codes
+keep their meaning.
+
+Enforced by `TestExitCodeClassifiesErrors` and `TestCommandsExitWithDocumentedCodes`.
+
+```sh
+suki task start 3
+case $? in
+  0) echo started ;;
+  3) echo "already running" ;;
+  4) echo "no task 3" ;;
+  *) exit 1 ;;
+esac
+```

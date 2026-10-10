@@ -33,6 +33,8 @@ type Shared struct {
 	// Env is for the commands Suki runs for the repository. Values are
 	// visible to everyone with the repository: no secrets.
 	Env map[string]string `json:"env,omitempty"`
+	// Scripts are named project commands; see Setup and Cleanup.
+	Scripts map[string]Script `json:"scripts,omitempty"`
 }
 
 // Local is the machine's own configuration for one repository.
@@ -71,7 +73,10 @@ func Load(root, localPath string) (Config, error) {
 	if c.SharedFound, err = read(filepath.Join(root, Path), &c.Shared); err != nil {
 		return c, err
 	}
-	if err := checkEnv(c.Shared.Env); err != nil {
+	if err = checkEnv(c.Shared.Env); err == nil {
+		err = checkScripts(c.Shared.Scripts)
+	}
+	if err != nil {
 		return c, fmt.Errorf("%s: %w", filepath.Join(root, Path), err)
 	}
 	if c.LocalFound, err = read(localPath, &c.Local); err != nil {

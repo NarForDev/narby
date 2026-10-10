@@ -36,10 +36,10 @@ func TestConfigCommandHidesLocalValues(t *testing.T) {
 	if err != nil || !strings.Contains(out, "API   local   (hidden)") || !strings.Contains(out, "MODE  shared  dev") || strings.Contains(out, "s3cret") {
 		t.Fatalf("config:\n%s", out)
 	}
-	if err := os.WriteFile(c.SharedPath, []byte(`{"version": 1, "scripts": {}}`), 0o600); err != nil {
+	if err := os.WriteFile(c.SharedPath, []byte(`{"version": 1, "evn": {}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := execute("config", "1"); err == nil || !strings.Contains(err.Error(), `unknown field "scripts"`) {
+	if _, _, err := execute("config", "1"); err == nil || !strings.Contains(err.Error(), `unknown field "evn"`) {
 		t.Fatalf("invalid: %v", err)
 	}
 }

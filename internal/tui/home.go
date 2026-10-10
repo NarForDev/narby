@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/NarForDev/suki/internal/ipc"
 	"github.com/NarForDev/suki/internal/supervisor"
@@ -81,6 +83,13 @@ func (h *home) project() int64 {
 		return 0
 	}
 	return h.found.Project.ID
+}
+
+func (h *home) prefill(text string) tea.Cmd {
+	h.mode, h.input.Placeholder = "command", ""
+	h.input.SetValue(strings.TrimPrefix(text, "/"))
+	h.input.CursorEnd()
+	return h.input.Focus()
 }
 
 func (h *home) output(l transcript.Line) {
@@ -229,6 +238,7 @@ func startTask(a *app, id int64) tea.Cmd {
 
 func (h *home) view(a *app, width, height int) string {
 	var b strings.Builder
+	now := time.Now()
 	fmt.Fprintf(&b, "%s %s\n\n", bold.Render("suki"), faint.Render(a.opts.Version))
 	alerts, items := a.alerts(), h.items(a)
 	if len(alerts) > 0 {
@@ -277,10 +287,13 @@ func (h *home) view(a *app, width, height int) string {
 		title := transcript.Clean(t.Title)
 		title += strings.Repeat(" ", titleWidth-lipgloss.Width(title))
 		line := fmt.Sprintf("%s#%-3d %s  %s  %s", cursor, t.ID, title, faint.Render(t.ProjectName), state)
+		if d := a.details(*t, now); d != "" {
+			line += faint.Render(" · ") + d
+		}
 		if i == h.cursor {
 			line = bold.Render(line)
 		}
-		b.WriteString(line + "\n")
+		b.WriteString(ansi.Truncate(line, width, "…") + "\n")
 	}
 	b.WriteString("\n")
 	switch {

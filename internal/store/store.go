@@ -164,6 +164,18 @@ var migrations = []string{
 		task_id INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
 		turn_id INTEGER NOT NULL -- the latest ended turn the user has seen
 	);`,
+	`ALTER TABLE tasks ADD COLUMN description TEXT NOT NULL DEFAULT '';
+	ALTER TABLE tasks ADD COLUMN priority INTEGER NOT NULL DEFAULT 0; -- 0 none to 4 urgent
+	CREATE TABLE task_labels (
+		task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+		label   TEXT    NOT NULL,
+		PRIMARY KEY (task_id, label)
+	);
+	CREATE TABLE task_dependencies (
+		task_id    INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+		depends_on INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+		PRIMARY KEY (task_id, depends_on)
+	);`,
 	`CREATE TABLE reviewed_files (
 		task_id     INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
 		path        TEXT    NOT NULL, -- relative to the worktree, slash-separated

@@ -16,6 +16,6 @@ func main() {
 	defer stop()
 	if err := cli.NewCommand(version).ExecuteContext(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "suki:", err)
-		os.Exit(1)
+		os.Exit(cli.ExitCode(err))
 	}
 }
