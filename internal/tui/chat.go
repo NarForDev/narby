@@ -86,6 +86,13 @@ func (c *chat) start(a *app) tea.Cmd {
 
 func (c *chat) output(l transcript.Line) { c.add(l) }
 
+func (c *chat) prefill(text string) tea.Cmd {
+	c.asking = false
+	c.input.SetValue(text)
+	c.input.CursorEnd()
+	return c.input.Focus()
+}
+
 func (c *chat) add(lines ...transcript.Line) {
 	c.lines = append(c.lines, lines...)
 }

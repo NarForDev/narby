@@ -71,7 +71,7 @@ The machine-readable source is `internal/roadmap/features.json`. Account integra
 | 63 | Stacked PRs | Native + integration | planned | Track branch dependencies, PR relationships, base changes, and deliberate restacking. |
 | 64 | Task dashboard/status | Native | planned | TUI dashboard plus list/status commands with JSON output. |
 | 65 | Pins/custom groups | Native | planned | Local grouping, pinning, ordering, and filtered views. |
-| 66 | Shortcuts/command palette | Native | planned | Keyboard bindings and searchable actions, with conflicts resolved by focused view. |
+| 66 | Shortcuts/command palette | Native | implemented | Keyboard bindings and searchable actions, with conflicts resolved by focused view. |
 | 67 | Themes/focus mode | Native | planned | Terminal color themes, reduced-motion preferences, and focused conversation views. |
 | 68 | Notifications/sounds | Native + OS integration | planned | Attention indicators; optional OS notifications and sound where supported. |
 | 69 | Diagnostics/resource monitoring | Native | planned | Runtime versions, process state, CPU/memory signals, errors, and local diagnostic export. |

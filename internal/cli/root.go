@@ -77,7 +77,27 @@ func runTUI(cmd *cobra.Command, version string) error {
 		c.SetErr(out)
 		return c.ExecuteContext(ctx)
 	}
-	return tui.Run(cmd.Context(), tui.Options{Version: version, Dir: cwd, StateDir: stateDir, Exec: exec}, cmd.InOrStdin(), cmd.OutOrStdout())
+	opts := tui.Options{Version: version, Dir: cwd, StateDir: stateDir, Exec: exec, Commands: tuiCommands(NewCommand(version))}
+	return tui.Run(cmd.Context(), opts, cmd.InOrStdin(), cmd.OutOrStdout())
+}
+
+// tuiCommands lists the runnable commands under root for the TUI's palette.
+func tuiCommands(root *cobra.Command) []tui.Command {
+	var out []tui.Command
+	var walk func(*cobra.Command)
+	walk = func(c *cobra.Command) {
+		for _, sub := range c.Commands() {
+			if sub.Hidden || sub.Name() == "help" || sub.Name() == "completion" {
+				continue
+			}
+			if sub.Runnable() && !sub.HasSubCommands() { // a group only prints help
+				out = append(out, tui.Command{Path: strings.TrimPrefix(sub.CommandPath(), root.Name()+" "), Short: sub.Short})
+			}
+			walk(sub)
+		}
+	}
+	walk(root)
+	return out
 }
 
 // wantsColor reports whether output that is not a terminal asked for color,

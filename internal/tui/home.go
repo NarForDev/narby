@@ -85,6 +85,13 @@ func (h *home) project() int64 {
 	return h.found.Project.ID
 }
 
+func (h *home) prefill(text string) tea.Cmd {
+	h.mode, h.input.Placeholder = "command", ""
+	h.input.SetValue(strings.TrimPrefix(text, "/"))
+	h.input.CursorEnd()
+	return h.input.Focus()
+}
+
 func (h *home) output(l transcript.Line) {
 	h.out = append(h.out, l)
 	if len(h.out) > 12 {
