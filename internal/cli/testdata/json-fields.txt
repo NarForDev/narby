@@ -1,0 +1,19 @@
+roadmap.Feature: id name delivery description status
+runtimecheck.Check: name installed path
+store.Approval: id task_id task_title turn_id kind detail cwd reason state created_at
+store.Check: id repo_id name argv timeout_ms
+store.CheckRun: id check_id check_name task_id state exit_code output fingerprint started_at duration_ms
+store.Event: seq task_id turn_id type at data
+store.Queued: id task_id text
+store.SearchHit: seq task_id task_title project_id project_name provider turn_id type at snippet
+store.Snippet: name body created_at
+supervisor.CheckStatus: id repo_id name argv timeout_ms run run.id run.check_id run.check_name run.task_id run.state run.exit_code run.output run.fingerprint run.started_at run.duration_ms stale
+supervisor.CodexLoginStart: status status.version status.signed_in status.account status.account.type status.account.email status.account.plan login login.id login.auth_url login.verification_url login.user_code
+supervisor.CodexStatus: version signed_in account account.type account.email account.plan
+supervisor.ProjectView: id name root created_at missing
+supervisor.RepoConfig: repo shared_path shared_found local_path local_found env env.name env.value env.source
+supervisor.Status: pid version protocol started_at uptime_seconds state_dir goroutines heap_bytes last_crash operations_in_progress
+supervisor.Stopped: task state
+supervisor.TaskDiff: task branch base from to files files.path files.added files.deleted files.binary patch truncated
+supervisor.TaskView: id project_id project_name project_root title slug state created_at updated_at archived_at workspace workspace.id workspace.task_id workspace.path workspace.branch workspace.base_commit workspace.state workspace.error workspace_missing goal goal.objective goal.criteria goal.criteria.text goal.criteria.met progress progress.at progress.note running queued
+supervisor.TurnStart: turn_id after queued queued.id queued.task_id queued.text

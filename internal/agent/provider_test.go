@@ -69,3 +69,18 @@ func TestManagerRunsAnyProvider(t *testing.T) {
 		t.Fatalf("session %+v %v", rec, err)
 	}
 }
+
+// TestNoTurnStartsAfterClose covers a request that reaches Start while the
+// supervisor shuts down: its agent process would outlive the shutdown.
+func TestNoTurnStartsAfterClose(t *testing.T) {
+	e := setup(t, codextest.Options{})
+	p := &fakeProvider{}
+	e.m.cfg.Provider = p
+	e.m.Close()
+	if _, err := e.m.Start(e.task, e.cwd, "too late"); !errors.Is(err, ErrConflict) {
+		t.Fatalf("started after Close: %v", err)
+	}
+	if p.closed.Load() != 0 {
+		t.Fatal("an agent was opened")
+	}
+}

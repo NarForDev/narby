@@ -62,6 +62,9 @@ func socketPath(dir string) string { return filepath.Join(dir, "supervisor.sock"
 func lockPath(dir string) string   { return filepath.Join(dir, "supervisor.lock") }
 func logPath(dir string) string    { return filepath.Join(dir, "supervisor.log") }
 
+// LogPath is where a launched supervisor in dir writes its log.
+func LogPath(dir string) string { return logPath(dir) }
+
 // DefaultDir is SUKI_STATE_DIR if set, otherwise the per-user local state
 // directory (%LOCALAPPDATA%\suki on Windows, $XDG_STATE_HOME/suki or
 // ~/.local/state/suki elsewhere).
@@ -146,6 +149,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	s.agents = agent.New(agent.Config{Store: db, Provider: agent.Codex(cfg.Codex, cfg.Version), Ops: ops, Track: s.track, Ended: s.turnEnded})
 	s.handlers = s.taskHandlers()
 	maps.Copy(s.handlers, s.codexHandlers())
+	maps.Copy(s.handlers, s.diagnosticsHandlers())
 	maps.Copy(s.handlers, s.agentHandlers())
 	maps.Copy(s.handlers, s.checkHandlers())
 	maps.Copy(s.handlers, s.sessionHandlers())
@@ -191,7 +195,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 
 	err = s.wait(ctx, server, served)
 	cancelOps()
-	s.agents.Wait() // running turns end, closing their followers' streams
+	s.agents.Close() // running turns end, closing their followers' streams; no new ones start
 	server.Close(5 * time.Second)
 	<-reconciled
 	log.Printf("supervisor stopped")
@@ -364,6 +368,10 @@ func replace(ctx context.Context, dir string, client *ipc.Client, version string
 		}
 	}
 }
+
+// Dial connects to the supervisor running in dir, of any build version,
+// without starting or replacing one.
+func Dial(ctx context.Context, dir string) (*ipc.Client, error) { return dial(ctx, dir) }
 
 func dial(ctx context.Context, dir string) (*ipc.Client, error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Second)

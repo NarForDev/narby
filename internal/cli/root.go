@@ -13,12 +13,17 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/NarForDev/suki/internal/roadmap"
-	"github.com/NarForDev/suki/internal/runtimecheck"
 	"github.com/NarForDev/suki/internal/supervisor"
 	"github.com/NarForDev/suki/internal/tui"
 )
 
 func NewCommand(version string) *cobra.Command {
+	root := newRoot(version)
+	markUsageErrors(root)
+	return root
+}
+
+func newRoot(version string) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "suki",
 		Short:         "A local-first coding-agent workspace (foundation build)",
@@ -72,7 +77,27 @@ func runTUI(cmd *cobra.Command, version string) error {
 		c.SetErr(out)
 		return c.ExecuteContext(ctx)
 	}
-	return tui.Run(cmd.Context(), tui.Options{Version: version, Dir: cwd, StateDir: stateDir, Exec: exec}, cmd.InOrStdin(), cmd.OutOrStdout())
+	opts := tui.Options{Version: version, Dir: cwd, StateDir: stateDir, Exec: exec, Commands: tuiCommands(NewCommand(version))}
+	return tui.Run(cmd.Context(), opts, cmd.InOrStdin(), cmd.OutOrStdout())
+}
+
+// tuiCommands lists the runnable commands under root for the TUI's palette.
+func tuiCommands(root *cobra.Command) []tui.Command {
+	var out []tui.Command
+	var walk func(*cobra.Command)
+	walk = func(c *cobra.Command) {
+		for _, sub := range c.Commands() {
+			if sub.Hidden || sub.Name() == "help" || sub.Name() == "completion" {
+				continue
+			}
+			if sub.Runnable() && !sub.HasSubCommands() { // a group only prints help
+				out = append(out, tui.Command{Path: strings.TrimPrefix(sub.CommandPath(), root.Name()+" "), Short: sub.Short})
+			}
+			walk(sub)
+		}
+	}
+	walk(root)
+	return out
 }
 
 // wantsColor reports whether output that is not a terminal asked for color,
@@ -85,39 +110,6 @@ func wantsColor(w io.Writer) bool {
 func isTerminal(stream any) bool {
 	file, ok := stream.(*os.File)
 	return ok && term.IsTerminal(file.Fd())
-}
-
-func doctorCommand() *cobra.Command {
-	var asJSON bool
-	command := &cobra.Command{
-		Use: "doctor", Short: "Inspect executable availability without running providers", Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			report := struct {
-				Authentication string               `json:"authentication"`
-				Connectivity   string               `json:"connectivity"`
-				Checks         []runtimecheck.Check `json:"checks"`
-			}{"not_checked", "not_checked", runtimecheck.Inspect()}
-			if asJSON {
-				return writeJSON(cmd.OutOrStdout(), report)
-			}
-			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
-			if _, err := fmt.Fprintln(w, "RUNTIME\tINSTALLED\tPATH"); err != nil {
-				return err
-			}
-			for _, check := range report.Checks {
-				if _, err := fmt.Fprintf(w, "%s\t%t\t%s\n", check.Name, check.Installed, check.Path); err != nil {
-					return err
-				}
-			}
-			if err := w.Flush(); err != nil {
-				return err
-			}
-			_, err := fmt.Fprintln(cmd.OutOrStdout(), "\nAvailability only. Authentication and server connectivity were not checked.")
-			return err
-		},
-	}
-	command.Flags().BoolVar(&asJSON, "json", false, "Write structured JSON")
-	return command
 }
 
 func roadmapCommand() *cobra.Command {

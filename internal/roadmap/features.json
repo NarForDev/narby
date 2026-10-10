@@ -459,7 +459,7 @@
     "name": "Shortcuts/command palette",
     "delivery": "Native",
     "description": "Keyboard bindings and searchable actions, with conflicts resolved by focused view.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 67,
@@ -508,7 +508,7 @@
     "name": "CLI/JSON automation",
     "delivery": "Native",
     "description": "Stable commands, JSON results, NDJSON events, documented exit codes.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 74,
