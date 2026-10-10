@@ -32,6 +32,8 @@ const marker = "suki-fake-claude"
 type Options struct {
 	// ResumeFails makes --resume fail, as for a deleted conversation.
 	ResumeFails bool
+	// ResumeCrashes makes --resume exit at once for another reason.
+	ResumeCrashes bool
 	// LogFile, if set, receives each run's arguments, one JSON array per line.
 	LogFile string
 }
@@ -85,6 +87,10 @@ func Main() {
 	resume := flag(args, "--resume")
 	if resume != "" && opts.ResumeFails {
 		fmt.Fprintln(os.Stderr, "No conversation found with session ID:", resume)
+		os.Exit(1)
+	}
+	if resume != "" && opts.ResumeCrashes {
+		fmt.Fprintln(os.Stderr, "error: unknown option")
 		os.Exit(1)
 	}
 	in := bufio.NewReader(os.Stdin)

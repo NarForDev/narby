@@ -76,11 +76,14 @@ func (r *claudeRun) start() error {
 }
 
 // wait ends the turn when Claude Code exits before reporting a result. If it
-// could not continue the earlier conversation, it starts a new one instead.
+// reported that the earlier conversation no longer exists, it starts a new
+// one instead. Any other early exit, such as a rejected flag, keeps the
+// conversation for the next turn.
 func (r *claudeRun) wait(p *claude.Process) {
 	<-p.Done()
 	r.mu.Lock()
-	retry := !r.closed && !r.started && r.resume != "" && r.proc == p
+	lost := p.Err() != nil && strings.Contains(p.Err().Error(), "No conversation found")
+	retry := lost && !r.closed && !r.started && r.resume != "" && r.proc == p
 	if retry {
 		r.resume = ""
 	}
@@ -298,10 +301,18 @@ func (r *claudeRun) approvalFor(p claude.Permission) ApprovalRequest {
 		if path == "" {
 			path = "(file not given)"
 		}
-		return ApprovalRequest{Kind: "file_change", Detail: path, Diff: head("--- "+path+"\n"+strings.Join(diff, "\n"), maxDiff)}
+		return ApprovalRequest{Kind: "file_change", Detail: path, Diff: shown("--- "+path+"\n"+strings.Join(diff, "\n"), maxDiff)}
 	default:
-		return ApprovalRequest{Kind: "command", Detail: p.ToolName + " " + head(compact(p.Input), 500), Cwd: r.cwd}
+		return ApprovalRequest{Kind: "command", Detail: p.ToolName + " " + shown(compact(p.Input), 500), Cwd: r.cwd}
 	}
+}
+
+// shown is s cut to n bytes, saying so: approving allows all of it.
+func shown(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return fmt.Sprintf("%s… (cut: %d bytes in all, approving allows all of them)", s[:n], len(s))
 }
 
 func lines(s string) []string {

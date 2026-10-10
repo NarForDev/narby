@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/NarForDev/suki/internal/claude"
 	"github.com/NarForDev/suki/internal/claude/claudetest"
 	"github.com/NarForDev/suki/internal/codex/codextest"
 	"github.com/NarForDev/suki/internal/store"
@@ -177,5 +179,38 @@ func TestClaudeLostConversationStartsANewOne(t *testing.T) {
 	runs := claudetest.ReadLog(t, e.log)
 	if len(runs) != 3 || !slices.Contains(runs[1], "--resume") || slices.Contains(runs[2], "--resume") {
 		t.Fatalf("runs: %q", runs)
+	}
+}
+
+// TestClaudeEarlyExitKeepsTheConversation: a resume that fails for another
+// reason, such as a flag this claude rejects, must not lose the session.
+func TestClaudeEarlyExitKeepsTheConversation(t *testing.T) {
+	e := setupClaude(t, claudetest.Options{ResumeCrashes: true})
+	if outcome(t, e.turn(t, "hello", nil)) != "completed" {
+		t.Fatal("first turn")
+	}
+	before, err := e.store.Session(e.task, "codex", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := e.turn(t, "again", nil)
+	if outcome(t, events) != "failed" {
+		t.Fatalf("events: %s", types(events))
+	}
+	after, err := e.store.Session(e.task, "codex", time.Now())
+	if err != nil || after.ThreadID == "" || after.ThreadID != before.ThreadID {
+		t.Fatalf("session %+v, was %+v (%v)", after, before, err)
+	}
+	if runs := claudetest.ReadLog(t, e.log); len(runs) != 2 {
+		t.Fatalf("runs: %q", runs)
+	}
+}
+
+func TestApprovalsSayWhenInputIsCut(t *testing.T) {
+	r := &claudeRun{cwd: "."}
+	long := `{"query":"` + strings.Repeat("a", 600) + `"}`
+	a := r.approvalFor(claude.Permission{ToolName: "mcp__x__search", Input: json.RawMessage(long)})
+	if !strings.Contains(a.Detail, "cut: 612 bytes in all") {
+		t.Fatalf("detail: %q", a.Detail)
 	}
 }
