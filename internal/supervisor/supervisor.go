@@ -190,7 +190,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 
 	err = s.wait(ctx, server, served)
 	cancelOps()
-	s.agents.Wait() // running turns end, closing their followers' streams
+	s.agents.Close() // running turns end, closing their followers' streams; no new ones start
 	server.Close(5 * time.Second)
 	<-reconciled
 	log.Printf("supervisor stopped")

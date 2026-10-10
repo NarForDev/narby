@@ -151,6 +151,7 @@ See [development](docs/development.md) for the race detector and CI details.
 - [74-feature roadmap](docs/roadmap.md)
 - [First engineering milestone](docs/first-milestone.md)
 - [Development](docs/development.md)
+- [Automation: JSON output and exit codes](docs/automation.md)
 - [Security and provider access](docs/security.md)
 - [Terminal design](design.md)
 

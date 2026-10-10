@@ -19,6 +19,12 @@ import (
 )
 
 func NewCommand(version string) *cobra.Command {
+	root := newRoot(version)
+	markUsageErrors(root)
+	return root
+}
+
+func newRoot(version string) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "suki",
 		Short:         "A local-first coding-agent workspace (foundation build)",
