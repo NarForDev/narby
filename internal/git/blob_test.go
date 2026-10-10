@@ -41,10 +41,13 @@ func TestBlobIDsMatchGit(t *testing.T) {
 	if again, _ := BlobIDs(ctx, repo, []string{"dir/a.txt"}); again[0] == ids[0] {
 		t.Fatal("an edit kept the ID")
 	}
-	for _, bad := range []string{"../outside", "dir"} {
-		if _, err := BlobIDs(ctx, repo, []string{bad}); err == nil {
-			t.Errorf("hashed %q", bad)
-		}
+	if _, err := BlobIDs(ctx, repo, []string{"../outside"}); err == nil {
+		t.Error("hashed a path outside the worktree")
+	}
+	// A file replaced by a directory (or a submodule) has no blob: it reads
+	// as gone, rather than failing every other path's status.
+	if ids, err := BlobIDs(ctx, repo, []string{"dir"}); err != nil || ids[0] != "" {
+		t.Errorf("directory: %q %v", ids, err)
 	}
 }
 
