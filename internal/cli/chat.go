@@ -62,7 +62,7 @@ func chatCommand(version string) *cobra.Command {
 				}
 				after = started.After
 			} else if detach {
-				return errors.New("--detach needs a message")
+				return usage(errors.New("--detach needs a message"))
 			}
 			r := &renderer{
 				cmd: cmd, version: version, out: cmd.OutOrStdout(), json: asJSON,
@@ -135,12 +135,15 @@ func (r *renderer) follow(task, after int64) error {
 }
 
 func (r *renderer) render(e store.Event) error {
-	if r.json {
-		return json.NewEncoder(r.out).Encode(e)
-	}
 	d, err := transcript.Decode(e)
 	if err != nil {
 		return err
+	}
+	if e.Type == "turn.completed" {
+		r.outcome, r.failure = d.State, d.Error // sets the exit code, JSON or not
+	}
+	if r.json {
+		return json.NewEncoder(r.out).Encode(e)
 	}
 	switch e.Type {
 	case "delta":
@@ -164,8 +167,6 @@ func (r *renderer) render(e store.Event) error {
 		}
 		r.endLine()
 		return nil
-	case "turn.completed":
-		r.outcome, r.failure = d.State, d.Error
 	}
 	lines, err := transcript.Format(e)
 	if err != nil {
@@ -253,7 +254,7 @@ func queueCommand(version string) *cobra.Command {
 			out := cmd.OutOrStdout()
 			switch {
 			case clear && send:
-				return errors.New("use --clear or --send, not both")
+				return usage(errors.New("use --clear or --send, not both"))
 			case clear:
 				var r map[string]int64
 				if err := callSupervisor(cmd, version, quickTimeout, "queue.clear", params, &r); err != nil {

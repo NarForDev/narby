@@ -49,7 +49,7 @@ The machine-readable source is `internal/roadmap/features.json`. Account integra
 | 41 | Diagram rendering | Native + companion | planned | Text diagrams in the terminal; render richer diagrams to local files and open a viewer. |
 | 42 | Terminal sessions | Native | planned | Shell sessions and attach/detach controls. Start with full-terminal handoff rather than embedded panes. |
 | 43 | Command output/search | Native | planned | Persist bounded logs, follow output, search, and filter stdout/stderr. |
-| 44 | Setup/run/cleanup scripts | Native | planned | Named project commands with working directory, environment, approval, and lifecycle rules. |
+| 44 | Setup/run/cleanup scripts | Native | implemented | Named project commands with working directory, environment, approval, and lifecycle rules. |
 | 45 | Concurrent/exclusive execution | Native | planned | Per-workspace execution coordination and named resource locks. |
 | 46 | Local port management | Native | planned | Allocate suggested ports, pass environment values, inspect conflicts, and track owned processes. |
 | 47 | Copy env/config files | Native | planned | Explicit allowlist and preview; preserve permissions and avoid automatically exposing secrets to agents. |
@@ -59,7 +59,7 @@ The machine-readable source is `internal/roadmap/features.json`. Account integra
 | 51 | Diff viewer | Native | planned | Unified diff first; optional side-by-side view on sufficiently wide terminals. |
 | 52 | Commit-filtered diffs | Native | implemented | Select commits, ranges, task base, or working-tree changes. |
 | 53 | Inline comments → agent | Native | planned | Select a diff line/hunk, add feedback, and send it with file and revision context. |
-| 54 | Mark files reviewed | Native | planned | Persist reviewed content fingerprints; invalidate status when the content changes. |
+| 54 | Mark files reviewed | Native | implemented | Persist reviewed content fingerprints; invalidate status when the content changes. |
 | 55 | Agent code review | Conditional | planned | Review a fixed diff snapshot through the selected provider using read-oriented permissions. |
 | 56 | Commit/push/update branch | Native | planned | Explicit Git actions with status previews and conflict handling. |
 | 57 | PR creation/descriptions | Conditional | planned | User-authenticated GitHub integration; generate descriptions from actual changes and checks. |
@@ -71,14 +71,14 @@ The machine-readable source is `internal/roadmap/features.json`. Account integra
 | 63 | Stacked PRs | Native + integration | planned | Track branch dependencies, PR relationships, base changes, and deliberate restacking. |
 | 64 | Task dashboard/status | Native | planned | TUI dashboard plus list/status commands with JSON output. |
 | 65 | Pins/custom groups | Native | planned | Local grouping, pinning, ordering, and filtered views. |
-| 66 | Shortcuts/command palette | Native | planned | Keyboard bindings and searchable actions, with conflicts resolved by focused view. |
+| 66 | Shortcuts/command palette | Native | implemented | Keyboard bindings and searchable actions, with conflicts resolved by focused view. |
 | 67 | Themes/focus mode | Native | planned | Terminal color themes, reduced-motion preferences, and focused conversation views. |
 | 68 | Notifications/sounds | Native + OS integration | planned | Attention indicators; optional OS notifications and sound where supported. |
 | 69 | Diagnostics/resource monitoring | Native | planned | Runtime versions, process state, CPU/memory signals, errors, and local diagnostic export. |
 | 70 | Provider usage/limits | Conditional | planned | Display reported values; distinguish estimates and unavailable information. |
 | 71 | Scheduled routines | Native with background execution | planned | Persist schedules and execute through a local supervisor or OS scheduler. |
 | 72 | GitHub-triggered local polling | Native + integration | planned | Poll with the user’s credentials; deduplicate events and handle rate limits. |
-| 73 | CLI/JSON automation | Native | planned | Stable commands, JSON results, NDJSON events, documented exit codes. |
+| 73 | CLI/JSON automation | Native | implemented | Stable commands, JSON results, NDJSON events, documented exit codes. |
 | 74 | Local MCP control interface | Native | planned | Expose selected Suki operations through a local MCP server, subject to permissions. |
 
 ## Delivery sequence

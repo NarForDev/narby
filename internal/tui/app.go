@@ -24,6 +24,13 @@ type Options struct {
 	Dir      string // the working directory Suki was started in
 	StateDir string // the supervisor's state directory
 	Exec     Exec
+	Commands []Command // the CLI's commands, for the palette and "/" completion
+}
+
+// Command is a CLI command the TUI can run after "/".
+type Command struct {
+	Path  string // e.g. "task list"
+	Short string // its one-line description
 }
 
 // pollEvery is how often tasks and approvals are refreshed.
@@ -98,6 +105,10 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		if msg.String() == "ctrl+c" {
 			return a, tea.Quit
+		}
+		// The focused screen owns its keys: an open palette closes itself.
+		if _, open := a.top().(*palette); msg.String() == "ctrl+p" && !open {
+			return a, a.push(newPalette(a.top()), nil)
 		}
 	case refreshMsg:
 		a.err = msg.err
@@ -253,7 +264,18 @@ func (a *app) cancelCommand() bool {
 func (a *app) openChat(id int64) tea.Cmd {
 	a.screens = a.screens[:1]
 	c := newChat(id)
+	if len(a.opts.Commands) > 0 {
+		c.input.SetSuggestions(commandSuggestions(a.opts.Commands))
+	}
 	return a.push(c, c.start(a))
+}
+
+// openTask is the task of the chat on top, or 0.
+func (a *app) openTask() int64 {
+	if c, ok := a.top().(*chat); ok {
+		return c.id
+	}
+	return 0
 }
 
 // render wraps and colors lines to width.

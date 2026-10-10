@@ -60,14 +60,24 @@ type Manager struct {
 	mu       sync.Mutex
 	sessions map[int64]*session // by task
 	held     map[int64]bool
+	closed   bool // Close was called: no turn starts
 }
 
 func New(cfg Config) *Manager {
 	return &Manager{cfg: cfg, sessions: map[int64]*session{}, held: map[int64]bool{}}
 }
 
-// Wait waits until every turn has ended and its app-server has exited.
+// Wait waits until every turn has ended and its agent process has exited.
 func (m *Manager) Wait() { m.wg.Wait() }
+
+// Close stops new turns from starting, then waits like Wait. At shutdown, a
+// turn started after the wait would leave its agent process running.
+func (m *Manager) Close() {
+	m.mu.Lock()
+	m.closed = true
+	m.mu.Unlock()
+	m.wg.Wait()
+}
 
 type session struct {
 	m      *Manager
@@ -168,6 +178,9 @@ type Started struct {
 func (m *Manager) Start(taskID int64, cwd, prompt string) (Started, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.closed {
+		return Started{}, conflict("the supervisor is stopping")
+	}
 	if m.held[taskID] {
 		return Started{}, conflict("task %d is being changed", taskID)
 	}
