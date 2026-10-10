@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"runtime"
 	"strings"
@@ -24,6 +25,9 @@ type codexProvider struct {
 }
 
 func (codexProvider) Name() string { return "codex" }
+
+// Models is not known yet: settings are not applied to Codex turns yet.
+func (codexProvider) Models(context.Context) ([]Model, error) { return nil, errors.ErrUnsupported }
 
 type codexRun struct {
 	h   Handler
@@ -52,7 +56,10 @@ func (p codexProvider) Open(ctx context.Context, cwd string, h Handler) (Run, er
 	return r, nil
 }
 
-func (r *codexRun) Begin(ctx context.Context, thread, prompt string) (string, error) {
+func (r *codexRun) Begin(ctx context.Context, thread, prompt string, settings Settings) (string, error) {
+	if settings != (Settings{}) {
+		return "", errors.New("codex: model, effort and personality settings are not supported yet")
+	}
 	policy := codex.Policy{Sandbox: "workspace-write", Approval: "on-request"}
 	if runtime.GOOS == "windows" {
 		status, err := r.srv.SandboxReadiness(ctx)

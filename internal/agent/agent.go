@@ -89,7 +89,8 @@ type session struct {
 	// agent, whose replies may arrive on the goroutine that reports events.
 	mu       sync.Mutex
 	threadID string
-	turn     *turn // the running turn, or nil
+	settings Settings // for the next turn
+	turn     *turn    // the running turn, or nil
 	subs     map[*subscriber]struct{}
 }
 
@@ -125,7 +126,7 @@ func (m *Manager) sessionLocked(taskID int64) (*session, error) {
 	if p == nil {
 		return nil, fmt.Errorf("task %d's conversation is with %s, which this suki cannot run", taskID, rec.Provider)
 	}
-	s := &session{m: m, id: rec.ID, taskID: taskID, agent: p, threadID: rec.ThreadID, subs: map[*subscriber]struct{}{}}
+	s := &session{m: m, id: rec.ID, taskID: taskID, agent: p, threadID: rec.ThreadID, settings: rec.Settings, subs: map[*subscriber]struct{}{}}
 	m.sessions[taskID] = s
 	return s, nil
 }
@@ -137,6 +138,37 @@ func (m *Manager) provider(name string) Provider {
 			return p
 		}
 	}
+	return nil
+}
+
+// Settings returns the task's provider and the settings its next turns use.
+func (m *Manager) Settings(taskID int64) (Provider, Settings, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, err := m.sessionLocked(taskID)
+	if err != nil {
+		return nil, Settings{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.agent, s.settings, nil
+}
+
+// SetSettings changes the settings of the task's next turns; a running turn
+// keeps those it started with. The caller checks them against the provider.
+func (m *Manager) SetSettings(taskID int64, settings Settings) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, err := m.sessionLocked(taskID)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := m.cfg.Store.SetSettings(s.id, settings); err != nil {
+		return err
+	}
+	s.settings = settings
 	return nil
 }
 
@@ -201,11 +233,11 @@ func (m *Manager) Start(taskID int64, cwd, prompt string) (Started, error) {
 	s.turn = t
 	m.wg.Add(1)
 	seq := s.emitLocked(t, "turn.started", map[string]string{"prompt": prompt})
-	go s.run(t, cwd, s.threadID, prompt)
+	go s.run(t, cwd, s.threadID, prompt, s.settings)
 	return Started{TurnID: turnID, After: max(seq-1, 0)}, nil
 }
 
-func (s *session) run(t *turn, cwd, threadID, prompt string) {
+func (s *session) run(t *turn, cwd, threadID, prompt string, settings Settings) {
 	m := s.m
 	ctx, cancel := context.WithTimeout(m.cfg.Ops, startTimeout)
 	defer cancel()
@@ -229,7 +261,7 @@ func (s *session) run(t *turn, cwd, threadID, prompt string) {
 			s.finish(t, "lost", "the supervisor stopped during this turn")
 		}
 	}()
-	providerTurn, err := run.Begin(ctx, threadID, prompt)
+	providerTurn, err := run.Begin(ctx, threadID, prompt, settings)
 	if err != nil {
 		s.finish(t, "failed", err.Error())
 		return

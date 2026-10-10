@@ -183,6 +183,9 @@ var migrations = []string{
 		reviewed_at INTEGER NOT NULL,
 		PRIMARY KEY (task_id, path)
 	);`,
+	`ALTER TABLE sessions ADD COLUMN model TEXT NOT NULL DEFAULT ''; -- '' is the provider's default
+	ALTER TABLE sessions ADD COLUMN effort TEXT NOT NULL DEFAULT '';
+	ALTER TABLE sessions ADD COLUMN personality TEXT NOT NULL DEFAULT '';`,
 }
 
 type Store struct {

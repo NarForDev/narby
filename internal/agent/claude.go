@@ -21,6 +21,9 @@ type claudeProvider struct{ command []string }
 
 func (claudeProvider) Name() string { return "claude" }
 
+// Models is not known yet: settings are not applied to Claude turns yet.
+func (claudeProvider) Models(context.Context) ([]Model, error) { return nil, errors.ErrUnsupported }
+
 func (p claudeProvider) Open(_ context.Context, cwd string, h Handler) (Run, error) {
 	return &claudeRun{command: p.command, cwd: cwd, h: h,
 		tools: map[string]claude.Block{}, declined: map[string]bool{}, waiting: map[string]chan string{}}, nil
@@ -46,7 +49,10 @@ type claudeRun struct {
 	next     int
 }
 
-func (r *claudeRun) Begin(_ context.Context, thread, prompt string) (string, error) {
+func (r *claudeRun) Begin(_ context.Context, thread, prompt string, settings Settings) (string, error) {
+	if settings != (Settings{}) {
+		return "", errors.New("claude: model, effort and personality settings are not supported yet")
+	}
 	r.mu.Lock()
 	r.prompt, r.resume = prompt, thread
 	r.mu.Unlock()
