@@ -116,6 +116,9 @@ func readAPIKey(cmd *cobra.Command) (string, error) {
 		}
 		key = string(raw)
 	} else {
+		// Some terminals, such as mintty, give programs a pipe: typed
+		// input would then echo.
+		fmt.Fprintln(cmd.ErrOrStderr(), "Reading the API key from stdin; input is not hidden here, so pipe it in rather than typing it.")
 		line, err := bufio.NewReader(io.LimitReader(in, 64<<10)).ReadString('\n')
 		if err != nil && err != io.EOF {
 			return "", fmt.Errorf("read the API key from stdin: %w", err)
@@ -172,6 +175,9 @@ func printCodexStatus(w io.Writer, st supervisor.CodexStatus) error {
 		name := l.Name
 		if name == "" {
 			name = l.ID
+		}
+		if name == "" {
+			name = "Codex"
 		}
 		var parts []string
 		for _, win := range l.Windows {

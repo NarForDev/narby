@@ -41,6 +41,7 @@ type codexRun struct {
 
 	// usage is how the turn is counted; see addUsage.
 	account   *codex.Account
+	early     []codex.TokenUsageNotification // reports before the turn's id was known
 	usageSeen bool
 	usageBase codex.TokenUsage // the thread's total before the turn
 	usageLast codex.TokenUsage // the thread's latest total
@@ -101,7 +102,7 @@ func (r *codexRun) Begin(ctx context.Context, thread, prompt string, settings Se
 		return "", fmt.Errorf("start turn: %w", err)
 	}
 	r.mu.Lock()
-	r.thread, r.turn = thread, turn
+	r.setTurnLocked(thread, turn)
 	r.mu.Unlock()
 	return turn, nil
 }
@@ -198,10 +199,32 @@ func (r *codexRun) notify(n codex.Notification) {
 // before the turn's first model request is that request's total minus its
 // own usage, which holds whether or not Codex carried the thread's earlier
 // total over when it resumed the thread.
+//
+// Only this turn's reports count. One that arrives before Codex has said
+// which turn this is waits in early until it has.
 func (r *codexRun) addUsage(n codex.TokenUsageNotification) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.turn != "" && n.TurnID != "" && n.TurnID != r.turn {
+	if r.turn == "" {
+		r.early = append(r.early, n)
+		return
+	}
+	r.addUsageLocked(n)
+}
+
+// setTurnLocked records the turn's id and counts the reports that arrived
+// before it, if they are this turn's.
+func (r *codexRun) setTurnLocked(thread, turn string) {
+	r.thread, r.turn = thread, turn
+	early := r.early
+	r.early = nil
+	for _, n := range early {
+		r.addUsageLocked(n)
+	}
+}
+
+func (r *codexRun) addUsageLocked(n codex.TokenUsageNotification) {
+	if n.TurnID != r.turn {
 		return
 	}
 	if !r.usageSeen {

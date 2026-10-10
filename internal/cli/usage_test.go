@@ -9,6 +9,7 @@ import (
 
 	"github.com/NarForDev/suki/internal/codex/codextest"
 	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/suki/internal/supervisor"
 )
 
 func TestCodexLoginWithAPIKeyHandsTheKeyToCodex(t *testing.T) {
@@ -20,7 +21,7 @@ func TestCodexLoginWithAPIKeyHandsTheKeyToCodex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"signed in with an API key", "billed to that OpenAI API key"} {
+	for _, want := range []string{"input is not hidden here", "signed in with an API key", "billed to that OpenAI API key"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("output lacks %q: %q", want, out)
 		}
@@ -58,6 +59,15 @@ func TestCodexStatusShowsUsageLimits(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Fatalf("status lacks %q:\n%s", want, out)
 		}
+	}
+}
+
+func TestUnnamedUsageLimitIsCalledCodex(t *testing.T) {
+	var b strings.Builder
+	err := printCodexStatus(&b, supervisor.CodexStatus{Version: "1", SignedIn: true, Account: &supervisor.CodexAccount{Type: "chatgpt"},
+		RateLimits: []supervisor.CodexRateLimit{{Windows: []supervisor.CodexLimitWindow{{UsedPercent: 42}}}}})
+	if err != nil || !strings.Contains(b.String(), "Usage limit Codex: 42% used\n") {
+		t.Fatalf("%v %q", err, b.String())
 	}
 }
 
