@@ -38,7 +38,7 @@ func TestChatInlinesAttachments(t *testing.T) {
 	}{
 		{[]string{"--attach", "login.go:0"}, "", "lines start at 1"},
 		{[]string{"--attach", "login.go:3-2"}, "", "lines start at 1"},
-		{[]string{"--attach", "../x.go"}, "", "not_found"},
+		{[]string{"--attach", "../x.go"}, "", "outside"},
 		{[]string{"--attach", "-"}, "a\x00b", "not text"},
 		{[]string{"--attach", "-"}, strings.Repeat("x", maxStdin+1), "larger than"},
 	} {

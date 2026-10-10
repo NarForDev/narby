@@ -65,8 +65,11 @@ func TestSettingsOverIPC(t *testing.T) {
 
 	var all []ProviderModels
 	must(t, call(t, dir, "provider.models", modelsParams{}, &all))
-	if len(all) != 2 || all[0].Provider != "codex" || !all[0].Listed || len(all[0].Models) != 2 ||
-		all[1].Provider != "claude" || all[1].Listed || all[1].Error != "" {
+	// Ollama is not running (the test points it at a closed port): its row
+	// says so instead of failing the listing.
+	if len(all) != 3 || all[0].Provider != "codex" || !all[0].Listed || len(all[0].Models) != 2 ||
+		all[1].Provider != "claude" || all[1].Listed || all[1].Error != "" ||
+		all[2].Provider != "ollama" || all[2].Listed || all[2].Error == "" {
 		t.Fatalf("models: %+v", all)
 	}
 	if err := call(t, dir, "provider.models", modelsParams{Provider: "gpt"}, nil); errCode(err) != "bad_request" {

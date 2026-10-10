@@ -78,6 +78,9 @@ func checkSettings(ctx context.Context, p agent.Provider, s agent.Settings) erro
 			return badRequest("%v", err)
 		}
 	}
+	if s == (agent.Settings{}) {
+		return nil // the provider's defaults: nothing to look up
+	}
 	models, err := p.Models(ctx)
 	if errors.Is(err, errors.ErrUnsupported) {
 		return nil

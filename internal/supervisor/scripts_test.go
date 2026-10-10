@@ -182,3 +182,23 @@ func TestScriptDirStaysInTheWorktree(t *testing.T) {
 		t.Fatalf("escaping dir: %v", err)
 	}
 }
+
+// TestScriptDirRefusesJunctionsOut: as TestScriptDirStaysInTheWorktree, for
+// a Windows junction, which filepath.EvalSymlinks does not follow.
+func TestScriptDirRefusesJunctionsOut(t *testing.T) {
+	dir := stateDir(t)
+	startServing(t, dir)
+	var project ProjectView
+	must(t, call(t, dir, "project.add", projectAddParams{Path: newRepo(t, "")}, &project))
+	writeConfig(t, filepath.Join(project.Root, config.Path), `{"version": 1, "scripts": {"where": {"command": ["git", "status"], "dir": "sub"}}}`)
+	var task TaskView
+	must(t, call(t, dir, "task.create", taskCreateParams{Project: project.ID, Title: "Fix"}, &task))
+	must(t, call(t, dir, "task.start", taskStartParams{ID: task.ID}, &task))
+	var scripts RepoScripts
+	must(t, call(t, dir, "script.list", repoParams{Repo: project.ID}, &scripts))
+	must(t, call(t, dir, "script.trust", scriptTrustParams{Repo: project.ID, Digest: scripts.Digest}, nil))
+	junction(t, filepath.Join(task.Workspace.Path, "sub"), t.TempDir())
+	if _, err := runScript(t, dir, scriptRunParams{Task: task.ID, Name: "where"}); errCode(err) != "script_failed" || !strings.Contains(err.Error(), "outside the worktree") {
+		t.Fatalf("junction dir: %v", err)
+	}
+}

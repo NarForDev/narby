@@ -18,7 +18,7 @@
     "name": "Local Ollama",
     "delivery": "Native",
     "description": "Detect the local server, discover models, and run Suki’s tool loop against it.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 4,

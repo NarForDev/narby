@@ -8,7 +8,7 @@ The machine-readable source is `internal/roadmap/features.json`. Account integra
 | --- | --- | --- | --- | --- |
 | 1 | Parallel agents | Native | planned | Run concurrent sessions with separate workspaces, concurrency limits, and an attention queue. |
 | 2 | Own Claude/Codex accounts | Conditional | planned | Supported provider sign-in flows; account eligibility and third-party permissions must be resolved. |
-| 3 | Local Ollama | Native | planned | Detect the local server, discover models, and run Suki’s tool loop against it. |
+| 3 | Local Ollama | Native | implemented | Detect the local server, discover models, and run Suki’s tool loop against it. |
 | 4 | Own API keys | Conditional | planned | Local credential profiles for supported provider paths; secure storage and explicit authentication selection. |
 | 5 | Model picker | Conditional | implemented | Interactive selector using provider discovery where available; validated configuration otherwise. |
 | 6 | Model/effort presets | Native + conditional | planned | Named presets storing provider, model, supported effort, permissions, and context preferences. |

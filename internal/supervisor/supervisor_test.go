@@ -32,7 +32,9 @@ type running struct {
 func start(dir string, idle time.Duration) *running {
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &running{cancel: cancel, done: make(chan error, 1)}
-	go func() { r.done <- Run(ctx, Config{Dir: dir, Version: "test", IdleTimeout: idle}) }()
+	go func() {
+		r.done <- Run(ctx, Config{Dir: dir, Version: "test", IdleTimeout: idle, Ollama: "http://127.0.0.1:1"})
+	}()
 	return r
 }
 

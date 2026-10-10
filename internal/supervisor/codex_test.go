@@ -24,7 +24,9 @@ func serveWithCodex(t *testing.T, dir string, command []string) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- Run(ctx, Config{Dir: dir, Version: "test", Codex: command}) }()
+	go func() {
+		done <- Run(ctx, Config{Dir: dir, Version: "test", Codex: command, Ollama: "http://127.0.0.1:1"})
+	}()
 	t.Cleanup(func() { cancel(); <-done })
 	status(t, dir, func() error { return nil })
 }

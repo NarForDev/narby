@@ -58,7 +58,11 @@ happens through `agent.Handler`. Codex (`internal/agent/codex.go`) and Claude
 Code (`internal/agent/claude.go`, `internal/claude`) implement it; a task's
 session records which one it uses. Claude Code's permission prompts arrive at a
 per-turn loopback MCP server (`--permission-prompt-tool`) that requires a random
-bearer token and turns them into ordinary Suki approvals.
+bearer token and turns them into ordinary Suki approvals. Ollama
+(`internal/agent/ollama.go`, `internal/ollama`) has no agent of its own: the
+provider runs the tool loop, confines its tools to the worktree, sends every
+command through a Suki approval, and keeps each thread's bounded message
+history in the state directory.
 
 - Codex: documented app-server protocol; initialization, threads, turns, approvals,
   events, interruption and supported resume. Maintain versioned compatibility tests.
