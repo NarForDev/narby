@@ -30,7 +30,9 @@ change what the diff shows or run programs. `chat --attach` reads only text file
 symbolic links; a link swapped during the read is not prevented. Agent text, diffs and check output
 are shown with terminal control and bidirectional override characters removed
 or made visible. `doctor`
-only resolves PATH entries. Do not treat an installed executable as trusted or
+resolves PATH entries and queries only an already running local supervisor; its
+`--export` zip redacts secret-shaped text and the home directory but cannot
+recognise every secret. Do not treat an installed executable as trusted or
 authenticated. The TUI currently renders only the embedded catalog and fixed status.
 
 ## Required boundaries for later milestones

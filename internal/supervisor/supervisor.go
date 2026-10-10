@@ -62,6 +62,9 @@ func socketPath(dir string) string { return filepath.Join(dir, "supervisor.sock"
 func lockPath(dir string) string   { return filepath.Join(dir, "supervisor.lock") }
 func logPath(dir string) string    { return filepath.Join(dir, "supervisor.log") }
 
+// LogPath is where a launched supervisor in dir writes its log.
+func LogPath(dir string) string { return logPath(dir) }
+
 // DefaultDir is SUKI_STATE_DIR if set, otherwise the per-user local state
 // directory (%LOCALAPPDATA%\suki on Windows, $XDG_STATE_HOME/suki or
 // ~/.local/state/suki elsewhere).
