@@ -176,6 +176,13 @@ var migrations = []string{
 		depends_on INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
 		PRIMARY KEY (task_id, depends_on)
 	);`,
+	`CREATE TABLE reviewed_files (
+		task_id     INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+		path        TEXT    NOT NULL, -- relative to the worktree, slash-separated
+		blob        TEXT    NOT NULL, -- blob ID of the content reviewed; '' if deleted
+		reviewed_at INTEGER NOT NULL,
+		PRIMARY KEY (task_id, path)
+	);`,
 }
 
 type Store struct {

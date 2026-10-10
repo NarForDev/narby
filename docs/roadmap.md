@@ -59,7 +59,7 @@ The machine-readable source is `internal/roadmap/features.json`. Account integra
 | 51 | Diff viewer | Native | planned | Unified diff first; optional side-by-side view on sufficiently wide terminals. |
 | 52 | Commit-filtered diffs | Native | implemented | Select commits, ranges, task base, or working-tree changes. |
 | 53 | Inline comments → agent | Native | planned | Select a diff line/hunk, add feedback, and send it with file and revision context. |
-| 54 | Mark files reviewed | Native | planned | Persist reviewed content fingerprints; invalidate status when the content changes. |
+| 54 | Mark files reviewed | Native | implemented | Persist reviewed content fingerprints; invalidate status when the content changes. |
 | 55 | Agent code review | Conditional | planned | Review a fixed diff snapshot through the selected provider using read-oriented permissions. |
 | 56 | Commit/push/update branch | Native | planned | Explicit Git actions with status previews and conflict handling. |
 | 57 | PR creation/descriptions | Conditional | planned | User-authenticated GitHub integration; generate descriptions from actual changes and checks. |
