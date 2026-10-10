@@ -393,10 +393,15 @@ func (s *supervisor) taskView(id int64, detail bool) (TaskView, error) {
 		return TaskView{}, err
 	}
 	view.Goal = &goal
-	view.Blockers = blockers(task.DependsOn, func(id int64) string {
-		dep, _ := s.store.Task(id)
-		return dep.State
-	})
+	states := map[int64]string{}
+	for _, d := range task.DependsOn {
+		dep, err := s.store.Task(d)
+		if err != nil {
+			return TaskView{}, fmt.Errorf("task %d's dependency %d: %w", id, d, err)
+		}
+		states[d] = dep.State
+	}
+	view.Blockers = blockers(task.DependsOn, func(id int64) string { return states[id] })
 	view.Progress, err = s.store.Progress(id)
 	return view, err
 }
