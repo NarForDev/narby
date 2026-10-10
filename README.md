@@ -40,6 +40,8 @@ suki task new 1 "Fix login timeout" --objective "Login works on slow networks" -
 suki task start 1                     # new worktree on branch suki/1-fix-login-timeout
 suki task list                        # every task, its state, and its workspace
 suki task archive 1                   # hide it from lists (worktree and chat kept); list --archived, task restore 1
+suki task edit 1 --priority high --label bug --depends-on 2   # also --description, --unlabel, --no-depends-on
+suki task list --label bug --sort priority
 suki workspace remove 1               # remove a clean worktree; the branch is kept
                                       # (add --discard-ignored to also delete .env, build output)
 ```
