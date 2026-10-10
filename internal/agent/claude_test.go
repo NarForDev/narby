@@ -26,11 +26,52 @@ func setupClaude(t *testing.T, opts claudetest.Options) *env {
 	return e
 }
 
-func TestClaudeTurnStreamsAndContinuesItsSession(t *testing.T) {
+func TestClaudeUsageIsLabelledWithTheKeyClaudeCodeReports(t *testing.T) {
+	const key = "sk-ant-FAKE-TEST-KEY-not-real"
+	t.Setenv("ANTHROPIC_API_KEY", key)
 	e := setupClaude(t, claudetest.Options{})
 	events := e.turn(t, "hello", nil)
-	if got := types(events); got != "turn.started reasoning delta delta message turn.completed" || outcome(t, events) != "completed" {
+	usage, ok := find(events, "usage")
+	if !ok || field[string](t, usage, "auth") != "ANTHROPIC_API_KEY" {
+		t.Fatalf("usage: %s in %s", usage.Data, types(events))
+	}
+	for _, ev := range events {
+		if strings.Contains(string(ev.Data), key) {
+			t.Fatalf("%s event holds the key", ev.Type)
+		}
+	}
+	for _, run := range claudetest.ReadLog(t, e.log) {
+		if strings.Contains(strings.Join(run, " "), key) {
+			t.Fatal("the key was passed as an argument")
+		}
+	}
+}
+
+func TestClaudeUsageLimitWarningIsANotice(t *testing.T) {
+	e := setupClaude(t, claudetest.Options{})
+	events := e.turn(t, "limit", nil)
+	if got := types(events); got != "turn.started notice delta delta message turn.completed" {
 		t.Fatalf("events: %s", got)
+	}
+	notice, _ := find(events, "notice")
+	if text := field[string](t, notice, "text"); !strings.HasPrefix(text, "Claude Code reports a usage limit warning: 90% used, resets ") {
+		t.Fatalf("notice: %q", text)
+	}
+}
+
+func TestClaudeTurnStreamsAndContinuesItsSession(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "")
+	e := setupClaude(t, claudetest.Options{})
+	events := e.turn(t, "hello", nil)
+	if got := types(events); got != "turn.started reasoning delta delta message usage turn.completed" || outcome(t, events) != "completed" {
+		t.Fatalf("events: %s", got)
+	}
+	usage, _ := find(events, "usage")
+	var u Usage
+	must(t, json.Unmarshal(usage.Data, &u))
+	if u.Auth != "none" || u.InputTokens != 1210 || u.CachedInputTokens != 1000 || u.OutputTokens != 50 ||
+		u.SessionCostUSD == nil || *u.SessionCostUSD != 0.0125 {
+		t.Fatalf("usage: %s", usage.Data)
 	}
 	if e.busy.Load() != 0 {
 		t.Fatal("the turn is still tracked")

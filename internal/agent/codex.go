@@ -61,6 +61,13 @@ type codexRun struct {
 	thread string
 	turn   string
 	files  map[string][]codex.FileChange // fileChange item id -> changes
+
+	// usage is how the turn is counted; see addUsage.
+	account   *codex.Account
+	early     []codex.TokenUsageNotification // reports before the turn's id was known
+	usageSeen bool
+	usageBase codex.TokenUsage // the thread's total before the turn
+	usageLast codex.TokenUsage // the thread's latest total
 }
 
 func (p codexProvider) Open(ctx context.Context, cwd string, h Handler) (Run, error) {
@@ -72,6 +79,11 @@ func (p codexProvider) Open(ctx context.Context, cwd string, h Handler) (Run, er
 		return nil, err
 	}
 	r.srv = srv
+	// Who the turn is billed to, as Codex reports it; usage is recorded
+	// without it if Codex cannot say.
+	if st, err := srv.Account(ctx); err == nil {
+		r.account = st.Account
+	}
 	go func() {
 		<-srv.Done()
 		h.Done("failed", fmt.Sprintf("codex stopped: %v", srv.Err()))
@@ -116,7 +128,7 @@ func (r *codexRun) Begin(ctx context.Context, thread, prompt string, settings Se
 		return "", fmt.Errorf("start turn: %w", err)
 	}
 	r.mu.Lock()
-	r.thread, r.turn = thread, turn
+	r.setTurnLocked(thread, turn)
 	r.mu.Unlock()
 	return turn, nil
 }
@@ -187,7 +199,15 @@ func (r *codexRun) notify(n codex.Notification) {
 		if tn.Turn.Error != nil {
 			message = tn.Turn.Error.Message
 		}
+		if u, ok := r.usage(); ok {
+			r.h.Event("usage", u)
+		}
 		r.h.Done(state, message)
+	case "thread/tokenUsage/updated":
+		var tu codex.TokenUsageNotification
+		if json.Unmarshal(n.Params, &tu) == nil {
+			r.addUsage(tu)
+		}
 	case "error":
 		var e codex.ErrorNotification
 		if json.Unmarshal(n.Params, &e) == nil && !e.WillRetry {
@@ -199,6 +219,60 @@ func (r *codexRun) notify(n codex.Notification) {
 			r.h.Resolved(string(rr.RequestID))
 		}
 	}
+}
+
+// addUsage follows the thread's token total through the turn. The total
+// before the turn's first model request is that request's total minus its
+// own usage, which holds whether or not Codex carried the thread's earlier
+// total over when it resumed the thread.
+//
+// Only this turn's reports count. One that arrives before Codex has said
+// which turn this is waits in early until it has.
+func (r *codexRun) addUsage(n codex.TokenUsageNotification) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.turn == "" {
+		r.early = append(r.early, n)
+		return
+	}
+	r.addUsageLocked(n)
+}
+
+// setTurnLocked records the turn's id and counts the reports that arrived
+// before it, if they are this turn's.
+func (r *codexRun) setTurnLocked(thread, turn string) {
+	r.thread, r.turn = thread, turn
+	early := r.early
+	r.early = nil
+	for _, n := range early {
+		r.addUsageLocked(n)
+	}
+}
+
+func (r *codexRun) addUsageLocked(n codex.TokenUsageNotification) {
+	if n.TurnID != r.turn {
+		return
+	}
+	if !r.usageSeen {
+		r.usageSeen = true
+		r.usageBase = n.TokenUsage.Total.Sub(n.TokenUsage.Last)
+	}
+	r.usageLast = n.TokenUsage.Total
+}
+
+// usage is the turn's usage event, if Codex reported any tokens.
+func (r *codexRun) usage() (Usage, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.usageSeen {
+		return Usage{}, false
+	}
+	d := r.usageLast.Sub(r.usageBase)
+	u := Usage{InputTokens: d.InputTokens, CachedInputTokens: d.CachedInputTokens, OutputTokens: d.OutputTokens}
+	if r.account != nil {
+		u.Auth, u.Plan = r.account.Type, r.account.PlanType
+	}
+	return u, true
 }
 
 func (r *codexRun) completed(item codex.Item) {
