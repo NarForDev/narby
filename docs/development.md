@@ -36,6 +36,22 @@ For versioned builds:
 go build -ldflags "-X main.version=0.1.0-dev" -o bin/suki ./cmd/suki
 ```
 
+## Release builds
+
+`.github/scripts/build-release.sh <version>` cross-compiles Windows, Linux and
+macOS binaries for amd64 and arm64 into `dist/` (CGO disabled; the SQLite
+driver is pure Go), stamps the version, and writes `dist/SHA256SUMS`. Run it
+from the repository root with Bash; `sha256sum -c SHA256SUMS` in `dist/`
+checks the result.
+
+The **Release build** workflow runs it when a `v*` tag is pushed (the version is
+the tag without its `v`), or on demand from the Actions tab as a dry run
+versioned `0.0.0-dryrun.<commit>`. It runs the tests first, checks that the
+Linux binary reports the stamped version, and keeps the files as a workflow
+artifact for 14 days. It does not publish a GitHub release or sign binaries;
+publishing remains a deliberate manual step. A cross-compiled binary is not
+proof that it runs on that platform.
+
 ## Repository ownership
 
 - `cmd/suki`: executable entry point and process exit behavior.

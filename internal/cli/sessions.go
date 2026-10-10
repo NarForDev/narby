@@ -81,7 +81,7 @@ func parseSince(s string, now time.Time) (time.Time, error) {
 	if d, err := time.ParseDuration(s); err == nil && d >= 0 {
 		return now.Add(-d), nil
 	}
-	return time.Time{}, fmt.Errorf("invalid --since %q: use a date such as 2026-10-01 or a time ago such as 36h or 7d", s)
+	return time.Time{}, usage(fmt.Errorf("invalid --since %q: use a date such as 2026-10-01 or a time ago such as 36h or 7d", s))
 }
 
 func exportCommand(version string) *cobra.Command {
@@ -101,7 +101,7 @@ func exportCommand(version string) *cobra.Command {
 				return err
 			}
 			if format != "md" && format != "json" && format != "ndjson" {
-				return fmt.Errorf("invalid --format %q: use md, json or ndjson", format)
+				return usage(fmt.Errorf("invalid --format %q: use md, json or ndjson", format))
 			}
 			var header supervisor.ExportTask
 			var events []store.Event

@@ -61,7 +61,7 @@ func (c command) build(version string) *cobra.Command {
 func parseID(kind, arg string) (int64, error) {
 	id, err := strconv.ParseInt(arg, 10, 64)
 	if err != nil || id <= 0 {
-		return 0, fmt.Errorf("invalid %s id %q", kind, arg)
+		return 0, usage(fmt.Errorf("invalid %s id %q", kind, arg))
 	}
 	return id, nil
 }

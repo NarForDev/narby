@@ -18,7 +18,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/NarForDev/suki/internal/codex/codextest"
+	"github.com/NarForDev/suki/internal/store"
 	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/suki/internal/transcript"
 )
 
 func TestMain(m *testing.M) {
@@ -78,7 +80,9 @@ type harness struct {
 
 func start(t *testing.T, dir, cwd string) *harness {
 	h := &harness{t: t, msgs: make(chan tea.Msg, 4096)}
-	h.a = newApp(Options{Version: "test", Dir: cwd, StateDir: dir, Exec: h.exec})
+	h.a = newApp(Options{Version: "test", Dir: cwd, StateDir: dir, Exec: h.exec, Commands: []Command{
+		{Path: "task list", Short: "List tasks"}, {Path: "repo list", Short: "List repositories"}, {Path: "diff", Short: "Show a task's changes"},
+	}})
 	h.a.send = func(m tea.Msg) { h.msgs <- m }
 	h.update(tea.WindowSizeMsg{Width: 100, Height: 40})
 	h.run(h.a.Init())
@@ -131,6 +135,10 @@ func (h *harness) until(want string) {
 
 func (h *harness) key(k string) {
 	codes := map[string]rune{"enter": tea.KeyEnter, "tab": tea.KeyTab, "esc": tea.KeyEscape, "down": tea.KeyDown}
+	if k == "ctrl+p" {
+		h.update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
+		return
+	}
 	if code, ok := codes[k]; ok {
 		h.update(tea.KeyPressMsg{Code: code})
 		return
@@ -299,6 +307,7 @@ func TestAttentionQueue(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.until("✗ #1   Fix  checks failing: lint")
+	h.until("idle · codex · suki/1-fix · now · ✗ 0/1 checks") // the dashboard row
 	if v := h.view(); strings.Index(v, "turn failed") > strings.Index(v, "checks failing") {
 		t.Fatalf("failed turns come before failing checks:\n%s", v)
 	}
@@ -317,4 +326,127 @@ func TestAttentionQueue(t *testing.T) {
 	h.key("/")
 	h.typeLine("attention")
 	h.until("/chat <task> opens one.")
+}
+
+func TestAgo(t *testing.T) {
+	for _, c := range []struct {
+		d    time.Duration
+		want string
+	}{
+		{0, "now"}, {59 * time.Second, "now"}, {time.Minute, "1m ago"}, {59 * time.Minute, "59m ago"},
+		{time.Hour, "1h ago"}, {47 * time.Hour, "1d ago"}, {72 * time.Hour, "3d ago"},
+	} {
+		if got := ago(c.d); got != c.want {
+			t.Errorf("ago(%v) = %q, want %q", c.d, got, c.want)
+		}
+	}
+}
+
+func TestDetails(t *testing.T) {
+	now := time.Now()
+	a := newApp(Options{})
+	a.attention = []store.Attention{{TaskID: 1, Provider: "claude", ActiveAt: now.Add(-3 * time.Hour), PassedChecks: 2}}
+	task := supervisor.TaskView{Task: store.Task{ID: 1, UpdatedAt: now}, Workspace: &store.Workspace{Branch: "suki/1-x"}}
+	if got := ansi.Strip(a.details(task, now)); got != "claude · suki/1-x · 3h ago · ✓ 2/2 checks" {
+		t.Fatalf("details: %q", got)
+	}
+	// Without a session or checks: the task's own update time.
+	task.ID, task.Workspace = 2, nil
+	if got := ansi.Strip(a.details(task, now.Add(5*time.Minute))); got != "5m ago" {
+		t.Fatalf("details without a session: %q", got)
+	}
+}
+
+func TestCommandPalette(t *testing.T) {
+	dir, repo := serve(t), newRepo(t)
+	c := client{version: "test", dir: dir}
+	for _, call := range [][2]any{
+		{"project.add", map[string]string{"path": repo}},
+		{"task.create", map[string]any{"project": 1, "title": "Fix"}},
+		{"task.start", map[string]int64{"id": 1}},
+	} {
+		if err := c.call(call[0].(string), call[1], nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := start(t, dir, repo)
+	h.until("▸ #1")
+
+	// A command fills the input, for its arguments; Enter then runs it.
+	h.key("ctrl+p")
+	h.until("Command palette")
+	h.key("rl")
+	h.until("▸ /repo list  List repositories")
+	h.key("enter")
+	h.until("> repo list")
+	h.key("enter")
+	h.until("│ ran: repo list")
+
+	// An action runs at once; Esc and Ctrl+P close the palette.
+	h.key("ctrl+p")
+	h.key("esc")
+	h.untilGone("Command palette")
+	h.key("ctrl+p")
+	h.key("ctrl+p")
+	h.untilGone("Command palette")
+	h.key("ctrl+p")
+	h.key("zzzz")
+	h.until("No match.")
+	h.key("down") // nothing to move to or run
+	h.key("enter")
+	h.until("No match.")
+	h.key("esc")
+	h.key("ctrl+p")
+	h.key("open 1")
+	h.until("▸ Open #1 Fix")
+	h.key("enter")
+	h.until("Enter send")
+
+	// In a chat a task command gets the open task.
+	h.key("ctrl+p")
+	h.key("diff")
+	h.key("enter")
+	h.until("> /diff")
+	h.key("enter")
+	h.until("│ ran: diff 1")
+	h.key("ctrl+p")
+	h.key("attention")
+	h.key("enter")
+	h.until("Nothing needs you.")
+}
+
+func TestFuzzy(t *testing.T) {
+	for _, c := range []struct {
+		query, text string
+		ok          bool
+	}{
+		{"", "anything", true}, {"rl", "/repo list", true}, {"RL", "/repo list", true},
+		{"lr", "/repo list", false}, {"tsk", "/task list", true}, {"x", "/task list", false},
+	} {
+		if _, ok := fuzzy(c.query, c.text); ok != c.ok {
+			t.Errorf("fuzzy(%q, %q) = %v, want %v", c.query, c.text, ok, c.ok)
+		}
+	}
+	// Word starts and runs beat scattered letters.
+	start, _ := fuzzy("tl", "/task list")
+	scattered, _ := fuzzy("tl", "/attempt all")
+	if start <= scattered {
+		t.Errorf("word starts %d <= scattered %d", start, scattered)
+	}
+}
+
+type recorder struct{ lines []transcript.Line }
+
+func (r *recorder) update(*app, tea.Msg) tea.Cmd { return nil }
+func (r *recorder) view(*app, int, int) string   { return "" }
+func (r *recorder) output(line transcript.Line)  { r.lines = append(r.lines, line) }
+
+// TestPaletteShowsCommandOutputBeneathIt: a "/" command started before the
+// palette opened keeps printing to its screen, failures included.
+func TestPaletteShowsCommandOutputBeneathIt(t *testing.T) {
+	under := &recorder{}
+	newPalette(under).output(transcript.Line{Kind: transcript.Bad, Text: "✗ failed"})
+	if len(under.lines) != 1 || under.lines[0].Text != "✗ failed" {
+		t.Fatalf("output beneath the palette: %v", under.lines)
+	}
 }

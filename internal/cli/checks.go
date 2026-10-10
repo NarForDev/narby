@@ -34,7 +34,7 @@ func checkCommand(version string) *cobra.Command {
 			use: "add <repo-id> <name> -- <command> [args...]", short: "Add a check to a repository",
 			args: func(cmd *cobra.Command, args []string) error {
 				if cmd.ArgsLenAtDash() != 2 || len(args) < 3 {
-					return errors.New("usage: suki check add <repo-id> <name> -- <command> [args...]")
+					return usage(errors.New("usage: suki check add <repo-id> <name> -- <command> [args...]"))
 				}
 				return nil
 			},
@@ -147,7 +147,7 @@ func checkRunCommand(version string) *cobra.Command {
 					failed++
 				}
 				if asJSON {
-					return writeJSON(out, run)
+					return writeEvent(out, run)
 				}
 				return printRun(out, run)
 			})
