@@ -36,6 +36,8 @@ var schemaTypes = map[string]any{
 	"v2/TurnInterruptParams.json":                  turnInterruptParams{},
 	"v2/TurnSteerParams.json":                      turnSteerParams{},
 	"v2/WindowsSandboxReadinessResponse.json":      readinessResponse{},
+	"v2/ModelListParams.json":                      modelListParams{},
+	"v2/ModelListResponse.json":                    modelListResponse{},
 	"v2/ItemStartedNotification.json":              ItemNotification{},
 	"v2/ItemCompletedNotification.json":            ItemNotification{},
 	"v2/AgentMessageDeltaNotification.json":        Delta{},
@@ -53,7 +55,7 @@ var schemaTypes = map[string]any{
 // usedMethods is every method Suki sends or handles.
 var usedMethods = []string{
 	"request initialize", "request account/read", "request account/login/start", "request account/logout",
-	"request thread/start", "request thread/resume", "request turn/start", "request turn/interrupt", "request turn/steer", "request windowsSandbox/readiness",
+	"request thread/start", "request thread/resume", "request turn/start", "request turn/interrupt", "request turn/steer", "request windowsSandbox/readiness", "request model/list",
 	"request account/rateLimits/read", "notification thread/tokenUsage/updated",
 	"client-notification initialized", "notification account/login/completed",
 	"notification item/started", "notification item/completed", "notification item/agentMessage/delta",

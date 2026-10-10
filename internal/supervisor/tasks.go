@@ -36,6 +36,7 @@ type TaskView struct {
 	Running          bool             `json:"running"`            // a turn is running
 	Queued           int              `json:"queued"`             // messages queued; set by task.list
 	Blockers         []int64          `json:"blockers,omitempty"` // dependencies not done; set by task.list and task.show
+	Settings         *TaskSettings    `json:"settings,omitempty"` // set by task.show
 }
 
 // FoundProject is the repository containing a directory: Root, and the
@@ -54,11 +55,12 @@ type projectAddParams struct {
 }
 
 type taskCreateParams struct {
-	Project   int64    `json:"project"`
-	Title     string   `json:"title"`
-	Objective string   `json:"objective"`
-	Criteria  []string `json:"criteria"`
-	Provider  string   `json:"provider"` // the agent the task's conversation is with; the default if ""
+	Project        int64    `json:"project"`
+	Title          string   `json:"title"`
+	Objective      string   `json:"objective"`
+	Criteria       []string `json:"criteria"`
+	Provider       string   `json:"provider"` // the agent the task's conversation is with; the default if ""
+	agent.Settings          // for the task's turns; checked against the provider
 }
 
 type taskStartParams struct {
@@ -270,8 +272,17 @@ func (s *supervisor) createTask(p taskCreateParams) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if p.Provider != "" && !slices.ContainsFunc(providers(s.cfg), func(a agent.Provider) bool { return a.Name() == p.Provider }) {
-		return nil, badRequest("unknown provider %q; use codex or claude", p.Provider)
+	provider := providers(s.cfg)[0]
+	if p.Provider != "" {
+		i := slices.IndexFunc(providers(s.cfg), func(a agent.Provider) bool { return a.Name() == p.Provider })
+		if i < 0 {
+			return nil, badRequest("unknown provider %q; use %s", p.Provider, providerNames(s.cfg))
+		}
+		provider = providers(s.cfg)[i]
+	}
+	settings, err := s.validSettings(provider, p.Settings)
+	if err != nil {
+		return nil, err
 	}
 	if _, err := s.store.Project(p.Project); err != nil {
 		return nil, fmt.Errorf("repo %d: %w", p.Project, err)
@@ -282,6 +293,11 @@ func (s *supervisor) createTask(p taskCreateParams) (any, error) {
 	}
 	if p.Provider != "" { // the session records which agent the task uses
 		if _, err := s.store.Session(id, p.Provider, time.Now()); err != nil {
+			return nil, err
+		}
+	}
+	if settings != (agent.Settings{}) {
+		if err := s.agents.SetSettings(id, settings); err != nil {
 			return nil, err
 		}
 	}
@@ -413,6 +429,11 @@ func (s *supervisor) taskView(id int64, detail bool) (TaskView, error) {
 		states[d] = dep.State
 	}
 	view.Blockers = blockers(task.DependsOn, func(id int64) string { return states[id] })
+	settings, err := s.taskSettings(id)
+	if err != nil {
+		return TaskView{}, err
+	}
+	view.Settings = &settings
 	view.Progress, err = s.store.Progress(id)
 	return view, err
 }

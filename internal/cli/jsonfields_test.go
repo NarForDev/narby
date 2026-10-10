@@ -24,7 +24,7 @@ var updateJSONFields = flag.Bool("update-json-fields", false, "rewrite testdata/
 var jsonResults = []any{
 	supervisor.CheckStatus{}, supervisor.CodexLoginStart{}, supervisor.CodexStatus{}, supervisor.ProjectView{},
 	supervisor.RepoConfig{}, supervisor.Status{}, supervisor.Stopped{}, supervisor.TaskDiff{}, supervisor.TaskView{},
-	supervisor.TurnStart{}, store.Approval{}, store.Check{}, store.CheckRun{}, store.Event{}, store.Queued{},
+	supervisor.TurnStart{}, supervisor.TaskSettings{}, supervisor.ProviderModels{}, store.Approval{}, store.Check{}, store.CheckRun{}, store.Event{}, store.Queued{},
 	store.SearchHit{}, store.Snippet{}, roadmap.Feature{}, runtimecheck.Check{},
 	store.UsageSummary{}, supervisor.ClaudeStatus{},
 }

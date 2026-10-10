@@ -50,28 +50,24 @@ func (s *supervisor) readAttachment(p attachParams) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	root, err := filepath.EvalSymlinks(w.Path)
+	rel, ok := worktreeRel(w.Path, p.Path)
+	if !ok {
+		return nil, badRequest("%s is outside task %d's worktree", p.Path, p.Task)
+	}
+	// os.Root refuses links, Windows junctions included, that lead out of
+	// the worktree, at the moment of opening; filepath.EvalSymlinks does not
+	// follow junctions.
+	root, err := os.OpenRoot(w.Path)
 	if err != nil {
 		return nil, err
 	}
-	path := p.Path
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(root, path)
-	}
-	real, err := filepath.EvalSymlinks(path)
+	defer root.Close()
+	f, err := root.Open(rel)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, ipc.Errorf("not_found", "%s does not exist in task %d's worktree", p.Path, p.Task)
 	}
 	if err != nil {
-		return nil, err
-	}
-	rel, err := filepath.Rel(root, real)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
-		return nil, badRequest("%s is outside task %d's worktree", p.Path, p.Task)
-	}
-	f, err := os.Open(real)
-	if err != nil {
-		return nil, err
+		return nil, badRequest("%s cannot be read inside task %d's worktree: %v", p.Path, p.Task, err)
 	}
 	defer f.Close()
 	if info, err := f.Stat(); err != nil {
@@ -107,4 +103,26 @@ func (s *supervisor) readAttachment(p attachParams) (any, error) {
 		return nil, badRequest("%s is %d bytes; a message holds at most %d. Attach a line range: %s:<start>-<end>", p.Path, len(a.Text), maxPrompt, p.Path)
 	}
 	return a, nil
+}
+
+// worktreeRel returns path, relative to the worktree or absolute, as a local
+// path relative to it. It reports false for a path that leaves it by name;
+// links are left for os.Root to refuse.
+func worktreeRel(worktree, path string) (string, bool) {
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(worktree, path)
+	}
+	for _, base := range []string{worktree, evalOrSelf(worktree)} {
+		if rel, err := filepath.Rel(base, path); err == nil && filepath.IsLocal(rel) {
+			return rel, true
+		}
+	}
+	return "", false
+}
+
+func evalOrSelf(path string) string {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	return path
 }

@@ -20,6 +20,7 @@ import (
 func TestMain(m *testing.M) {
 	codextest.Main()
 	claudetest.Main()
+	fakeCommandMain()
 	os.Exit(m.Run())
 }
 

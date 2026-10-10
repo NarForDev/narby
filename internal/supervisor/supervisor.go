@@ -45,6 +45,9 @@ type Config struct {
 	// Claude is the command that starts Claude Code; nil means
 	// claude.DefaultCommand. Tests substitute a fake.
 	Claude []string
+	// Ollama is the Ollama server's URL; "" means OLLAMA_HOST or
+	// ollama.DefaultHost. Tests substitute a fake.
+	Ollama string
 }
 
 // Status is the "status" response: identity, health, and resource use.
@@ -165,6 +168,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	maps.Copy(s.handlers, s.backlogHandlers())
 	maps.Copy(s.handlers, s.scriptHandlers())
 	maps.Copy(s.handlers, s.usageHandlers())
+	maps.Copy(s.handlers, s.settingsHandlers())
 	runID, err := db.StartRun(os.Getpid(), cfg.Version, s.startedAt)
 	if err != nil {
 		return err
@@ -460,5 +464,6 @@ func lockOwner(dir string) (int, bool, error) {
 
 // providers are the agents tasks can run, the default first.
 func providers(cfg Config) []agent.Provider {
-	return []agent.Provider{agent.Codex(cfg.Codex, cfg.Version), agent.Claude(cfg.Claude)}
+	return []agent.Provider{agent.Codex(cfg.Codex, cfg.Version), agent.Claude(cfg.Claude),
+		agent.Ollama(cfg.Ollama, filepath.Join(cfg.Dir, "ollama"))}
 }

@@ -23,7 +23,9 @@ usage.
 - Chat: Enter sends a message, or adds it to a running turn; Tab queues it for
   after the turn; `y`/`n`/`c` answer an approval; Esc cancels a running
   command, else stops the turn, else (idle, empty input) returns home;
-  PgUp/PgDn or the wheel scroll.
+  PgUp/PgDn or the wheel scroll. The header shows the task's provider and the
+  model and effort its next turn uses; `/model` lists the provider's models,
+  `/model <id> [effort]` and `/effort <level>` choose them.
 - `/` runs any CLI command (`/task list`, `/diff`, `/check run`); in a chat,
   commands that take a task id use the open task when none is given.
   `/home`, `/chat <id>`, `/attention` and `/quit` navigate.
