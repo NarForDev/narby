@@ -1,6 +1,9 @@
 package codex
 
-import "context"
+import (
+	"context"
+	"fmt"
+)
 
 // Model is one model Codex offers, as model/list reports it.
 type Model struct {
@@ -25,12 +28,17 @@ type modelListResponse struct {
 	NextCursor *string `json:"nextCursor"`
 }
 
+// maxModelPages bounds how many pages Models reads.
+const maxModelPages = 100
+
 // Models lists the models Codex shows in its own picker, following pages
-// until Codex reports no more.
+// until Codex reports no more. A cursor seen before, or too many pages, is
+// an error rather than an endless loop.
 func (s *Server) Models(ctx context.Context) ([]Model, error) {
 	var all []Model
 	var cursor *string
-	for {
+	seen := map[string]bool{}
+	for range maxModelPages {
 		var r modelListResponse
 		if err := s.Call(ctx, "model/list", modelListParams{Cursor: cursor}, &r); err != nil {
 			return nil, err
@@ -39,6 +47,11 @@ func (s *Server) Models(ctx context.Context) ([]Model, error) {
 		if r.NextCursor == nil || *r.NextCursor == "" {
 			return all, nil
 		}
+		if seen[*r.NextCursor] {
+			return nil, fmt.Errorf("model/list repeated the page cursor %q", *r.NextCursor)
+		}
+		seen[*r.NextCursor] = true
 		cursor = r.NextCursor
 	}
+	return nil, fmt.Errorf("model/list returned more than %d pages", maxModelPages)
 }

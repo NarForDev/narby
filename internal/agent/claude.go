@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"unicode"
 
 	"github.com/NarForDev/suki/internal/claude"
 )
@@ -32,17 +31,21 @@ func (claudeProvider) Models(context.Context) ([]Model, error) { return nil, err
 // them a model accepts depends on the model.
 var claudeEfforts = []string{"low", "medium", "high", "xhigh", "max"}
 
-// checkClaudeSettings refuses what Claude Code cannot take: it has no
-// personalities, and only its documented effort levels.
+// CheckSettings refuses what Claude Code cannot take, since it cannot list
+// its models: personalities, and efforts it does not document.
+func (claudeProvider) CheckSettings(s Settings) error { return checkClaudeSettings(s) }
+
+// checkClaudeSettings is also checked as each turn begins, in case settings
+// were stored before they were checked.
 func checkClaudeSettings(s Settings) error {
+	if err := CheckNames(s); err != nil {
+		return err
+	}
 	if s.Personality != "" {
 		return errors.New("claude does not offer personalities; clear the personality setting")
 	}
 	if s.Effort != "" && !slices.Contains(claudeEfforts, s.Effort) {
 		return fmt.Errorf("claude effort must be one of %s, not %q", strings.Join(claudeEfforts, ", "), s.Effort)
-	}
-	if strings.HasPrefix(s.Model, "-") || strings.ContainsFunc(s.Model, unicode.IsSpace) {
-		return fmt.Errorf("%q is not a model name", s.Model)
 	}
 	return nil
 }

@@ -80,6 +80,9 @@ func (p codexProvider) Open(ctx context.Context, cwd string, h Handler) (Run, er
 }
 
 func (r *codexRun) Begin(ctx context.Context, thread, prompt string, settings Settings) (string, error) {
+	if err := CheckNames(settings); err != nil {
+		return "", err
+	}
 	if settings.Personality != "" {
 		return "", errors.New("codex does not offer personalities; clear the personality setting")
 	}

@@ -9,10 +9,8 @@ import (
 	"strings"
 
 	"github.com/NarForDev/suki/internal/agent"
+	"github.com/NarForDev/suki/internal/transcript"
 )
-
-// maxSetting bounds a model, effort or personality name.
-const maxSetting = 200
 
 // TaskSettings are the provider and settings a task's next turns use.
 type TaskSettings struct {
@@ -31,9 +29,9 @@ func (s TaskSettings) Label() string {
 		}
 	}
 	if len(parts) == 0 {
-		return s.Provider + ", its defaults"
+		return transcript.Clean(s.Provider + ", its defaults")
 	}
-	return s.Provider + ", " + strings.Join(parts, ", ")
+	return transcript.Clean(s.Provider + ", " + strings.Join(parts, ", "))
 }
 
 // settingsSetParams change a task's settings: a field left out keeps its
@@ -67,9 +65,19 @@ func (s *supervisor) settingsHandlers() map[string]func(json.RawMessage) (any, e
 	}
 }
 
-// checkSettings checks settings against the models p reports. A provider
-// that cannot list its models is left to accept or refuse them itself.
+// checkSettings checks settings against the models p reports. Every value
+// must be a plain name first. A provider that cannot list its models checks
+// them itself if it can (agent.SettingsChecker); otherwise it is left to
+// accept or refuse them.
 func checkSettings(ctx context.Context, p agent.Provider, s agent.Settings) error {
+	if err := agent.CheckNames(s); err != nil {
+		return badRequest("%v", err)
+	}
+	if c, ok := p.(agent.SettingsChecker); ok {
+		if err := c.CheckSettings(s); err != nil {
+			return badRequest("%v", err)
+		}
+	}
 	models, err := p.Models(ctx)
 	if errors.Is(err, errors.ErrUnsupported) {
 		return nil
@@ -86,7 +94,7 @@ func checkSettings(ctx context.Context, p agent.Provider, s agent.Settings) erro
 	if s.Model != "" && model == nil {
 		ids := make([]string, len(models))
 		for i, m := range models {
-			ids[i] = m.ID
+			ids[i] = transcript.Clean(m.ID)
 		}
 		return badRequest("%s has no model %q; choose one of: %s", p.Name(), s.Model, strings.Join(ids, ", "))
 	}
@@ -141,29 +149,28 @@ func (s *supervisor) setTaskSettings(p settingsSetParams) (any, error) {
 		field *string
 	}{{p.Model, &settings.Model}, {p.Effort, &settings.Effort}, {p.Personality, &settings.Personality}} {
 		if f.value != nil {
-			*f.field = strings.TrimSpace(*f.value)
+			*f.field = *f.value
 		}
 	}
-	if err := s.applySettings(p.Task, provider, settings); err != nil {
+	settings, err = s.validSettings(provider, settings)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.agents.SetSettings(p.Task, settings); err != nil {
 		return nil, err
 	}
 	return TaskSettings{Task: p.Task, Provider: provider.Name(), Settings: settings}, nil
 }
 
-// applySettings checks settings against provider and stores them for the
-// task's next turns.
-func (s *supervisor) applySettings(task int64, provider agent.Provider, settings agent.Settings) error {
-	for _, v := range []string{settings.Model, settings.Effort, settings.Personality} {
-		if len(v) > maxSetting {
-			return badRequest("settings must be at most %d bytes each", maxSetting)
-		}
-	}
+// validSettings trims settings and checks them against provider, as every
+// way of setting them must.
+func (s *supervisor) validSettings(provider agent.Provider, settings agent.Settings) (agent.Settings, error) {
+	settings.Model = strings.TrimSpace(settings.Model)
+	settings.Effort = strings.TrimSpace(settings.Effort)
+	settings.Personality = strings.TrimSpace(settings.Personality)
 	ctx, cancel := context.WithTimeout(s.ops, codexTimeout)
 	defer cancel()
-	if err := checkSettings(ctx, provider, settings); err != nil {
-		return err
-	}
-	return s.agents.SetSettings(task, settings)
+	return settings, checkSettings(ctx, provider, settings)
 }
 
 // providerModels lists the models of one provider, or of every configured

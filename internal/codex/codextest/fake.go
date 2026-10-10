@@ -46,6 +46,9 @@ type Options struct {
 	Sandbox string
 	// ResumeFails makes thread/resume fail, as for a deleted conversation.
 	ResumeFails bool
+	// ModelCursor, if set, is the nextCursor of every model/list page, so a
+	// client that follows it never reaches the end.
+	ModelCursor string
 	// LogFile, if set, receives every request the fake gets, one JSON object
 	// per line; see ReadLog.
 	LogFile string
@@ -308,6 +311,10 @@ func (f *fake) listModels(m message) {
 		Cursor string `json:"cursor"`
 	}
 	_ = json.Unmarshal(m.Params, &p)
+	if f.opts.ModelCursor != "" {
+		f.reply(m.ID, map[string]any{"data": models[:1], "nextCursor": f.opts.ModelCursor})
+		return
+	}
 	if p.Cursor == "page-2" {
 		f.reply(m.ID, map[string]any{"data": models[1:], "nextCursor": nil})
 		return

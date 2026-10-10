@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"fmt"
+	"regexp"
 
 	"github.com/NarForDev/suki/internal/store"
 )
@@ -20,6 +22,32 @@ type Provider interface {
 
 // Settings choose how a task's turns run; "" leaves the provider's default.
 type Settings = store.Settings
+
+// SettingsChecker is a provider that can refuse settings itself, for
+// providers that cannot list their models.
+type SettingsChecker interface {
+	CheckSettings(Settings) error
+}
+
+var (
+	modelName   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,199}$`)
+	settingName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
+)
+
+// CheckNames refuses settings that are not plain names. Settings reach
+// command lines (on Windows through cmd.exe, which Go does not escape for),
+// so this applies to every provider whatever else it accepts.
+func CheckNames(s Settings) error {
+	if s.Model != "" && !modelName.MatchString(s.Model) {
+		return fmt.Errorf("%q is not a model name: use up to 200 letters, digits and . _ : / [ ] -", s.Model)
+	}
+	for _, kv := range [][2]string{{"effort", s.Effort}, {"personality", s.Personality}} {
+		if kv[1] != "" && !settingName.MatchString(kv[1]) {
+			return fmt.Errorf("%q is not a valid %s: use up to 32 lowercase letters, digits, _ and -", kv[1], kv[0])
+		}
+	}
+	return nil
+}
 
 // Model is one model a provider offers, with the settings it accepts.
 type Model struct {

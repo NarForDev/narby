@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/suki/internal/transcript"
 )
 
 func modelsCommand(version string) *cobra.Command {
@@ -20,44 +21,49 @@ func modelsCommand(version string) *cobra.Command {
 			cmd.Flags().StringVar(&provider, "provider", "", "Only this provider: codex or claude")
 		},
 		params: func([]string) (any, error) { return map[string]string{"provider": provider}, nil },
-		print: func(w io.Writer, r any) error {
-			for i, p := range *r.(*[]supervisor.ProviderModels) {
-				if i > 0 {
-					fmt.Fprintln(w)
-				}
-				switch {
-				case p.Error != "":
-					fmt.Fprintf(w, "%s: could not list models: %s\n", p.Provider, p.Error)
-					continue
-				case !p.Listed:
-					fmt.Fprintf(w, "%s: cannot list its models; any model name is passed on for %s to accept or refuse\n", p.Provider, p.Provider)
-					continue
-				}
-				fmt.Fprintf(w, "%s:\n", p.Provider)
-				t := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
-				fmt.Fprintln(t, "  MODEL\tNAME\tEFFORTS\tPERSONALITIES")
-				for _, m := range p.Models {
-					id := m.ID
-					if m.Default {
-						id += " (default)"
-					}
-					efforts := make([]string, len(m.Efforts))
-					for i, e := range m.Efforts {
-						efforts[i] = e
-						if e == m.DefaultEffort {
-							efforts[i] += "*"
-						}
-					}
-					fmt.Fprintf(t, "  %s\t%s\t%s\t%s\n", id, m.Name, orDash(strings.Join(efforts, " ")), orDash(strings.Join(m.Personalities, " ")))
-				}
-				if err := t.Flush(); err != nil {
-					return err
+		print:  func(w io.Writer, r any) error { return printModels(w, *r.(*[]supervisor.ProviderModels)) },
+	}.build(version)
+}
+
+// printModels writes what providers report about their models. Their text
+// is sanitized: it comes from the providers.
+func printModels(w io.Writer, providers []supervisor.ProviderModels) error {
+	for i, p := range providers {
+		if i > 0 {
+			fmt.Fprintln(w)
+		}
+		switch {
+		case p.Error != "":
+			fmt.Fprintf(w, "%s: could not list models: %s\n", p.Provider, transcript.Clean(p.Error))
+			continue
+		case !p.Listed:
+			fmt.Fprintf(w, "%s: cannot list its models; any model name is passed on for %s to accept or refuse\n", p.Provider, p.Provider)
+			continue
+		}
+		fmt.Fprintf(w, "%s:\n", p.Provider)
+		t := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
+		fmt.Fprintln(t, "  MODEL\tNAME\tEFFORTS\tPERSONALITIES")
+		for _, m := range p.Models {
+			id := transcript.Clean(m.ID)
+			if m.Default {
+				id += " (default)"
+			}
+			efforts := make([]string, len(m.Efforts))
+			for i, e := range m.Efforts {
+				efforts[i] = transcript.Clean(e)
+				if e == m.DefaultEffort {
+					efforts[i] += "*"
 				}
 			}
-			_, err := fmt.Fprintln(w, "\n* the model's default effort. Choose a task's with `suki task set <id> --model M --effort E`.")
+			fmt.Fprintf(t, "  %s\t%s\t%s\t%s\n", id, transcript.Clean(m.Name), orDash(strings.Join(efforts, " ")),
+				orDash(transcript.Clean(strings.Join(m.Personalities, " "))))
+		}
+		if err := t.Flush(); err != nil {
 			return err
-		},
-	}.build(version)
+		}
+	}
+	_, err := fmt.Fprintln(w, "\n* the model's default effort. Choose a task's with `suki task set <id> --model M --effort E`.")
+	return err
 }
 
 func orDash(s string) string {

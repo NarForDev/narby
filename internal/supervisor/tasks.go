@@ -1,7 +1,6 @@
 package supervisor
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -281,13 +280,9 @@ func (s *supervisor) createTask(p taskCreateParams) (any, error) {
 		}
 		provider = providers(s.cfg)[i]
 	}
-	if p.Settings != (agent.Settings{}) {
-		ctx, cancel := context.WithTimeout(s.ops, codexTimeout)
-		err := checkSettings(ctx, provider, p.Settings)
-		cancel()
-		if err != nil {
-			return nil, err
-		}
+	settings, err := s.validSettings(provider, p.Settings)
+	if err != nil {
+		return nil, err
 	}
 	if _, err := s.store.Project(p.Project); err != nil {
 		return nil, fmt.Errorf("repo %d: %w", p.Project, err)
@@ -301,8 +296,8 @@ func (s *supervisor) createTask(p taskCreateParams) (any, error) {
 			return nil, err
 		}
 	}
-	if p.Settings != (agent.Settings{}) {
-		if err := s.agents.SetSettings(id, p.Settings); err != nil {
+	if settings != (agent.Settings{}) {
+		if err := s.agents.SetSettings(id, settings); err != nil {
 			return nil, err
 		}
 	}
