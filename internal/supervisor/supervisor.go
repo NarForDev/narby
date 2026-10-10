@@ -146,6 +146,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	s.agents = agent.New(agent.Config{Store: db, Provider: agent.Codex(cfg.Codex, cfg.Version), Ops: ops, Track: s.track, Ended: s.turnEnded})
 	s.handlers = s.taskHandlers()
 	maps.Copy(s.handlers, s.codexHandlers())
+	maps.Copy(s.handlers, s.diagnosticsHandlers())
 	maps.Copy(s.handlers, s.agentHandlers())
 	maps.Copy(s.handlers, s.checkHandlers())
 	maps.Copy(s.handlers, s.sessionHandlers())
@@ -363,6 +364,10 @@ func replace(ctx context.Context, dir string, client *ipc.Client, version string
 		}
 	}
 }
+
+// Dial connects to the supervisor running in dir, of any build version,
+// without starting or replacing one.
+func Dial(ctx context.Context, dir string) (*ipc.Client, error) { return dial(ctx, dir) }
 
 func dial(ctx context.Context, dir string) (*ipc.Client, error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
