@@ -24,6 +24,15 @@ written as each result arrives.
 | `suki check run <task> --json` | one check run per line, as each check finishes |
 | `suki codex login --json` | the started sign-in, then the final status |
 
+`suki codex login --with-api-key --json` has no sign-in to wait for, so it
+writes a single status document instead of these two values.
+
+In `suki usage --json`, token counts are sums over the turns that reported
+them. `session_cost_usd` is different: it is the latest estimate Claude Code
+reported for the whole conversation, so it is never summed. When a failed resume
+makes Claude Code start a new conversation, the estimate covers only the new one,
+and the replaced conversation's spend is no longer counted.
+
 `suki export --format json|ndjson` writes a transcript and has no `--json`.
 `suki version`, `suki supervisor run` and `suki supervisor stop` are the other
 commands without it.

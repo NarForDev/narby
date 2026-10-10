@@ -31,7 +31,8 @@ func (s *Server) Account(ctx context.Context) (AccountStatus, error) {
 }
 
 type loginAccountParams struct {
-	Type string `json:"type"`
+	Type   string `json:"type"`
+	APIKey string `json:"apiKey,omitempty"` // only for type apiKey
 }
 
 // Login is a started sign-in: open AuthURL in a browser (chatgpt), or enter

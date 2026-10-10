@@ -4,12 +4,13 @@
 //
 // A turn follows a script chosen by words in its prompt:
 //
-//	(default)  streams a message and completes
+//	(default)  streams a message and completes, reporting usage
 //	"run"      asks the permission tool about `go test ./...`, then runs it or not
 //	"edit"     asks the permission tool about an edit to main.go
 //	"fail"     reports an error result
 //	"crash"    exits without a result
 //	"wait"     streams a message, then waits until killed
+//	"limit"    reports a usage limit warning, then completes
 //
 // Like Claude Code, it then waits for more input until stdin closes.
 package claudetest
@@ -109,7 +110,11 @@ func Main() {
 		session = fmt.Sprintf("session-%d", os.Getpid())
 	}
 	f := fake{session: session, config: flag(args, "--mcp-config")}
-	f.emit(map[string]any{"type": "system", "subtype": "init", "session_id": session})
+	keySource := "none" // as Claude Code reports it; -p always uses the key when set
+	if os.Getenv("ANTHROPIC_API_KEY") != "" {
+		keySource = "ANTHROPIC_API_KEY"
+	}
+	f.emit(map[string]any{"type": "system", "subtype": "init", "session_id": session, "apiKeySource": keySource})
 	f.script(m.Message.Content)
 	io.Copy(io.Discard, in) // wait for more input, as Claude Code does
 	os.Exit(0)
@@ -161,6 +166,11 @@ func (f fake) script(prompt string) {
 		f.emit(map[string]any{"type": "result", "subtype": "error_during_execution", "is_error": true, "errors": []string{"model overloaded"}})
 	case strings.Contains(prompt, "wait"):
 		f.say("m1", "Working.")
+	case strings.Contains(prompt, "limit"):
+		f.emit(map[string]any{"type": "rate_limit_event", "rate_limit_info": map[string]any{"status": "allowed", "utilization": 0.2}})
+		f.emit(map[string]any{"type": "rate_limit_event", "rate_limit_info": map[string]any{"status": "allowed_warning", "utilization": 0.9, "resetsAt": 1893456000}})
+		f.say("m1", "Nearly out.")
+		f.done()
 	case strings.Contains(prompt, "run"):
 		f.tool("Bash", map[string]string{"command": "go test ./...", "description": "run the tests"}, "ok", "Tests pass.")
 	case strings.Contains(prompt, "edit"):
@@ -169,7 +179,11 @@ func (f fake) script(prompt string) {
 		f.emit(map[string]any{"type": "assistant", "message": map[string]any{"id": "m0", "content": []any{
 			map[string]string{"type": "thinking", "thinking": "Greeting."}}}})
 		f.say("m1", "Hello.")
-		f.done()
+		// Usage as Claude Code reports it: the turn's tokens, and its
+		// estimate of the whole conversation's cost.
+		f.emit(map[string]any{"type": "result", "subtype": "success", "is_error": false, "result": "done",
+			"total_cost_usd": 0.0125, "usage": map[string]int{
+				"input_tokens": 10, "output_tokens": 50, "cache_creation_input_tokens": 200, "cache_read_input_tokens": 1000}})
 	}
 }
 

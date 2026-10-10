@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/NarForDev/suki/internal/codex"
@@ -23,6 +26,24 @@ type CodexStatus struct {
 	Version  string        `json:"version"`
 	SignedIn bool          `json:"signed_in"`
 	Account  *CodexAccount `json:"account"`
+	// RateLimits are a ChatGPT account's usage limits, as Codex reports
+	// them; RateLimitsError says why they could not be read.
+	RateLimits      []CodexRateLimit `json:"rate_limits,omitempty"`
+	RateLimitsError string           `json:"rate_limits_error,omitempty"`
+}
+
+// CodexRateLimit is one metered limit, such as "codex".
+type CodexRateLimit struct {
+	ID      string             `json:"id"`
+	Name    string             `json:"name,omitempty"`
+	Windows []CodexLimitWindow `json:"windows"`
+}
+
+// CodexLimitWindow is how much of one quota window is used.
+type CodexLimitWindow struct {
+	UsedPercent   int        `json:"used_percent"`
+	WindowMinutes *int64     `json:"window_minutes,omitempty"`
+	ResetsAt      *time.Time `json:"resets_at,omitempty"`
 }
 
 type CodexAccount struct {
@@ -67,10 +88,11 @@ type signIn struct {
 
 func (s *supervisor) codexHandlers() map[string]func(json.RawMessage) (any, error) {
 	return map[string]func(json.RawMessage) (any, error){
-		"codex.status":      func(json.RawMessage) (any, error) { return s.codexStatus() },
-		"codex.login.start": with(s.startLogin),
-		"codex.login.wait":  with(s.waitLogin),
-		"codex.logout":      func(json.RawMessage) (any, error) { return s.codexLogout() },
+		"codex.status":       func(json.RawMessage) (any, error) { return s.codexStatus() },
+		"codex.login.start":  with(s.startLogin),
+		"codex.login.wait":   with(s.waitLogin),
+		"codex.login.apikey": with(s.loginWithAPIKey),
+		"codex.logout":       func(json.RawMessage) (any, error) { return s.codexLogout() },
 	}
 }
 
@@ -87,7 +109,50 @@ func readStatus(ctx context.Context, srv *codex.Server) (CodexStatus, error) {
 	if a := st.Account; a != nil {
 		status.Account = &CodexAccount{Type: a.Type, Email: a.Email, Plan: a.PlanType}
 	}
+	// Usage limits belong to ChatGPT plans; an API key is billed per token.
+	if status.Account != nil && status.Account.Type == "chatgpt" {
+		limits, err := srv.RateLimits(ctx)
+		if err != nil {
+			status.RateLimitsError = err.Error()
+		} else {
+			status.RateLimits = rateLimits(limits)
+		}
+	}
 	return status, nil
+}
+
+// rateLimits lists every limit Codex reported, sorted by id.
+func rateLimits(r codex.RateLimits) []CodexRateLimit {
+	snapshots := r.ByLimitID
+	if len(snapshots) == 0 {
+		snapshots = map[string]codex.RateLimitSnapshot{"": r.RateLimits}
+	}
+	var out []CodexRateLimit
+	for _, id := range slices.Sorted(maps.Keys(snapshots)) {
+		s := snapshots[id]
+		limit := CodexRateLimit{ID: id}
+		if s.LimitID != nil && *s.LimitID != "" {
+			limit.ID = *s.LimitID
+		}
+		if s.LimitName != nil {
+			limit.Name = *s.LimitName
+		}
+		for _, w := range []*codex.RateLimitWindow{s.Primary, s.Secondary} {
+			if w == nil {
+				continue
+			}
+			window := CodexLimitWindow{UsedPercent: w.UsedPercent, WindowMinutes: w.WindowDurationMins}
+			if w.ResetsAt != nil {
+				at := time.Unix(*w.ResetsAt, 0)
+				window.ResetsAt = &at
+			}
+			limit.Windows = append(limit.Windows, window)
+		}
+		if len(limit.Windows) > 0 {
+			out = append(out, limit)
+		}
+	}
+	return out
 }
 
 func (s *supervisor) codexStatus() (CodexStatus, error) {
@@ -192,6 +257,45 @@ func finishLogin(ctx context.Context, srv *codex.Server, completed <-chan codex.
 			return CodexStatus{}, ipc.Errorf("login_failed", "sign-in was cancelled")
 		}
 	}
+}
+
+type apiKeyLoginParams struct {
+	APIKey string `json:"api_key"`
+}
+
+// loginWithAPIKey hands an API key to Codex's own API-key sign-in,
+// replacing any sign-in in progress. Codex stores the key; Suki keeps no
+// copy and never logs it. The key never appears in an error returned.
+func (s *supervisor) loginWithAPIKey(p apiKeyLoginParams) (any, error) {
+	key := strings.TrimSpace(p.APIKey)
+	if key == "" {
+		return nil, ipc.Errorf("bad_request", "no API key given")
+	}
+	scrub := func(err error) error {
+		if err == nil {
+			return nil
+		}
+		return errors.New(strings.ReplaceAll(err.Error(), key, "[API key]"))
+	}
+	s.loginMu.Lock()
+	defer s.loginMu.Unlock()
+	if s.login != nil {
+		s.login.cancel()
+		<-s.login.done
+		s.login = nil
+	}
+	ctx, cancel := context.WithTimeout(s.ops, codexTimeout)
+	defer cancel()
+	srv, err := s.startCodex(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer srv.Close()
+	if err := srv.LoginWithAPIKey(ctx, key); err != nil {
+		return nil, ipc.Errorf("login_failed", "Codex did not take the API key: %v", scrub(err))
+	}
+	status, err := readStatus(ctx, srv)
+	return status, scrub(err)
 }
 
 // waitLogin waits for the sign-in started with id to finish.

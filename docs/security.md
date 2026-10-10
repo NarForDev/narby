@@ -15,7 +15,13 @@ printed. `suki export` replaces secret-shaped values (named API keys, tokens and
 passwords, bearer tokens, private keys, URL credentials, known token formats)
 with `[redacted]` (on Unix, `-o` files are readable only by the user); it cannot recognise
 every secret, and other private content is kept. Agent text is stripped of terminal escape sequences before display. Codex runs the sign-in and keeps the credentials; Suki receives
-only the account type, plan and email, and never reads `~/.codex`. A browser is
+only the account type, plan and email, and never reads `~/.codex`. An OpenAI API
+key given to `suki codex login --with-api-key` is read from stdin, sent over the
+supervisor socket to Codex's `account/login/start` (never a command argument),
+stored by Codex, and kept, logged or echoed by Suki nowhere; an error mentioning
+it is scrubbed. For Claude Code, Suki reports only whether `ANTHROPIC_API_KEY`
+and the variables that outrank it are set in the supervisor's environment, never
+a value, length or prefix. A browser is
 opened only for an `https` sign-in URL, without a shell. The supervisor serves a socket whose
 access comes from its per-user state directory. The only commands it runs are
 git operations the user requests explicitly: it creates branches and worktrees

@@ -126,6 +126,8 @@ func markdownEvent(b *strings.Builder, e store.Event, d Data) {
 		}
 	case "approval.decided":
 		para("Approval %d %s.", d.ApprovalID, d.State)
+	case "usage":
+		para("*Usage: %s*", UsageText(d))
 	case "turn.completed":
 		if d.Error != "" {
 			para("*Turn %s: %s*", d.State, d.Error)

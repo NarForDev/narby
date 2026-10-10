@@ -120,11 +120,19 @@ func outcome(t *testing.T, events []store.Event) string {
 func TestTurnStreamsStoresAndResumesItsThread(t *testing.T) {
 	e := setup(t, codextest.Options{})
 	events := e.turn(t, "hello", nil)
-	if got := types(events); got != "turn.started reasoning delta delta message item turn.completed" {
+	if got := types(events); got != "turn.started reasoning delta delta message item usage turn.completed" {
 		t.Fatalf("events: %s", got)
 	}
 	if msg, _ := find(events, "message"); field[string](t, msg, "text") != "Hello from fake codex." {
 		t.Fatalf("message: %s", msg.Data)
+	}
+	// The turn's own tokens, not the thread's total; Codex did not report
+	// an account because the fake is signed out.
+	usage, _ := find(events, "usage")
+	var u Usage
+	must(t, json.Unmarshal(usage.Data, &u))
+	if u != (Usage{InputTokens: 150, CachedInputTokens: 30, OutputTokens: 15}) {
+		t.Fatalf("usage: %s", usage.Data)
 	}
 	if outcome(t, events) != "completed" || e.busy.Load() != 0 {
 		t.Fatalf("outcome %s, busy %d", outcome(t, events), e.busy.Load())
@@ -162,6 +170,20 @@ func TestTurnStreamsStoresAndResumesItsThread(t *testing.T) {
 	}
 	if len(threads) != 2 || threads[0] != "thread/start " || !strings.HasPrefix(threads[1], "thread/resume thread-") {
 		t.Fatalf("threads: %q", threads)
+	}
+}
+
+func TestCodexUsageIsLabelledWithTheAccount(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state")
+	must(t, os.WriteFile(state, []byte("signed-in"), 0o600))
+	e := setup(t, codextest.Options{StateFile: state})
+	usage, ok := find(e.turn(t, "hello", nil), "usage")
+	if !ok || field[string](t, usage, "auth") != "chatgpt" || field[string](t, usage, "plan") != "plus" {
+		t.Fatalf("usage: %s", usage.Data)
+	}
+	// A turn with no token report records no usage.
+	if _, ok := find(e.turn(t, "edit main.go", func(id int64) { e.m.Decide(id, "decline") }), "usage"); ok {
+		t.Fatal("usage without a token report")
 	}
 }
 
