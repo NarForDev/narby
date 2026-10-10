@@ -42,29 +42,34 @@ func turnStarts(t *testing.T, log string) []map[string]any {
 	return out
 }
 
-// TestCodexAppliesSettings: the model and effort go in the turn request;
-// unset ones are left out so Codex keeps its own choice.
+// TestCodexAppliesSettings: the model and effort go in the turn request.
+// Codex keeps a thread's model and effort for later turns, so unset ones
+// are sent as Codex's listed defaults: resetting a setting takes effect.
 func TestCodexAppliesSettings(t *testing.T) {
 	e := setup(t, codextest.Options{})
-	if outcome(t, e.turn(t, "hello", nil)) != "completed" {
-		t.Fatal("first turn")
+	steps := []struct {
+		set                   Settings
+		wantModel, wantEffort string
+	}{
+		{Settings{}, "gpt-fake", "medium"},
+		{Settings{Model: "gpt-fake-mini", Effort: "medium"}, "gpt-fake-mini", "medium"},
+		{Settings{Model: "gpt-fake-mini"}, "gpt-fake-mini", "low"}, // that model's default effort
+		{Settings{}, "gpt-fake", "medium"},                         // reset to the defaults
 	}
-	must(t, e.m.SetSettings(e.task, Settings{Model: "gpt-fake-mini", Effort: "low"}))
-	if outcome(t, e.turn(t, "again", nil)) != "completed" {
-		t.Fatal("second turn")
+	for i, s := range steps {
+		must(t, e.m.SetSettings(e.task, s.set))
+		if outcome(t, e.turn(t, "hello", nil)) != "completed" {
+			t.Fatalf("turn %d", i)
+		}
 	}
 	starts := turnStarts(t, e.log)
-	if len(starts) != 2 {
+	if len(starts) != len(steps) {
 		t.Fatalf("turn/start requests: %v", starts)
 	}
-	if _, ok := starts[0]["model"]; ok {
-		t.Errorf("default turn named a model: %v", starts[0])
-	}
-	if _, ok := starts[0]["effort"]; ok {
-		t.Errorf("default turn named an effort: %v", starts[0])
-	}
-	if starts[1]["model"] != "gpt-fake-mini" || starts[1]["effort"] != "low" {
-		t.Errorf("second turn: %v", starts[1])
+	for i, s := range steps {
+		if starts[i]["model"] != s.wantModel || starts[i]["effort"] != s.wantEffort {
+			t.Errorf("turn %d with %+v: %v", i, s.set, starts[i])
+		}
 	}
 }
 

@@ -34,7 +34,7 @@ var ollamaCommandTimeout = 5 * time.Minute
 // ollamaTools are the tools the model may call, all confined to the task's
 // worktree.
 var ollamaTools = []ollama.Tool{
-	tool("read_file", "Read a text file. Returns its text and sha256, or only its first 12 KiB and no sha256 if it is larger.",
+	tool("read_file", "Read a text file. Returns its text and sha256, or only its start and no sha256 if it is too large to show whole.",
 		`{"type":"object","required":["path"],"properties":{"path":{"type":"string","description":"File path relative to the worktree root"}}}`),
 	tool("list_dir", "List a directory's entries; directories end with /.",
 		`{"type":"object","properties":{"path":{"type":"string","description":"Directory path relative to the worktree root; . for the root"}}}`),
@@ -86,11 +86,64 @@ func (r *ollamaRun) call(id string, f ollama.FunctionCall) (result string, cance
 }
 
 // resolve turns p, relative to the worktree's root unless absolute, into a
-// name to open through openRoot and the same name with forward slashes. It
+// name to open through root and the same name with forward slashes. It
 // refuses names that leave the worktree lexically, pass through any .git,
 // or (on Windows) hold a colon, as alternate data streams do. Links are
 // left to os.Root, which refuses those leading outside.
-func (r *ollamaRun) resolve(p string) (name, rel string, err error) {
+//
+// .git is refused by identity as well as by name: on Windows a component
+// ending in a dot or space (".git.") and an 8.3 short name ("GIT~1") open
+// .git without being called that, so any existing prefix of the path that
+// is the same file as the worktree's .git, or as the .git beside it, is
+// refused too, and on Windows so is any component ending in '.' or ' '.
+func (r *ollamaRun) resolve(root *os.Root, p string) (name, rel string, err error) {
+	name, rel, err = r.resolveName(p)
+	if err != nil {
+		return "", "", err
+	}
+	if rel != "." && touchesGit(root, name) {
+		return "", "", fmt.Errorf("%s is inside .git, which the agent may not touch", p)
+	}
+	return name, rel, nil
+}
+
+// touchesGit reports whether some existing prefix of name in root, with or
+// without its links followed, is the worktree's .git or the .git in the
+// directory holding that prefix.
+func touchesGit(root *os.Root, name string) bool {
+	parts := strings.Split(name, string(filepath.Separator))
+	for i := range parts {
+		prefix := filepath.Join(parts[:i+1]...)
+		gits := []string{".git"}
+		if i > 0 {
+			gits = append(gits, filepath.Join(filepath.Join(parts[:i]...), ".git"))
+		}
+		for _, g := range gits {
+			if isSame(root, prefix, g) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// isSame reports whether name in root, as itself or with links followed,
+// is the same file as git, which exists.
+func isSame(root *os.Root, name, git string) bool {
+	gi, err := root.Lstat(git)
+	if err != nil {
+		return false
+	}
+	for _, stat := range []func(string) (os.FileInfo, error){root.Lstat, root.Stat} {
+		if fi, err := stat(name); err == nil && os.SameFile(fi, gi) {
+			return true
+		}
+	}
+	return false
+}
+
+// resolveName does resolve's checks that need no file system.
+func (r *ollamaRun) resolveName(p string) (name, rel string, err error) {
 	if p == "" {
 		p = "."
 	}
@@ -111,6 +164,11 @@ func (r *ollamaRun) resolve(p string) (name, rel string, err error) {
 	for _, part := range strings.Split(rel, "/") {
 		if strings.EqualFold(part, ".git") {
 			return "", "", fmt.Errorf("%s is inside .git, which the agent may not touch", p)
+		}
+		// Windows drops trailing dots and spaces, so such a name never
+		// names what it says (".git." opens .git).
+		if runtime.GOOS == "windows" && part != "." && (strings.HasSuffix(part, ".") || strings.HasSuffix(part, " ")) {
+			return "", "", fmt.Errorf("%s has a name ending in a dot or space, which Windows does not keep", p)
 		}
 	}
 	if runtime.GOOS == "windows" && strings.Contains(rel, ":") {
@@ -156,16 +214,38 @@ func toolJSON(v any) string {
 	return string(data)
 }
 
-func (r *ollamaRun) readFile(p string) string {
-	name, rel, err := r.resolve(p)
-	if err != nil {
-		return "error: " + err.Error()
+// fitJSON encodes out, calling shrink with how many bytes too long it is
+// until it fits in maxToolResult, so the result is never cut into invalid
+// JSON. shrink reports false if it cannot shrink out any further.
+func fitJSON(out map[string]any, shrink func(excess int) bool) string {
+	for {
+		s := toolJSON(out)
+		if len(s) <= maxToolResult {
+			return s
+		}
+		if !shrink(len(s) - maxToolResult) {
+			return "error: the result is too large to return"
+		}
 	}
+}
+
+// shrunk is how many bytes of text to show next when showing n made the
+// result excess bytes too long: n scaled down by how much too long the
+// result is, and always less than n.
+func shrunk(n, excess int) int {
+	return min(n-1, n*maxToolResult/(maxToolResult+excess)-64)
+}
+
+func (r *ollamaRun) readFile(p string) string {
 	root, err := r.openRoot()
 	if err != nil {
 		return "error: " + err.Error()
 	}
 	defer root.Close()
+	name, rel, err := r.resolve(root, p)
+	if err != nil {
+		return "error: " + err.Error()
+	}
 	data, _, err := readWhole(root, name)
 	if err != nil {
 		return fmt.Sprintf("error: cannot read %s: %v", rel, err)
@@ -173,28 +253,41 @@ func (r *ollamaRun) readFile(p string) string {
 	// A file shown only in part has no sha256: write_file could otherwise
 	// replace all of it with what the model saw.
 	out := map[string]any{"path": rel, "bytes": len(data)}
-	switch {
-	case bytes.IndexByte(data, 0) >= 0 || !utf8.Valid(data):
+	if bytes.IndexByte(data, 0) >= 0 || !utf8.Valid(data) {
 		out["note"] = "binary file; its content is not shown and write_file cannot replace it"
-	case len(data) > maxToolResult*3/4:
-		out["content"] = strings.ToValidUTF8(string(data[:maxToolResult*3/4]), "")
-		out["note"] = "only the start is shown; the file is too large for write_file to replace"
-	default:
-		out["content"], out["sha256"] = string(data), digest(data)
+		return toolJSON(out)
 	}
-	return toolJSON(out)
+	if len(data) <= maxToolResult*3/4 {
+		out["content"], out["sha256"] = string(data), digest(data)
+		if s := toolJSON(out); len(s) <= maxToolResult {
+			return s
+		}
+		delete(out, "sha256") // escaping made it too long: show only the start
+	}
+	// Escaping (\n, \t, \", < for <) can make the encoded content much
+	// longer than the file, so shrink what is shown until the result fits.
+	shown := min(len(data), maxToolResult*3/4)
+	out["content"] = strings.ToValidUTF8(string(data[:shown]), "")
+	out["note"] = "only the start is shown; write_file cannot replace a file shown in part"
+	return fitJSON(out, func(excess int) bool {
+		if shown = shrunk(shown, excess); shown <= 0 {
+			return false
+		}
+		out["content"] = strings.ToValidUTF8(string(data[:shown]), "")
+		return true
+	})
 }
 
 func (r *ollamaRun) listDir(p string) string {
-	name, rel, err := r.resolve(p)
-	if err != nil {
-		return "error: " + err.Error()
-	}
 	root, err := r.openRoot()
 	if err != nil {
 		return "error: " + err.Error()
 	}
 	defer root.Close()
+	name, rel, err := r.resolve(root, p)
+	if err != nil {
+		return "error: " + err.Error()
+	}
 	dir, err := root.Open(name)
 	if err != nil {
 		return fmt.Sprintf("error: cannot list %s: %v", rel, err)
@@ -206,21 +299,37 @@ func (r *ollamaRun) listDir(p string) string {
 	}
 	var names []string
 	for _, e := range entries {
-		if strings.EqualFold(e.Name(), ".git") {
+		entry := filepath.Join(name, e.Name())
+		if strings.EqualFold(e.Name(), ".git") || isSame(root, entry, ".git") || isSame(root, entry, filepath.Join(name, ".git")) {
 			continue
 		}
-		name := e.Name()
+		shown := e.Name()
 		if e.IsDir() {
-			name += "/"
+			shown += "/"
 		}
-		names = append(names, name)
+		names = append(names, shown)
 	}
 	slices.Sort(names)
 	out := map[string]any{"path": rel, "entries": names}
-	if len(names) > maxDirEntries {
-		out["entries"], out["note"] = names[:maxDirEntries], fmt.Sprintf("%d entries; only the first %d are shown", len(names), maxDirEntries)
+	shown := min(len(names), maxDirEntries)
+	note := func() {
+		if shown < len(names) {
+			out["entries"], out["note"] = names[:shown], fmt.Sprintf("%d entries; only the first %d are shown", len(names), shown)
+		}
 	}
-	return toolJSON(out)
+	note()
+	return fitJSON(out, func(excess int) bool {
+		// Drop at least enough entries to remove excess bytes.
+		for drop := 0; drop < excess && shown > 0; {
+			shown--
+			drop += len(toolJSON(names[shown])) + 1
+		}
+		if shown == 0 {
+			return false
+		}
+		note()
+		return true
+	})
 }
 
 // writeFile creates or replaces a file. Replacing requires the hash of the
@@ -233,18 +342,18 @@ func (r *ollamaRun) writeFile(id string, in toolArgs) string {
 	if len(*in.Content) > maxToolFile {
 		return fmt.Sprintf("error: content is larger than %d MiB", maxToolFile>>20)
 	}
-	name, rel, err := r.resolve(in.Path)
+	root, err := r.openRoot()
+	if err != nil {
+		return "error: " + err.Error()
+	}
+	defer root.Close()
+	name, rel, err := r.resolve(root, in.Path)
 	if err != nil || rel == "." {
 		if err == nil {
 			err = errors.New("write_file needs a file path")
 		}
 		return "error: " + err.Error()
 	}
-	root, err := r.openRoot()
-	if err != nil {
-		return "error: " + err.Error()
-	}
-	defer root.Close()
 	old, perm, err := readWhole(root, name)
 	exists := err == nil
 	switch {
@@ -336,7 +445,15 @@ func (r *ollamaRun) runCommand(id string, in toolArgs) (string, bool) {
 	output := tail(res.Output, maxOutput)
 	r.h.Event("command", map[string]any{"item_id": id, "command": command, "cwd": r.cwd, "status": status,
 		"exit_code": res.ExitCode, "duration_ms": res.Duration.Milliseconds(), "output": output})
-	return toolJSON(map[string]any{"exit_code": res.ExitCode, "state": res.State, "output": tail(output, maxToolResult-512)}), false
+	shown := min(len(output), maxToolResult-512)
+	out := map[string]any{"exit_code": res.ExitCode, "state": res.State, "output": tail(output, shown)}
+	return fitJSON(out, func(excess int) bool {
+		if shown = shrunk(shown, excess); shown <= 0 {
+			return false
+		}
+		out["output"] = strings.ToValidUTF8(tail(output, shown), "")
+		return true
+	}), false
 }
 
 // displayArgv shows argv as one line, quoting arguments that need it.

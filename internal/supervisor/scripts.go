@@ -186,7 +186,20 @@ func scriptDir(worktree, dir string) (string, error) {
 	if !info.IsDir() {
 		return "", ipc.Errorf("script_failed", "the script's directory %s is not a directory", dir)
 	}
-	return filepath.Join(worktree, dir), nil
+	// Run in the real directory, links resolved, so a link swapped in after
+	// the check above cannot redirect the script (a junction swapped in is
+	// not prevented). Keep the joined path only if it cannot be resolved.
+	joined := filepath.Join(worktree, dir)
+	real, err := filepath.EvalSymlinks(joined)
+	if err != nil {
+		return joined, nil
+	}
+	if realWorktree, err := filepath.EvalSymlinks(worktree); err == nil {
+		if rel, err := filepath.Rel(realWorktree, real); err != nil || !filepath.IsLocal(rel) && rel != "." {
+			return "", ipc.Errorf("script_failed", "the script's directory %s leads outside the worktree", dir)
+		}
+	}
+	return real, nil
 }
 
 // runScript runs a named script in the task's worktree and streams its

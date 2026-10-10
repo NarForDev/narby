@@ -41,6 +41,36 @@ func resolved(path string) string {
 	return filepath.Clean(path)
 }
 
+// TestCommandsRunNoFsmonitor: a core.fsmonitor program planted in a
+// repository's or worktree's config is not run by Suki's own git commands,
+// such as the status behind Dirty and Ignored.
+func TestCommandsRunNoFsmonitor(t *testing.T) {
+	repo := newRepo(t)
+	wt := filepath.Join(t.TempDir(), "wt")
+	if err := AddWorktree(ctx, repo, wt, "task", "main"); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(t.TempDir(), "ran")
+	script := filepath.Join(t.TempDir(), "monitor.sh")
+	write(t, script, "#!/bin/sh\necho ran > '"+filepath.ToSlash(marker)+"'\n")
+	if err := os.Chmod(script, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo, "config", "core.fsmonitor", filepath.ToSlash(script))
+	for _, dir := range []string{repo, wt} {
+		write(t, filepath.Join(dir, "new.txt"), "x\n")
+		if dirty, err := Dirty(ctx, dir); err != nil || !dirty {
+			t.Fatalf("dirty %s: %v %v", dir, dirty, err)
+		}
+		if _, err := Ignored(ctx, dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatal("the planted fsmonitor program ran")
+	}
+}
+
 func TestTopLevelFromSubdirectory(t *testing.T) {
 	repo := newRepo(t)
 	sub := filepath.Join(repo, "a", "b")

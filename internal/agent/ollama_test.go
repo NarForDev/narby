@@ -478,6 +478,109 @@ func TestOllamaToolsStayInTheWorktree(t *testing.T) {
 	}
 }
 
+// TestOllamaToolsRefuseOtherNamesForGit: names that open .git without being
+// called that (Windows trailing dots, 8.3 short names, links) are refused
+// for reads, listings and writes, whether .git is a directory or, as in a
+// git worktree, a file.
+func TestOllamaToolsRefuseOtherNamesForGit(t *testing.T) {
+	for _, kind := range []string{"dir", "file"} {
+		t.Run(kind, func(t *testing.T) {
+			cwd := t.TempDir()
+			git := filepath.Join(cwd, ".git")
+			if kind == "dir" {
+				must(t, os.MkdirAll(git, 0o755))
+				must(t, os.WriteFile(filepath.Join(git, "config"), []byte("[core]"), 0o644))
+			} else {
+				must(t, os.WriteFile(git, []byte("gitdir: /elsewhere/.git/worktrees/wt\n"), 0o644))
+			}
+			must(t, os.WriteFile(filepath.Join(cwd, "ok.txt"), []byte("fine"), 0o644))
+			r := openRun(t, cwd)
+
+			var names []string
+			if runtime.GOOS == "windows" {
+				names = append(names, ".git.", ".GIT.", ".git ", ".git./config", ".git./new.txt", ".git./hooks/pre-commit")
+				if short, err := os.Lstat(filepath.Join(cwd, "GIT~1")); err == nil {
+					if long, _ := os.Lstat(git); os.SameFile(short, long) {
+						names = append(names, "GIT~1", "GIT~1/config", "GIT~1/new.txt")
+					}
+				} else {
+					t.Log("8.3 names are disabled here; GIT~1 not tested")
+				}
+			}
+			if os.Symlink(".git", filepath.Join(cwd, "link")) == nil {
+				names = append(names, "link", "link/config", "link/new.txt")
+			}
+			if len(names) == 0 {
+				t.Skip("no other names for .git on this system")
+			}
+			for _, p := range names {
+				for _, c := range []struct {
+					name string
+					args map[string]string
+				}{
+					{"read_file", map[string]string{"path": p}},
+					{"list_dir", map[string]string{"path": p}},
+					{"write_file", map[string]string{"path": p, "content": "pwned"}},
+				} {
+					if got := call(t, r, c.name, c.args); !strings.HasPrefix(got, "error:") {
+						t.Errorf("%s %q = %s", c.name, p, got)
+					}
+				}
+			}
+			if got := call(t, r, "list_dir", map[string]string{}); strings.Contains(got, ".git") || strings.Contains(got, "link") {
+				t.Errorf("listing shows .git: %s", got)
+			}
+			if kind == "dir" {
+				entries, _ := os.ReadDir(git)
+				if len(entries) != 1 {
+					t.Errorf("wrote inside .git: %v", entries)
+				}
+				if data, _ := os.ReadFile(filepath.Join(git, "config")); string(data) != "[core]" {
+					t.Errorf(".git/config is %q", data)
+				}
+			} else if data, _ := os.ReadFile(git); !strings.HasPrefix(string(data), "gitdir:") {
+				t.Errorf(".git is %q", data)
+			}
+			if got := call(t, r, "read_file", map[string]string{"path": "ok.txt"}); !strings.Contains(got, `"content":"fine"`) {
+				t.Errorf("ordinary read: %s", got)
+			}
+		})
+	}
+}
+
+// TestOllamaToolResultsFitAfterEscaping: content that JSON escaping makes
+// longer is shown in part so the result stays valid JSON within the limit.
+func TestOllamaToolResultsFitAfterEscaping(t *testing.T) {
+	cwd := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(cwd, "esc.txt"), []byte(strings.Repeat("\t<>&\"\n", 10<<10/6)), 0o644))
+	must(t, os.MkdirAll(filepath.Join(cwd, "many"), 0o755))
+	for i := range 400 {
+		must(t, os.WriteFile(filepath.Join(cwd, "many", fmt.Sprintf("%03d-%s.txt", i, strings.Repeat("n", 80))), nil, 0o644))
+	}
+	r := openRun(t, cwd)
+
+	got := call(t, r, "read_file", map[string]string{"path": "esc.txt"})
+	var read map[string]any
+	if len(got) > maxToolResult || json.Unmarshal([]byte(got), &read) != nil {
+		t.Fatalf("read: %d bytes, valid JSON %v", len(got), json.Valid([]byte(got)))
+	}
+	if _, ok := read["sha256"]; ok || read["content"] == "" || !strings.Contains(got, "only the start") {
+		t.Fatalf("partial read: %.300s", got)
+	}
+
+	got = call(t, r, "list_dir", map[string]string{"path": "many"})
+	var list struct {
+		Entries []string `json:"entries"`
+		Note    string   `json:"note"`
+	}
+	if len(got) > maxToolResult || json.Unmarshal([]byte(got), &list) != nil {
+		t.Fatalf("list: %d bytes, valid JSON %v", len(got), json.Valid([]byte(got)))
+	}
+	if len(list.Entries) == 0 || len(list.Entries) >= 400 || !strings.Contains(list.Note, "400 entries") {
+		t.Fatalf("list shows %d entries, note %q", len(list.Entries), list.Note)
+	}
+}
+
 // TestOllamaToolsRefuseLinksOutOfTheWorktree: symbolic links and, on
 // Windows, junctions that lead outside are refused by the OS, for reads,
 // listings and writes.

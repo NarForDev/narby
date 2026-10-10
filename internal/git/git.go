@@ -54,7 +54,10 @@ type options struct {
 
 // run runs git and reports whether its output was truncated.
 func run(ctx context.Context, dir string, timeout time.Duration, opts options, args ...string) (string, bool, error) {
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	// fsmonitor runs a configured program on most commands; an agent able
+	// to change a worktree's config could otherwise make Suki itself run
+	// one. Hooks are unaffected: they run as they would for plain git.
+	cmd := exec.Command("git", append([]string{"-C", dir, "-c", "core.fsmonitor=false"}, args...)...)
 	cmd.Env = append(os.Environ(),
 		"GIT_TERMINAL_PROMPT=0", // fail instead of waiting for a password
 		"GCM_INTERACTIVE=never", // same for Git Credential Manager

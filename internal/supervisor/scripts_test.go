@@ -183,6 +183,26 @@ func TestScriptDirStaysInTheWorktree(t *testing.T) {
 	}
 }
 
+// TestScriptDirIsTheRealPath: a script's directory reached through a link
+// inside the worktree runs in the link's real target, so swapping the link
+// after the check cannot redirect it.
+func TestScriptDirIsTheRealPath(t *testing.T) {
+	wt := t.TempDir()
+	must(t, os.MkdirAll(filepath.Join(wt, "real", "deep"), 0o755))
+	if err := os.Symlink("real", filepath.Join(wt, "link")); err != nil {
+		t.Skipf("no symlinks here: %v", err)
+	}
+	want, err := filepath.EvalSymlinks(filepath.Join(wt, "real", "deep"))
+	must(t, err)
+	got, err := scriptDir(wt, filepath.Join("link", "deep"))
+	if err != nil || got != want {
+		t.Fatalf("scriptDir = %q, %v; want %q", got, err, want)
+	}
+	if got, err := scriptDir(wt, ""); err != nil || got != wt {
+		t.Fatalf("no dir: %q, %v", got, err)
+	}
+}
+
 // TestScriptDirRefusesJunctionsOut: as TestScriptDirStaysInTheWorktree, for
 // a Windows junction, which filepath.EvalSymlinks does not follow.
 func TestScriptDirRefusesJunctionsOut(t *testing.T) {
