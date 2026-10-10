@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -18,6 +19,10 @@ import (
 
 // PresetFileVersion is the only preset file version this build reads.
 const PresetFileVersion = 1
+
+// MaxPresetFile bounds a preset file to import. Even with every byte
+// escaped, it fits in one IPC frame; real files are a few KB.
+const MaxPresetFile = 64 << 10
 
 // PresetFile is what `suki preset export` writes and `import` reads. Presets
 // hold no credentials.
@@ -138,7 +143,10 @@ func (s *supervisor) exportPresets(p presetParams) (any, error) {
 		file.Presets = all
 		return file, err
 	}
-	for _, name := range p.Names {
+	for i, name := range p.Names {
+		if slices.Contains(p.Names[:i], name) {
+			continue
+		}
 		preset, err := s.preset(name)
 		if err != nil {
 			return nil, err
@@ -151,6 +159,9 @@ func (s *supervisor) exportPresets(p presetParams) (any, error) {
 // importPresets validates a whole preset file, then stores all of it or, on
 // any conflict, none.
 func (s *supervisor) importPresets(p presetParams) (any, error) {
+	if len(p.Data) > MaxPresetFile {
+		return nil, badRequest("preset file too large: %d bytes; the limit is %d", len(p.Data), MaxPresetFile)
+	}
 	file, err := decodePresetFile([]byte(p.Data))
 	if err != nil {
 		return nil, badRequest("invalid preset file: %v", err)

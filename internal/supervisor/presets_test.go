@@ -138,6 +138,11 @@ func TestPresetExportImport(t *testing.T) {
 	if exported["version"] != 1.0 || len(exported) != 2 || strings.Join(keys, ",") != "description,effort,model,name,personality,provider" {
 		t.Fatalf("export has unexpected fields: %s", raw)
 	}
+	var twice PresetFile
+	must(t, call(t, dir, "preset.export", presetParams{Names: []string{"quick", "quick"}}, &twice))
+	if len(twice.Presets) != 1 {
+		t.Fatalf("a name given twice is exported twice: %+v", twice)
+	}
 	if err := call(t, dir, "preset.export", presetParams{Names: []string{"quick", "nope"}}, nil); errCode(err) != "not_found" {
 		t.Fatalf("export of a missing preset: %v", err)
 	}
@@ -151,6 +156,7 @@ func TestPresetExportImport(t *testing.T) {
 		"unknown field":    {`{"version": 1, "presets": [{"name": "x", "provider": "fake", "token": "secret"}]}`, "bad_request", "unknown field"},
 		"unknown top":      {`{"version": 1, "presets": [], "auth": {}}`, "bad_request", "unknown field"},
 		"no presets":       {`{"version": 1}`, "bad_request", `missing "presets"`},
+		"too large":        {`{"version": 1, "presets": []}` + strings.Repeat(" ", MaxPresetFile), "bad_request", "too large"},
 		"not JSON":         {`{`, "bad_request", "invalid JSON"},
 		"twice":            {`{"version": 1, "presets": [{"name": "a", "provider": "fake"}, {"name": "a", "provider": "fake"}]}`, "bad_request", "appears twice"},
 		"unknown provider": {`{"version": 1, "presets": [{"name": "a", "provider": "fake"}, {"name": "b", "provider": "gpt"}]}`, "bad_request", "unknown provider"},

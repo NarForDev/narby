@@ -38,6 +38,22 @@ func TestPresets(t *testing.T) {
 		t.Fatalf("after replace: %+v %v", list, err)
 	}
 
+	// A task created with a session gets both, or neither.
+	project, err := s.AddProject("r", t.TempDir(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := s.CreateTaskWithSession(project.ID, "Fix", "fix", Goal{}, "claude", Settings{Effort: "high"}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec, err := s.Session(id, "codex", now); err != nil || rec.Provider != "claude" || rec.Effort != "high" {
+		t.Fatalf("session %+v %v", rec, err)
+	}
+	if _, err := s.CreateTaskWithSession(project.ID+1, "Fix", "fix", Goal{}, "claude", Settings{}, now); err == nil {
+		t.Fatal("created a task in a missing project")
+	}
+
 	if err := s.RemovePreset("fast"); err != nil {
 		t.Fatal(err)
 	}

@@ -14,9 +14,6 @@ import (
 	"github.com/NarForDev/suki/internal/supervisor"
 )
 
-// maxPresetFile bounds a preset file to import; real ones are a few KB.
-const maxPresetFile = 256 << 10
-
 func newPreset() any { return &store.Preset{} }
 
 func presetCommand(version string) *cobra.Command {
@@ -155,12 +152,12 @@ func presetImportCommand(version string) *cobra.Command {
 				defer f.Close()
 				in = f
 			}
-			data, err := io.ReadAll(io.LimitReader(in, maxPresetFile+1))
+			data, err := io.ReadAll(io.LimitReader(in, supervisor.MaxPresetFile+1))
 			if err != nil {
 				return err
 			}
-			if len(data) > maxPresetFile {
-				return fmt.Errorf("%s is larger than %d bytes", args[0], maxPresetFile)
+			if len(data) > supervisor.MaxPresetFile {
+				return fmt.Errorf("%s is larger than %d bytes", args[0], supervisor.MaxPresetFile)
 			}
 			var presets []store.Preset
 			if err := callSupervisor(cmd, version, quickTimeout, "preset.import", map[string]any{"data": string(data), "replace": replace}, &presets); err != nil {

@@ -290,20 +290,10 @@ func (s *supervisor) createTask(p taskCreateParams) (any, error) {
 	if _, err := s.store.Project(p.Project); err != nil {
 		return nil, fmt.Errorf("repo %d: %w", p.Project, err)
 	}
-	id, err := s.store.CreateTask(p.Project, title, slugify(title), goal, time.Now())
+	// The session records which agent the task uses, and the preset's settings.
+	id, err := s.store.CreateTaskWithSession(p.Project, title, slugify(title), goal, p.Provider, preset.Settings, time.Now())
 	if err != nil {
 		return nil, err
-	}
-	if p.Provider != "" { // the session records which agent the task uses
-		session, err := s.store.Session(id, p.Provider, time.Now())
-		if err != nil {
-			return nil, err
-		}
-		if p.Preset != "" {
-			if err := s.store.SetSettings(session.ID, preset.Settings); err != nil {
-				return nil, err
-			}
-		}
 	}
 	return s.taskView(id, true)
 }

@@ -136,6 +136,12 @@ func (s *Store) RemoveProject(id int64) (deletedTasks int64, err error) {
 
 // CreateTask adds a backlog task with an optional goal.
 func (s *Store) CreateTask(projectID int64, title, slug string, goal Goal, now time.Time) (int64, error) {
+	return s.CreateTaskWithSession(projectID, title, slug, goal, "", Settings{}, now)
+}
+
+// CreateTaskWithSession adds a backlog task and, unless provider is "", its
+// session with provider and settings, all or nothing.
+func (s *Store) CreateTaskWithSession(projectID int64, title, slug string, goal Goal, provider string, settings Settings, now time.Time) (int64, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return 0, err
@@ -152,6 +158,12 @@ func (s *Store) CreateTask(projectID int64, title, slug string, goal Goal, now t
 	}
 	if err := setGoal(tx, id, goal, now); err != nil {
 		return 0, err
+	}
+	if provider != "" {
+		if _, err := tx.Exec(`INSERT INTO sessions (task_id, provider, model, effort, personality, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+			id, provider, settings.Model, settings.Effort, settings.Personality, ms(now)); err != nil {
+			return 0, err
+		}
 	}
 	return id, tx.Commit()
 }
