@@ -175,7 +175,7 @@ cmd/suki ─► cli.NewCommand ─► tui.Run(ctx, Options{Version, Cwd, Exec})
 | `turn.steer {task, text}` | Adds input to the running turn (`turn/steer` with the expected turn id); `conflict` if no turn is running |
 | `turn.start {queue: true}` | If a turn is running, store the message instead of failing |
 | `queue.list`, `queue.clear {task}` | Inspect and drop queued messages |
-| `attention.list`, `attention.seen {task}` | Each task's latest turn outcome, the latest ended turn the user has seen (table `task_views`), and checks whose latest run failed; polled with the task list for the home attention queue |
+| `attention.list`, `attention.seen {task}` | Each task's provider, latest turn outcome and when it ended, the latest ended turn the user has seen (table `task_views`), and its checks' latest results; polled with the task list for the home attention queue and dashboard rows |
 
 **Queue rules.** Queued messages are stored (table `queued_messages`, so they
 survive a supervisor restart) and shown in the transcript as `⧗ queued: …`.
