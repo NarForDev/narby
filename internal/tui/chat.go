@@ -12,6 +12,7 @@ import (
 
 	"github.com/NarForDev/suki/internal/ipc"
 	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/suki/internal/supervisor"
 	"github.com/NarForDev/suki/internal/transcript"
 )
 
@@ -27,6 +28,7 @@ type chat struct {
 	asking   bool             // keys answer the approval, not the input
 	input    textinput.Model
 	vp       viewport.Model
+	settings *supervisor.TaskSettings // the provider and model of its next turns, once read
 
 	following bool
 	gen       int   // ignores events from an earlier follow
@@ -47,6 +49,23 @@ type followDoneMsg struct {
 // sentMsg reports a message sent to the agent.
 type sentMsg struct{ err error }
 
+// settingsMsg is a task's provider and settings, read from the supervisor.
+type settingsMsg struct {
+	task     int64
+	settings supervisor.TaskSettings
+}
+
+// readSettings reads the task's settings; a failure leaves the header as it was.
+func readSettings(c client, task int64) tea.Cmd {
+	return func() tea.Msg {
+		var s supervisor.TaskSettings
+		if c.call("task.settings", map[string]int64{"task": task}, &s) != nil {
+			return nil
+		}
+		return settingsMsg{task, s}
+	}
+}
+
 func newChat(id int64) *chat {
 	in := textinput.New()
 	in.Prompt = "> "
@@ -64,7 +83,7 @@ var suggestions = func() []string {
 	for _, c := range taskCommands {
 		s = append(s, "/"+strings.Join(c, " "))
 	}
-	return append(s, "/home", "/attention", "/help", "/quit", "/task list", "/task new", "/repo list", "/repo add",
+	return append(s, "/home", "/attention", "/help", "/quit", "/model", "/effort", "/models", "/task list", "/task new", "/repo list", "/repo add",
 		"/check add", "/check list", "/approvals", "/codex status", "/codex login", "/status", "/doctor", "/roadmap")
 }()
 
@@ -119,6 +138,10 @@ func (c *chat) update(a *app, msg tea.Msg) tea.Cmd {
 		// A turn started elsewhere (a queued message, another terminal).
 		if t, ok := a.task(c.id); ok && t.Running && !c.following {
 			return c.start(a)
+		}
+	case settingsMsg:
+		if msg.task == c.id {
+			c.settings = &msg.settings
 		}
 	case sentMsg:
 		if msg.err != nil {
@@ -254,6 +277,9 @@ func (c *chat) view(a *app, width, height int) string {
 	header := fmt.Sprintf("#%d %s · %s · %s", c.id, transcript.Clean(t.Title), t.ProjectName, state)
 	if t.Workspace != nil {
 		header += " · " + t.Workspace.Branch
+	}
+	if s := c.settings; s != nil {
+		header += " · " + s.Label()
 	}
 	if n := a.waiting(0) - a.waiting(c.id); n > 0 {
 		header += yellow.Render(fmt.Sprintf(" · %d waiting in other tasks", n))

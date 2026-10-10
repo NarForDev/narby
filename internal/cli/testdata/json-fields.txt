@@ -11,9 +11,11 @@ supervisor.CheckStatus: id repo_id name argv timeout_ms run run.id run.check_id 
 supervisor.CodexLoginStart: status status.version status.signed_in status.account status.account.type status.account.email status.account.plan login login.id login.auth_url login.verification_url login.user_code
 supervisor.CodexStatus: version signed_in account account.type account.email account.plan
 supervisor.ProjectView: id name root created_at missing
+supervisor.ProviderModels: provider listed models models.id models.name models.default models.efforts models.default_effort models.personalities error
 supervisor.RepoConfig: repo shared_path shared_found local_path local_found env env.name env.value env.source
 supervisor.Status: pid version protocol started_at uptime_seconds state_dir goroutines heap_bytes last_crash operations_in_progress
 supervisor.Stopped: task state
 supervisor.TaskDiff: task branch base from to files files.path files.added files.deleted files.binary patch truncated
-supervisor.TaskView: id project_id project_name project_root title slug state created_at updated_at archived_at workspace workspace.id workspace.task_id workspace.path workspace.branch workspace.base_commit workspace.state workspace.error workspace_missing goal goal.objective goal.criteria goal.criteria.text goal.criteria.met progress progress.at progress.note running queued
+supervisor.TaskSettings: task provider model effort personality
+supervisor.TaskView: id project_id project_name project_root title slug state created_at updated_at archived_at description priority labels depends_on workspace workspace.id workspace.task_id workspace.path workspace.branch workspace.base_commit workspace.state workspace.error workspace_missing goal goal.objective goal.criteria goal.criteria.text goal.criteria.met progress progress.at progress.note running queued blockers settings settings.task settings.provider settings.model settings.effort settings.personality
 supervisor.TurnStart: turn_id after queued queued.id queued.task_id queued.text

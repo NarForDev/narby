@@ -18,7 +18,7 @@
     "name": "Local Ollama",
     "delivery": "Native",
     "description": "Detect the local server, discover models, and run Suki’s tool loop against it.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 4,
@@ -32,7 +32,7 @@
     "name": "Model picker",
     "delivery": "Conditional",
     "description": "Interactive selector using provider discovery where available; validated configuration otherwise.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 6,
@@ -116,7 +116,7 @@
     "name": "Fast/reasoning controls",
     "delivery": "Conditional",
     "description": "Expose only settings actually supported by the selected provider and model.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 18,

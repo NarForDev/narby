@@ -133,6 +133,7 @@ func taskCommand(version string) *cobra.Command {
 	var criteria []string
 	var archived bool
 	var label, sortBy string
+	var settings settingFlags
 	goalFlags := func(cmd *cobra.Command) {
 		cmd.Flags().StringVar(&objective, "objective", "", "What the task must achieve")
 		cmd.Flags().StringArrayVar(&criteria, "criterion", nil, "A completion criterion (repeatable)")
@@ -144,10 +145,12 @@ func taskCommand(version string) *cobra.Command {
 			flags: func(cmd *cobra.Command) {
 				goalFlags(cmd)
 				cmd.Flags().StringVar(&provider, "provider", "", "The agent the task works with: codex (default), claude or ollama")
+				settings.add(cmd, "; the provider's default if not given")
 			},
 			params: func(args []string) (any, error) {
 				repo, err := parseID("repo", args[0])
-				return map[string]any{"project": repo, "title": args[1], "objective": objective, "criteria": criteria, "provider": provider}, err
+				return map[string]any{"project": repo, "title": args[1], "objective": objective, "criteria": criteria, "provider": provider,
+					"model": settings.model, "effort": settings.effort, "personality": settings.personality}, err
 			},
 			print: printLine("Created task %d in the backlog: %s", func(r any) []any {
 				t := r.(*supervisor.TaskView)
@@ -221,6 +224,7 @@ func taskCommand(version string) *cobra.Command {
 	)
 	task.AddCommand(archiveCommands(version)...)
 	task.AddCommand(taskEditCommand(version))
+	task.AddCommand(taskSetCommand(version))
 	return task
 }
 
@@ -275,6 +279,9 @@ func printTask(w io.Writer, t *supervisor.TaskView) error {
 			fmt.Fprintf(w, " (not done: %s)", ids(t.Blockers))
 		}
 		fmt.Fprintln(w)
+	}
+	if t.Settings != nil {
+		fmt.Fprintf(w, "Agent:     %s\n", t.Settings.Label())
 	}
 	if t.Description != "" {
 		fmt.Fprintf(w, "\n%s\n\n", t.Description)

@@ -92,11 +92,25 @@ commands or changing files. Only your user settings load, not hooks or MCP
 servers from the worktree. `steer` is not supported (use `--queue`), and
 `stop` ends a Claude turn by killing it.
 
+`suki models` lists the models Codex offers (from its app-server's model list)
+with the reasoning efforts each accepts, and the models installed in Ollama. `suki task set 1 --model M --effort E`
+(or `--model`/`--effort` on `task new`) chooses them for the task's next turns;
+a flag you leave out keeps its value and `--model ""` goes back to the
+provider's default. Suki checks Codex settings against that list. A Codex
+conversation may keep the model it last used, so "default" means Codex's own
+choice rather than a reset. Claude Code cannot list models, so any name is
+passed as `--model` (an alias such as `sonnet` or a full name) for Claude Code
+to accept or refuse, and `--effort` takes its documented levels (low, medium,
+high, xhigh, max). Neither provider offers personalities today (Codex's setting
+is deprecated), so Suki refuses one. In the TUI chat, the header shows the
+task's model; `/model` lists models, and `/model <id> [effort]` or
+`/effort <level>` choose them.
+
 With `--provider ollama`, Suki runs the conversation itself against your local
 Ollama server (`OLLAMA_HOST`, or `http://127.0.0.1:11434`). Ollama has no
-default model, so a turn fails until the task names an installed one (`ollama
-list` shows them). The model gets four tools confined to the task's worktree:
-read a file, list a directory, write a file (replacing one only with the hash
+default model, so a turn fails until the task names an installed one:
+`suki models --provider ollama` lists them and `suki task set <id> --model M`
+chooses one. The model gets four tools confined to the task's worktree: read a file, list a directory, write a file (replacing one only with the hash
 of the content it last read) and run a command (without a shell, only after
 you approve it, with its real exit code and output returned). Each turn allows
 at most 25 rounds of tool calls. Ollama keeps no conversations, so Suki keeps a

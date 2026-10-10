@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 
@@ -142,6 +143,9 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				a.top().output(transcript.Line{Kind: transcript.Bad, Text: "✗ " + msg.err.Error()})
 			}
 		}
+		if c, ok := a.top().(*chat); ok { // the command may have changed its settings
+			return a, tea.Batch(a.c.refresh, readSettings(a.c, c.id))
+		}
 		return a, a.c.refresh
 	}
 	return a, a.top().update(a, msg)
@@ -226,9 +230,15 @@ func (a *app) command(line string, task int64) tea.Cmd {
 	case "help":
 		out(transcript.Line{Kind: transcript.Plain, Text: "Type a message to the agent, or / and any suki command: /task list, /diff, /check run …"})
 		out(transcript.Line{Kind: transcript.Plain, Text: "Also /home, /chat <task>, /attention, /quit. Commands in a chat use its task when none is given."})
+		out(transcript.Line{Kind: transcript.Plain, Text: "In a chat, /model lists models; /model <id> [effort] and /effort <level> choose them for the next turn."})
 	case "ui":
 		out(transcript.Line{Kind: transcript.Bad, Text: "✗ this is the UI"})
 		return nil
+	case "model", "effort":
+		if args = a.settingsCommand(args, task); args == nil {
+			return nil
+		}
+		task = 0 // the task id is filled in already
 	}
 	if task != 0 {
 		args = withTask(args, task)
@@ -246,6 +256,37 @@ func (a *app) command(line string, task int64) tea.Cmd {
 	ctx, cancel := context.WithCancel(context.Background())
 	a.cmdCancel = cancel
 	return runCommand(ctx, a.opts.Exec, a.send, a.cmdID, args)
+}
+
+// settingsCommand turns "/model" and "/effort" into CLI commands: "/model"
+// lists the open task's provider's models, "/model <id> [effort]" and
+// "/effort <level>" set the task's ("" resets to the default). It reports nil
+// after explaining a misuse.
+func (a *app) settingsCommand(args []string, task int64) []string {
+	out := a.top().output
+	if args[0] == "model" && len(args) == 1 {
+		if c, ok := a.top().(*chat); ok && c.settings != nil {
+			return []string{"models", "--provider", c.settings.Provider}
+		}
+		return []string{"models"}
+	}
+	if task == 0 {
+		out(transcript.Line{Kind: transcript.Bad, Text: "✗ open a task's chat to choose its " + args[0]})
+		return nil
+	}
+	set := []string{"task", "set", strconv.FormatInt(task, 10)}
+	switch {
+	case args[0] == "model" && len(args) <= 3:
+		set = append(set, "--model", args[1])
+		if len(args) == 3 {
+			set = append(set, "--effort", args[2])
+		}
+		return set
+	case args[0] == "effort" && len(args) == 2:
+		return append(set, "--effort", args[1])
+	}
+	out(transcript.Line{Kind: transcript.Bad, Text: "✗ usage: /model [<id> [effort]] or /effort <level>"})
+	return nil
 }
 
 // cancelCommand stops a running "/" command; it reports whether one ran.
@@ -267,7 +308,7 @@ func (a *app) openChat(id int64) tea.Cmd {
 	if len(a.opts.Commands) > 0 {
 		c.input.SetSuggestions(commandSuggestions(a.opts.Commands))
 	}
-	return a.push(c, c.start(a))
+	return a.push(c, tea.Batch(c.start(a), readSettings(a.c, id)))
 }
 
 // openTask is the task of the chat on top, or 0.

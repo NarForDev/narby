@@ -12,6 +12,10 @@
 //	"crash"    exits in the middle of the turn
 //	"wait"     streams a message, then waits until interrupted
 //	"stall"    like "wait", but ignores turn/interrupt
+//
+// model/list reports gpt-fake (the default; efforts low, medium, high) and,
+// on a second page, gpt-fake-mini (low, medium). Turns accept any settings;
+// LogFile records what each request asked for.
 package codextest
 
 import (
@@ -42,6 +46,9 @@ type Options struct {
 	Sandbox string
 	// ResumeFails makes thread/resume fail, as for a deleted conversation.
 	ResumeFails bool
+	// ModelCursor, if set, is the nextCursor of every model/list page, so a
+	// client that follows it never reaches the end.
+	ModelCursor string
 	// LogFile, if set, receives every request the fake gets, one JSON object
 	// per line; see ReadLog.
 	LogFile string
@@ -215,6 +222,8 @@ func (f *fake) handle(m message) {
 			status = "ready"
 		}
 		f.reply(m.ID, map[string]any{"status": status})
+	case "model/list":
+		f.listModels(m)
 	case "thread/start":
 		f.thread = fmt.Sprintf("thread-%d", os.Getpid())
 		f.reply(m.ID, map[string]any{"thread": map[string]any{"id": f.thread}})
@@ -277,6 +286,40 @@ func (f *fake) handle(m message) {
 	default:
 		f.send(map[string]any{"id": m.ID, "error": map[string]any{"code": -32600, "message": "unknown variant `" + m.Method + "`"}})
 	}
+}
+
+// models are what the fake's model/list reports, over two pages: gpt-fake
+// (the default) on the first, gpt-fake-mini on the second.
+var models = []map[string]any{
+	fakeModel("gpt-fake", "GPT Fake", true, "medium", "low", "medium", "high"),
+	fakeModel("gpt-fake-mini", "GPT Fake Mini", false, "low", "low", "medium"),
+}
+
+func fakeModel(id, name string, isDefault bool, defaultEffort string, efforts ...string) map[string]any {
+	options := make([]any, len(efforts))
+	for i, e := range efforts {
+		options[i] = map[string]any{"reasoningEffort": e, "description": e}
+	}
+	return map[string]any{
+		"id": id, "model": id, "displayName": name, "description": name, "hidden": false, "isDefault": isDefault,
+		"defaultReasoningEffort": defaultEffort, "supportedReasoningEfforts": options, "supportsPersonality": false,
+	}
+}
+
+func (f *fake) listModels(m message) {
+	var p struct {
+		Cursor string `json:"cursor"`
+	}
+	_ = json.Unmarshal(m.Params, &p)
+	if f.opts.ModelCursor != "" {
+		f.reply(m.ID, map[string]any{"data": models[:1], "nextCursor": f.opts.ModelCursor})
+		return
+	}
+	if p.Cursor == "page-2" {
+		f.reply(m.ID, map[string]any{"data": models[1:], "nextCursor": nil})
+		return
+	}
+	f.reply(m.ID, map[string]any{"data": models[:1], "nextCursor": "page-2"})
 }
 
 func (f *fake) login(m message) {
