@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -102,5 +103,37 @@ func TestReadTailKeepsTheEndOfALongLog(t *testing.T) {
 	}
 	if got, err := readTail(filepath.Join(t.TempDir(), "missing"), 12); err != nil || got != "" {
 		t.Fatalf("missing log: %q %v", got, err)
+	}
+}
+
+func TestRedactExportFindsHomeWrittenAnyWay(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "home", "Alice")
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	variants := []string{home, filepath.ToSlash(home), strings.ReplaceAll(home, `\`, `\`)}
+	if runtime.GOOS == "windows" {
+		variants = append(variants, strings.ToLower(home), strings.ToUpper(filepath.ToSlash(home)))
+	}
+	for _, v := range variants {
+		if got := redactExport("at " + v + "/repo"); got != "at ~/repo" {
+			t.Errorf("%q redacted to %q", v, got)
+		}
+	}
+}
+
+func TestReadTailStartsAfterACutSecret(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "log")
+	head := "Authorization: Bearer s3cr3t-bearer-token-value\n-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEA0123456789abcdef\n"
+	rest := "-----END RSA PRIVATE KEY-----\nnewest line\n"
+	if err := os.WriteFile(path, []byte(head+rest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, cut := range []int{len(rest) + 20, len(rest) + 40, len(head) + len(rest) - 30} {
+		got, err := readTail(path, int64(cut))
+		got = redactExport(got)
+		if err != nil || !strings.HasSuffix(got, "\nnewest line\n") && got != "newest line\n" ||
+			strings.Contains(got, "s3cr3t") || strings.Contains(got, "MIIEpA") {
+			t.Errorf("tail of %d: %q %v", cut, got, err)
+		}
 	}
 }

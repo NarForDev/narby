@@ -34,14 +34,16 @@ func doctorCommand() *cobra.Command {
 		Short: "Inspect runtimes and the local supervisor without starting either",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			dir, err := supervisor.DefaultDir()
-			if err != nil {
-				return err
-			}
 			report := doctorReport{Authentication: "not_checked", Connectivity: "not_checked", Checks: runtimecheck.Inspect()}
-			report.Supervisor, report.SupervisorError = diagnose(cmd.Context(), dir)
+			logPath := "" // no state directory: no log to export
+			if dir, err := supervisor.DefaultDir(); err != nil {
+				report.SupervisorError = err.Error()
+			} else {
+				report.Supervisor, report.SupervisorError = diagnose(cmd.Context(), dir)
+				logPath = supervisor.LogPath(dir)
+			}
 			if export != "" {
-				if err := writeExport(export, report, supervisor.LogPath(dir)); err != nil {
+				if err := writeExport(export, report, logPath); err != nil {
 					return fmt.Errorf("export diagnostics: %w", err)
 				}
 				fmt.Fprintf(cmd.ErrOrStderr(), "Wrote %s with secrets redacted. Read it before sharing: redaction cannot recognise every secret.\n", export)

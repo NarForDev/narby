@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io"
 	"os"
+	"regexp"
+	"runtime"
 	"strings"
 
 	"github.com/NarForDev/suki/internal/transcript"
@@ -70,16 +72,36 @@ func writeExport(path string, report doctorReport, logPath string) (err error) {
 func redactExport(s string) string {
 	s = transcript.Redact(s)
 	if home, err := os.UserHomeDir(); err == nil && len(home) > 1 {
-		s = strings.ReplaceAll(s, home, "~")
-		// JSON escapes Windows path separators.
-		s = strings.ReplaceAll(s, strings.ReplaceAll(home, `\`, `\\`), "~")
+		s = homePattern(home).ReplaceAllLiteralString(s, "~")
 	}
 	return s
 }
 
+// homePattern matches home written with any separators (/, \, or \\ as JSON
+// escapes it) and, on Windows, in any case, as in c:/users/alice.
+func homePattern(home string) *regexp.Regexp {
+	parts := strings.FieldsFunc(home, func(r rune) bool { return r == '/' || r == '\\' })
+	for i, p := range parts {
+		parts[i] = regexp.QuoteMeta(p)
+	}
+	pattern := strings.Join(parts, `(?:\\\\|\\|/)`)
+	if strings.HasPrefix(home, "/") {
+		pattern = "/" + pattern
+	}
+	if runtime.GOOS == "windows" {
+		pattern = "(?i)" + pattern
+	}
+	return regexp.MustCompile(pattern)
+}
+
 // readTail returns up to the last max bytes of the file at path; a missing
 // file reads as empty (no supervisor was ever launched in the background).
+// A cut tail starts at a whole line, after any private key cut in half:
+// redaction recognises a secret by its start, so it must see all of it.
 func readTail(path string, max int64) (string, error) {
+	if path == "" {
+		return "", nil
+	}
 	f, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return "", nil
@@ -92,11 +114,28 @@ func readTail(path string, max int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if info.Size() > max {
-		if _, err := f.Seek(-max, io.SeekEnd); err != nil {
-			return "", err
-		}
+	if info.Size() <= max {
+		data, err := io.ReadAll(f)
+		return string(data), err
 	}
-	data, err := io.ReadAll(io.LimitReader(f, max))
-	return string(data), err
+	// One byte more shows whether the cut falls at the start of a line.
+	if _, err := f.Seek(-max-1, io.SeekEnd); err != nil {
+		return "", err
+	}
+	data, err := io.ReadAll(io.LimitReader(f, max+1))
+	if err != nil {
+		return "", err
+	}
+	tail := string(data)
+	if i := strings.IndexByte(tail, '\n'); i >= 0 {
+		tail = tail[i+1:]
+	} else {
+		tail = ""
+	}
+	if end := keyEnd.FindStringIndex(tail); end != nil && !strings.Contains(tail[:end[0]], "-----BEGIN") {
+		tail = strings.TrimLeft(tail[end[1]:], "\r\n")
+	}
+	return tail, nil
 }
+
+var keyEnd = regexp.MustCompile(`-----END [A-Z ]*PRIVATE KEY-----`)
