@@ -20,6 +20,7 @@ import (
 	"github.com/NarForDev/suki/internal/codex/codextest"
 	"github.com/NarForDev/suki/internal/store"
 	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/suki/internal/transcript"
 )
 
 func TestMain(m *testing.M) {
@@ -391,6 +392,9 @@ func TestCommandPalette(t *testing.T) {
 	h.key("ctrl+p")
 	h.key("zzzz")
 	h.until("No match.")
+	h.key("down") // nothing to move to or run
+	h.key("enter")
+	h.until("No match.")
 	h.key("esc")
 	h.key("ctrl+p")
 	h.key("open 1")
@@ -428,5 +432,21 @@ func TestFuzzy(t *testing.T) {
 	scattered, _ := fuzzy("tl", "/attempt all")
 	if start <= scattered {
 		t.Errorf("word starts %d <= scattered %d", start, scattered)
+	}
+}
+
+type recorder struct{ lines []transcript.Line }
+
+func (r *recorder) update(*app, tea.Msg) tea.Cmd { return nil }
+func (r *recorder) view(*app, int, int) string   { return "" }
+func (r *recorder) output(line transcript.Line)  { r.lines = append(r.lines, line) }
+
+// TestPaletteShowsCommandOutputBeneathIt: a "/" command started before the
+// palette opened keeps printing to its screen, failures included.
+func TestPaletteShowsCommandOutputBeneathIt(t *testing.T) {
+	under := &recorder{}
+	newPalette(under).output(transcript.Line{Kind: transcript.Bad, Text: "✗ failed"})
+	if len(under.lines) != 1 || under.lines[0].Text != "✗ failed" {
+		t.Fatalf("output beneath the palette: %v", under.lines)
 	}
 }

@@ -84,7 +84,7 @@ func tuiCommands(root *cobra.Command) []tui.Command {
 			if sub.Hidden || sub.Name() == "help" || sub.Name() == "completion" {
 				continue
 			}
-			if sub.Runnable() {
+			if sub.Runnable() && !sub.HasSubCommands() { // a group only prints help
 				out = append(out, tui.Command{Path: strings.TrimPrefix(sub.CommandPath(), root.Name()+" "), Short: sub.Short})
 			}
 			walk(sub)

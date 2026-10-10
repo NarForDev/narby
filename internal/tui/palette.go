@@ -19,6 +19,7 @@ import (
 type palette struct {
 	input  textinput.Model
 	cursor int
+	under  screen // the screen it opened over, which shows command output
 }
 
 // entry is one palette item. Every action is also a "/" command.
@@ -34,15 +35,16 @@ type prefiller interface {
 	prefill(text string) tea.Cmd
 }
 
-func newPalette() *palette {
+func newPalette(under screen) *palette {
 	in := textinput.New()
 	in.Prompt = "> "
 	in.Placeholder = "search actions and commands"
 	in.Focus()
-	return &palette{input: in}
+	return &palette{input: in, under: under}
 }
 
-func (p *palette) output(transcript.Line) {}
+// output passes on what a "/" command run before the palette opened prints.
+func (p *palette) output(line transcript.Line) { p.under.output(line) }
 
 // entries are the TUI's own actions, the open tasks, then the CLI commands.
 func (p *palette) entries(a *app) []entry {
@@ -57,6 +59,9 @@ func (p *palette) entries(a *app) []entry {
 		}
 	}
 	for _, c := range a.opts.Commands {
+		if _, refused := unavailable[c.Path]; refused {
+			continue
+		}
 		es = append(es, entry{"/" + c.Path, c.Short, "/" + c.Path + " ", false})
 	}
 	return es
@@ -97,7 +102,7 @@ func (p *palette) update(a *app, msg tea.Msg) tea.Cmd {
 		p.cursor = max(p.cursor-1, 0)
 		return nil
 	case "down", "ctrl+j":
-		p.cursor = min(p.cursor+1, len(ms)-1)
+		p.cursor = max(min(p.cursor+1, len(ms)-1), 0)
 		return nil
 	case "enter":
 		if p.cursor >= len(ms) {

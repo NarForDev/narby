@@ -108,7 +108,7 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		// The focused screen owns its keys: an open palette closes itself.
 		if _, open := a.top().(*palette); msg.String() == "ctrl+p" && !open {
-			return a, a.push(newPalette(), nil)
+			return a, a.push(newPalette(a.top()), nil)
 		}
 	case refreshMsg:
 		a.err = msg.err
