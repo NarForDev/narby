@@ -25,9 +25,12 @@ exactly as they would for plain git, with the user's privileges. Checks are
 commands the user adds with `suki check add` and runs with `suki check run`;
 they run with the user's privileges, without a shell, outside Codex's sandbox.
 Ollama turns have no provider sandbox: Suki's own tools let the model read,
-list and write files only inside the task's worktree (after resolving symbolic
-links; never `.git`; a link swapped between the check and the access is not
-prevented), and replace a file only with the hash of the content it last read.
+list and write files only inside the task's worktree, all opened through
+`os.Root`, so the OS refuses symbolic links and junctions leading outside,
+even if swapped in mid-turn. Paths through any `.git` and, on Windows, paths
+with `:` (alternate data streams) are refused. A file is replaced only with the
+hash of the whole content the model last read; files shown only in part
+cannot be replaced.
 Writes need no approval, like Codex's `workspace-write`, and are shown as file
 changes. Every command needs the user's approval and then runs with the user's
 privileges, without a shell and with a timeout. Suki talks only to the Ollama

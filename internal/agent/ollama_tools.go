@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,7 +34,7 @@ var ollamaCommandTimeout = 5 * time.Minute
 // ollamaTools are the tools the model may call, all confined to the task's
 // worktree.
 var ollamaTools = []ollama.Tool{
-	tool("read_file", "Read a text file. Returns its sha256 and up to 12 KiB of its text.",
+	tool("read_file", "Read a text file. Returns its text and sha256, or only its first 12 KiB and no sha256 if it is larger.",
 		`{"type":"object","required":["path"],"properties":{"path":{"type":"string","description":"File path relative to the worktree root"}}}`),
 	tool("list_dir", "List a directory's entries; directories end with /.",
 		`{"type":"object","properties":{"path":{"type":"string","description":"Directory path relative to the worktree root; . for the root"}}}`),
@@ -84,54 +85,49 @@ func (r *ollamaRun) call(id string, f ollama.FunctionCall) (result string, cance
 	return fmt.Sprintf("error: there is no tool %q; use read_file, list_dir, write_file or run_command", f.Name), false
 }
 
-// resolve returns the real path of p, relative to the worktree's root
-// unless absolute, with symbolic links resolved, and the path relative to
-// the root. It refuses paths outside the worktree or inside .git. p need
-// not exist.
-func (r *ollamaRun) resolve(p string) (real, rel string, err error) {
+// resolve turns p, relative to the worktree's root unless absolute, into a
+// name to open through openRoot and the same name with forward slashes. It
+// refuses names that leave the worktree lexically, pass through any .git,
+// or (on Windows) hold a colon, as alternate data streams do. Links are
+// left to os.Root, which refuses those leading outside.
+func (r *ollamaRun) resolve(p string) (name, rel string, err error) {
 	if p == "" {
 		p = "."
 	}
-	path := p
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(r.root, path)
-	}
-	path = filepath.Clean(path)
-	// Resolve the deepest part that exists; what follows it has no links.
-	existing, rest := path, ""
-	for {
-		if _, err := os.Lstat(existing); err == nil {
-			break
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			return "", "", err
+	name = filepath.Clean(filepath.FromSlash(p))
+	if filepath.IsAbs(name) { // allowed inside the worktree, as cwd or with links resolved
+		abs := name
+		name, err = filepath.Rel(r.cwd, abs)
+		if err != nil || name != "." && !filepath.IsLocal(name) {
+			if name, err = filepath.Rel(r.root, abs); err != nil {
+				return "", "", fmt.Errorf("%s is outside the task's worktree", p)
+			}
 		}
-		parent := filepath.Dir(existing)
-		if parent == existing {
-			return "", "", fmt.Errorf("%s does not exist", p)
-		}
-		rest = filepath.Join(filepath.Base(existing), rest)
-		existing = parent
 	}
-	base, err := filepath.EvalSymlinks(existing)
-	if err != nil {
-		return "", "", err
-	}
-	real = filepath.Join(base, rest)
-	rel, err = filepath.Rel(r.root, real)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+	if name != "." && !filepath.IsLocal(name) {
 		return "", "", fmt.Errorf("%s is outside the task's worktree", p)
 	}
-	rel = filepath.ToSlash(rel)
-	if first, _, _ := strings.Cut(rel, "/"); strings.EqualFold(first, ".git") {
-		return "", "", fmt.Errorf("%s is inside .git, which the agent may not touch", p)
+	rel = filepath.ToSlash(name)
+	for _, part := range strings.Split(rel, "/") {
+		if strings.EqualFold(part, ".git") {
+			return "", "", fmt.Errorf("%s is inside .git, which the agent may not touch", p)
+		}
 	}
-	return real, rel, nil
+	if runtime.GOOS == "windows" && strings.Contains(rel, ":") {
+		return "", "", fmt.Errorf("%s names an alternate data stream or drive, which the agent may not use", p)
+	}
+	return name, rel, nil
 }
 
-// readWhole reads the file at real, which must be a regular file of at most
+// openRoot opens the worktree. Every file the tools touch is opened through
+// it, so the operating system refuses links and junctions that lead outside,
+// even ones swapped in after a check.
+func (r *ollamaRun) openRoot() (*os.Root, error) { return os.OpenRoot(r.root) }
+
+// readWhole reads name in root, which must be a regular file of at most
 // maxToolFile bytes. It reports fs.ErrNotExist if there is none.
-func readWhole(real string) ([]byte, os.FileMode, error) {
-	f, err := os.Open(real)
+func readWhole(root *os.Root, name string) ([]byte, os.FileMode, error) {
+	f, err := root.Open(name)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -161,33 +157,50 @@ func toolJSON(v any) string {
 }
 
 func (r *ollamaRun) readFile(p string) string {
-	real, rel, err := r.resolve(p)
+	name, rel, err := r.resolve(p)
 	if err != nil {
 		return "error: " + err.Error()
 	}
-	data, _, err := readWhole(real)
+	root, err := r.openRoot()
+	if err != nil {
+		return "error: " + err.Error()
+	}
+	defer root.Close()
+	data, _, err := readWhole(root, name)
 	if err != nil {
 		return fmt.Sprintf("error: cannot read %s: %v", rel, err)
 	}
-	out := map[string]any{"path": rel, "sha256": digest(data), "bytes": len(data)}
+	// A file shown only in part has no sha256: write_file could otherwise
+	// replace all of it with what the model saw.
+	out := map[string]any{"path": rel, "bytes": len(data)}
 	switch {
 	case bytes.IndexByte(data, 0) >= 0 || !utf8.Valid(data):
-		out["note"] = "binary file; its content is not shown"
+		out["note"] = "binary file; its content is not shown and write_file cannot replace it"
 	case len(data) > maxToolResult*3/4:
 		out["content"] = strings.ToValidUTF8(string(data[:maxToolResult*3/4]), "")
-		out["note"] = "only the start is shown"
+		out["note"] = "only the start is shown; the file is too large for write_file to replace"
 	default:
-		out["content"] = string(data)
+		out["content"], out["sha256"] = string(data), digest(data)
 	}
 	return toolJSON(out)
 }
 
 func (r *ollamaRun) listDir(p string) string {
-	real, rel, err := r.resolve(p)
+	name, rel, err := r.resolve(p)
 	if err != nil {
 		return "error: " + err.Error()
 	}
-	entries, err := os.ReadDir(real)
+	root, err := r.openRoot()
+	if err != nil {
+		return "error: " + err.Error()
+	}
+	defer root.Close()
+	dir, err := root.Open(name)
+	if err != nil {
+		return fmt.Sprintf("error: cannot list %s: %v", rel, err)
+	}
+	entries, err := dir.ReadDir(-1)
+	dir.Close()
 	if err != nil {
 		return fmt.Sprintf("error: cannot list %s: %v", rel, err)
 	}
@@ -220,18 +233,25 @@ func (r *ollamaRun) writeFile(id string, in toolArgs) string {
 	if len(*in.Content) > maxToolFile {
 		return fmt.Sprintf("error: content is larger than %d MiB", maxToolFile>>20)
 	}
-	real, rel, err := r.resolve(in.Path)
+	name, rel, err := r.resolve(in.Path)
 	if err != nil || rel == "." {
 		if err == nil {
 			err = errors.New("write_file needs a file path")
 		}
 		return "error: " + err.Error()
 	}
-	old, perm, err := readWhole(real)
+	root, err := r.openRoot()
+	if err != nil {
+		return "error: " + err.Error()
+	}
+	defer root.Close()
+	old, perm, err := readWhole(root, name)
 	exists := err == nil
 	switch {
 	case err != nil && !errors.Is(err, fs.ErrNotExist):
 		return fmt.Sprintf("error: cannot replace %s: %v", rel, err)
+	case exists && (len(old) > maxToolResult*3/4 || bytes.IndexByte(old, 0) >= 0 || !utf8.Valid(old)):
+		return fmt.Sprintf("error: %s is too large or not text, so write_file cannot replace it", rel)
 	case exists && in.SHA256 == "":
 		return fmt.Sprintf("error: %s already exists; read_file it and pass its sha256 to replace it", rel)
 	case exists && !strings.EqualFold(in.SHA256, digest(old)):
@@ -239,13 +259,21 @@ func (r *ollamaRun) writeFile(id string, in toolArgs) string {
 	case !exists && in.SHA256 != "":
 		return fmt.Sprintf("error: %s does not exist; omit sha256 to create it", rel)
 	}
-	kind := "update"
+	kind, flags := "update", os.O_WRONLY|os.O_TRUNC
 	if !exists {
-		kind, perm = "add", 0o644
-		err = os.MkdirAll(filepath.Dir(real), 0o755)
+		kind, perm, flags = "add", 0o644, os.O_WRONLY|os.O_CREATE|os.O_EXCL
+		if dir := filepath.Dir(name); dir != "." {
+			err = root.MkdirAll(dir, 0o755)
+		}
 	}
 	if err == nil {
-		err = os.WriteFile(real, []byte(*in.Content), perm)
+		var f *os.File
+		if f, err = root.OpenFile(name, flags, perm); err == nil {
+			_, err = f.WriteString(*in.Content)
+			if cerr := f.Close(); err == nil {
+				err = cerr
+			}
+		}
 	}
 	status := "completed"
 	if err != nil {
@@ -293,6 +321,9 @@ func (r *ollamaRun) runCommand(id string, in toolArgs) (string, bool) {
 		r.h.Event("command", map[string]any{"item_id": id, "command": command, "cwd": r.cwd, "status": "declined",
 			"exit_code": nil, "duration_ms": nil, "output": ""})
 		if decision == "cancel" {
+			if r.ctx.Err() != nil {
+				return "The turn was stopped before this command ran.", true
+			}
 			return "The user cancelled the turn.", true
 		}
 		return "The user declined this command. Continue without it, or ask how to proceed.", false

@@ -101,7 +101,9 @@ of the content it last read) and run a command (without a shell, only after
 you approve it, with its real exit code and output returned). Each turn allows
 at most 25 rounds of tool calls. Ollama keeps no conversations, so Suki keeps a
 bounded history per task under its state directory's `ollama` folder. `steer`
-is not supported (use `--queue`); `stop` ends the turn at once.
+is not supported (use `--queue`); `stop` ends the turn at once. Ollama
+`:cloud` models are not local: your Ollama server forwards their prompts, file
+contents and command output to ollama.com.
 
 ```sh
 suki check add 1 test -- go test ./...   # a named command for repo 1, run without a shell

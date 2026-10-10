@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -449,9 +451,12 @@ func TestOllamaToolsStayInTheWorktree(t *testing.T) {
 		{"read_file", map[string]string{"path": filepath.Join(parent, "secret.txt")}, "outside"},
 		{"write_file", map[string]string{"path": "../escape.txt", "content": "x"}, "outside"},
 		{"write_file", map[string]string{"path": ".git/config", "content": "x"}, ".git"},
+		{"write_file", map[string]string{"path": "sub/.GIT/hooks/pre-commit", "content": "x"}, ".git"},
+		{"read_file", map[string]string{"path": "vendor/mod/.git/config"}, ".git"},
 		{"write_file", map[string]string{"path": ".", "content": "x"}, "needs a file path"},
 		{"list_dir", map[string]string{"path": ".."}, "outside"},
 		{"list_dir", map[string]string{}, `"entries":["ok.txt"]`},
+		{"list_dir", map[string]string{"path": cwd}, `"entries":["ok.txt"]`},
 		{"delete_file", map[string]string{"path": "ok.txt"}, "no tool"},
 	} {
 		if got := call(t, r, c.name, c.args); !strings.Contains(got, c.want) {
@@ -461,18 +466,122 @@ func TestOllamaToolsStayInTheWorktree(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(parent, "escape.txt")); err == nil {
 		t.Fatal("wrote outside the worktree")
 	}
+	if runtime.GOOS == "windows" {
+		for _, p := range []string{"ok.txt:ads", "C:foo.txt", "ok.txt::$DATA"} {
+			if got := call(t, r, "write_file", map[string]string{"path": p, "content": "x"}); !strings.HasPrefix(got, "error:") {
+				t.Errorf("write %s: %s", p, got)
+			}
+		}
+		if data, _ := os.ReadFile(filepath.Join(cwd, "ok.txt")); string(data) != "fine" {
+			t.Fatalf("ok.txt is %q", data)
+		}
+	}
+}
 
-	if err := os.Symlink(parent, filepath.Join(cwd, "link")); err != nil {
-		t.Skipf("cannot make symbolic links here: %v", err)
+// TestOllamaToolsRefuseLinksOutOfTheWorktree: symbolic links and, on
+// Windows, junctions that lead outside are refused by the OS, for reads,
+// listings and writes.
+func TestOllamaToolsRefuseLinksOutOfTheWorktree(t *testing.T) {
+	parent := t.TempDir()
+	outside := filepath.Join(parent, "outside")
+	cwd := filepath.Join(parent, "wt")
+	must(t, os.MkdirAll(outside, 0o755))
+	must(t, os.MkdirAll(cwd, 0o755))
+	must(t, os.WriteFile(filepath.Join(outside, "secret.txt"), []byte("secret"), 0o644))
+	r := openRun(t, cwd)
+	var links []string
+	if os.Symlink(outside, filepath.Join(cwd, "link")) == nil {
+		links = append(links, "link")
 	}
-	if got := call(t, r, "read_file", map[string]string{"path": "link/secret.txt"}); !strings.Contains(got, "outside") {
-		t.Fatalf("read through link: %s", got)
+	if runtime.GOOS == "windows" {
+		if out, err := exec.Command("cmd", "/c", "mklink", "/J", filepath.Join(cwd, "junc"), outside).CombinedOutput(); err == nil {
+			links = append(links, "junc")
+		} else {
+			t.Logf("no junction: %v %s", err, out)
+		}
 	}
-	if got := call(t, r, "write_file", map[string]string{"path": "link/new/x.txt", "content": "x"}); !strings.Contains(got, "outside") {
-		t.Fatalf("write through link: %s", got)
+	if len(links) == 0 {
+		t.Skip("cannot make symbolic links or junctions here")
 	}
-	if _, err := os.Stat(filepath.Join(parent, "new")); err == nil {
-		t.Fatal("wrote through the link")
+	for _, link := range links {
+		for _, c := range []struct {
+			name string
+			args map[string]string
+		}{
+			{"read_file", map[string]string{"path": link + "/secret.txt"}},
+			{"list_dir", map[string]string{"path": link}},
+			{"write_file", map[string]string{"path": link + "/pwn.txt", "content": "x"}},
+			{"write_file", map[string]string{"path": link + "/new/pwn.txt", "content": "x"}},
+		} {
+			if got := call(t, r, c.name, c.args); !strings.HasPrefix(got, "error:") || strings.Contains(got, `"content"`) {
+				t.Errorf("%s %v = %s", c.name, c.args, got)
+			}
+		}
+	}
+	entries, _ := os.ReadDir(outside)
+	if len(entries) != 1 {
+		t.Fatalf("wrote outside the worktree: %v", entries)
+	}
+}
+
+// TestOllamaPartialReadsCannotBeReplaced: a file read_file showed only in
+// part has no sha256, and write_file refuses to replace it.
+func TestOllamaPartialReadsCannotBeReplaced(t *testing.T) {
+	cwd := t.TempDir()
+	big := strings.Repeat("x", 100<<10)
+	must(t, os.WriteFile(filepath.Join(cwd, "big.txt"), []byte(big), 0o644))
+	r := openRun(t, cwd)
+	if got := call(t, r, "read_file", map[string]string{"path": "big.txt"}); strings.Contains(got, "sha256") {
+		t.Fatalf("partial read has a sha256: %.200s", got)
+	}
+	got := call(t, r, "write_file", map[string]string{"path": "big.txt", "content": "short", "sha256": digest([]byte(big))})
+	if !strings.Contains(got, "cannot replace") {
+		t.Fatalf("write: %s", got)
+	}
+	if data, _ := os.ReadFile(filepath.Join(cwd, "big.txt")); string(data) != big {
+		t.Fatal("big.txt was replaced")
+	}
+}
+
+// TestOllamaStopSkipsTheRestOfTheReply: stopping while one tool call waits
+// for approval runs none of the reply's other calls, and the history says
+// the turn was stopped, not that the user declined.
+func TestOllamaStopSkipsTheRestOfTheReply(t *testing.T) {
+	f := newFakeOllama(t, func(w http.ResponseWriter, _ *http.Request, round int, _ ollama.ChatRequest) {
+		if round > 0 {
+			send(w, say("ok"), finished())
+			return
+		}
+		send(w, map[string]any{"message": map[string]any{"role": "assistant", "content": "", "tool_calls": []any{
+			map[string]any{"function": map[string]any{"name": "run_command", "arguments": map[string]any{"argv": []string{"go", "version"}}}},
+			map[string]any{"function": map[string]any{"name": "write_file", "arguments": map[string]any{"path": "later.txt", "content": "x"}}},
+		}}, "done": false}, finished())
+	})
+	e := setupOllama(t, f, llama)
+	started, err := e.m.Start(e.task, e.cwd, "two things")
+	must(t, err)
+	var events []store.Event
+	stopped := make(chan string, 1)
+	must(t, e.m.Follow(context.Background(), e.task, started.After, func(ev store.Event) error {
+		events = append(events, ev)
+		if ev.Type == "approval" {
+			go func() { state, _ := e.m.Stop(e.task); stopped <- state }()
+		}
+		return nil
+	}))
+	if state := <-stopped; state != "interrupted" {
+		t.Fatalf("stop: %s %s", state, types(events))
+	}
+	e.m.Wait()
+	if _, err := os.Stat(filepath.Join(e.cwd, "later.txt")); err == nil {
+		t.Fatal("the second tool call ran after the stop")
+	}
+	if outcome(t, e.turn(t, "next", nil)) != "completed" {
+		t.Fatal("next turn")
+	}
+	results := f.toolResults(t, 1)
+	if len(results) != 1 || !strings.Contains(results[0], "stopped") || strings.Contains(results[0], "declined") {
+		t.Fatalf("history: %q", results)
 	}
 }
 
@@ -484,9 +593,9 @@ func TestOllamaToolOutputsAreBounded(t *testing.T) {
 	if len(got) > maxToolResult || !strings.Contains(got, "only the start") || !strings.Contains(got, `"bytes":102400`) {
 		t.Fatalf("read %d bytes: %.200s", len(got), got)
 	}
-	// Commands are declined when the turn cannot ask.
+	// Commands do not run when the turn cannot ask.
 	got = call(t, r, "run_command", map[string]any{"argv": []string{os.Args[0], fakeCommand, "0"}})
-	if !strings.Contains(got, "declined") {
+	if !strings.Contains(got, "cancelled") {
 		t.Fatalf("command: %s", got)
 	}
 }

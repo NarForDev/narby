@@ -235,10 +235,17 @@ func (r *ollamaRun) converse(thread, model string, msgs []ollama.Message, prompt
 			return "completed", ""
 		}
 		for i, call := range reply.ToolCalls {
+			if err := r.ctx.Err(); err != nil { // stopped: run none of the rest
+				r.save(thread, msgs)
+				return r.stopped(err)
+			}
 			result, cancelled := r.call(fmt.Sprintf("%s-%d", id, i), call.Function)
 			msgs = append(msgs, ollama.Message{Role: "tool", ToolName: call.Function.Name, Content: head(result, maxToolResult)})
 			if cancelled {
 				r.save(thread, msgs)
+				if err := r.ctx.Err(); err != nil {
+					return r.stopped(err)
+				}
 				return "interrupted", "the user cancelled the turn"
 			}
 		}
@@ -266,7 +273,7 @@ func (r *ollamaRun) stopped(err error) (string, string) {
 }
 
 // ask asks the user to approve a and waits for the decision. A request the
-// turn cannot show, or that the turn ends before answering, is declined.
+// turn cannot show, or that the turn ends before answering, is cancelled.
 func (r *ollamaRun) ask(a ApprovalRequest) string {
 	r.mu.Lock()
 	r.next++
@@ -280,14 +287,14 @@ func (r *ollamaRun) ask(a ApprovalRequest) string {
 		r.mu.Unlock()
 	}()
 	if !r.h.Approval(key, a) {
-		return "decline"
+		return "cancel"
 	}
 	select {
 	case decision := <-answer:
 		return decision
 	case <-r.ctx.Done():
 		r.h.Resolved(key)
-		return "decline"
+		return "cancel"
 	}
 }
 
