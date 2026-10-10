@@ -52,6 +52,7 @@ func TestCommandsExitWithDocumentedCodes(t *testing.T) {
 		{[]string{"approve", "99"}, ExitNotFound},
 		{[]string{"task", "start", "1"}, ExitConflict},
 		{[]string{"chat", "1", "fail please"}, ExitError},
+		{[]string{"chat", "1", "fail again", "--json"}, ExitError},
 	} {
 		_, _, err := execute(c.args...)
 		if got := ExitCode(err); got != c.want {

@@ -135,12 +135,15 @@ func (r *renderer) follow(task, after int64) error {
 }
 
 func (r *renderer) render(e store.Event) error {
-	if r.json {
-		return json.NewEncoder(r.out).Encode(e)
-	}
 	d, err := transcript.Decode(e)
 	if err != nil {
 		return err
+	}
+	if e.Type == "turn.completed" {
+		r.outcome, r.failure = d.State, d.Error // sets the exit code, JSON or not
+	}
+	if r.json {
+		return json.NewEncoder(r.out).Encode(e)
 	}
 	switch e.Type {
 	case "delta":
@@ -164,8 +167,6 @@ func (r *renderer) render(e store.Event) error {
 		}
 		r.endLine()
 		return nil
-	case "turn.completed":
-		r.outcome, r.failure = d.State, d.Error
 	}
 	lines, err := transcript.Format(e)
 	if err != nil {
