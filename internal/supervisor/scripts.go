@@ -169,18 +169,24 @@ func (s *supervisor) execScript(task store.Task, name string, script config.Scri
 // scriptDir resolves a script's directory in the worktree. The agent can
 // replace it with a symlink, so the real path must stay in the worktree.
 func scriptDir(worktree, dir string) (string, error) {
-	root, err := filepath.EvalSymlinks(worktree)
+	if dir == "" {
+		return worktree, nil
+	}
+	// os.Root refuses links, Windows junctions included, that lead out of
+	// the worktree; filepath.EvalSymlinks does not follow junctions.
+	root, err := os.OpenRoot(worktree)
 	if err != nil {
 		return "", err
 	}
-	real, err := filepath.EvalSymlinks(filepath.Join(root, dir))
+	defer root.Close()
+	info, err := root.Stat(dir)
 	if err != nil {
-		return "", ipc.Errorf("script_failed", "the script's directory %s: %v", dir, err)
+		return "", ipc.Errorf("script_failed", "the script's directory %s leads outside the worktree or is missing: %v", dir, err)
 	}
-	if rel, err := filepath.Rel(root, real); err != nil || !filepath.IsLocal(rel) && rel != "." {
-		return "", ipc.Errorf("script_failed", "the script's directory %s leads outside the worktree", dir)
+	if !info.IsDir() {
+		return "", ipc.Errorf("script_failed", "the script's directory %s is not a directory", dir)
 	}
-	return real, nil
+	return filepath.Join(worktree, dir), nil
 }
 
 // runScript runs a named script in the task's worktree and streams its

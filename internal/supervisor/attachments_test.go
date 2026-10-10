@@ -2,7 +2,9 @@ package supervisor
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -59,7 +61,7 @@ func TestReadAttachmentStaysInTheWorktree(t *testing.T) {
 		code string
 	}{
 		"parent":       {attachParams{Path: "../" + filepath.Base(wt)}, "bad_request"},
-		"traversal":    {attachParams{Path: "src/../../x"}, "not_found"},
+		"traversal":    {attachParams{Path: "src/../../x"}, "bad_request"},
 		"absolute":     {attachParams{Path: outside}, "bad_request"},
 		"directory":    {attachParams{Path: "src"}, "bad_request"},
 		"binary":       {attachParams{Path: "bin.dat"}, "bad_request"},
@@ -83,4 +85,34 @@ func TestReadAttachmentStaysInTheWorktree(t *testing.T) {
 	}
 	// The big file can be attached a line range at a time.
 	must(t, call(t, dir, "attachment.read", attachParams{Task: task.ID, Path: "big.txt", Start: 1, End: 1}, nil))
+}
+
+// junction makes link a Windows directory junction to target, which
+// filepath.EvalSymlinks does not follow; it skips elsewhere.
+func junction(t *testing.T, link, target string) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		t.Skip("junctions are a Windows feature")
+	}
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput(); err != nil {
+		t.Skipf("mklink /J: %v %s", err, out)
+	}
+}
+
+// TestAttachmentRefusesJunctionsOut: a junction in the worktree, which an
+// agent's command can create, must not let an attachment read outside it.
+func TestAttachmentRefusesJunctionsOut(t *testing.T) {
+	dir := stateDir(t)
+	startServing(t, dir)
+	var project ProjectView
+	must(t, call(t, dir, "project.add", projectAddParams{Path: newRepo(t, "")}, &project))
+	var task TaskView
+	must(t, call(t, dir, "task.create", taskCreateParams{Project: project.ID, Title: "Fix"}, &task))
+	must(t, call(t, dir, "task.start", taskStartParams{ID: task.ID}, &task))
+	outside := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(outside, "secret.txt"), []byte("secret\n"), 0o600))
+	junction(t, filepath.Join(task.Workspace.Path, "junc"), outside)
+	if err := call(t, dir, "attachment.read", attachParams{Task: task.ID, Path: "junc/secret.txt"}, nil); errCode(err) != "bad_request" {
+		t.Fatalf("read through a junction: %v", err)
+	}
 }
