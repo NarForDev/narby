@@ -63,6 +63,30 @@ func (p ollamaProvider) Models(ctx context.Context) ([]Model, error) {
 	return models, nil
 }
 
+// NormalizeSettings names a model without a tag by its ":latest" tag, as
+// Ollama does and lists it. The tag follows the last "/", since a registry
+// host may have a port ("host:5000/model").
+func (ollamaProvider) NormalizeSettings(s Settings) Settings {
+	if s.Model != "" && !strings.Contains(s.Model[strings.LastIndex(s.Model, "/")+1:], ":") {
+		s.Model += ":latest"
+	}
+	return s
+}
+
+// Forget deletes the thread's history, which may hold file contents and
+// command output.
+func (p ollamaProvider) Forget(thread string) error {
+	if !ollamaThread.MatchString(thread) {
+		return nil
+	}
+	for _, name := range []string{thread + ".json", thread + ".json.tmp"} {
+		if err := os.Remove(filepath.Join(p.dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
 func (p ollamaProvider) Open(_ context.Context, cwd string, h Handler) (Run, error) {
 	root, err := filepath.EvalSymlinks(cwd)
 	if err != nil {

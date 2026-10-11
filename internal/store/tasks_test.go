@@ -71,7 +71,7 @@ func TestWorkspaceLifecycleMovesTaskState(t *testing.T) {
 	if task, _ := s.Task(id); task.State != "active" {
 		t.Fatalf("task not active: %s", task.State)
 	}
-	if _, err := s.RemoveProject(1); !errors.Is(err, ErrConflict) {
+	if _, _, err := s.RemoveProject(1); !errors.Is(err, ErrConflict) {
 		t.Fatalf("removed project with a live workspace: %v", err)
 	}
 	if err := s.SetWorkspaceState(wsID, "ready", "removing", "", now); err != nil {
@@ -83,7 +83,7 @@ func TestWorkspaceLifecycleMovesTaskState(t *testing.T) {
 	if task, _ := s.Task(id); task.State != "backlog" {
 		t.Fatalf("task not back in backlog: %s", task.State)
 	}
-	if n, err := s.RemoveProject(1); err != nil || n != 1 {
+	if n, _, err := s.RemoveProject(1); err != nil || n != 1 {
 		t.Fatalf("remove project: n=%d err=%v", n, err)
 	}
 	if _, err := s.Task(id); !errors.Is(err, ErrNotFound) {
@@ -115,7 +115,7 @@ func TestForeignKeysAreEnforced(t *testing.T) {
 func TestIDsAreNeverReusedAfterRemoval(t *testing.T) {
 	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
 	p, first := newTask(t, s)
-	if _, err := s.RemoveProject(p.ID); err != nil {
+	if _, _, err := s.RemoveProject(p.ID); err != nil {
 		t.Fatal(err)
 	}
 	p2, second := newTask(t, s)

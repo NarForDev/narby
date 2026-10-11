@@ -64,7 +64,7 @@ func TestSearchMatchesEventTextWithFilters(t *testing.T) {
 	}
 
 	// Removing the repository removes its events from the index too.
-	_, err = s.RemoveProject(p.ID)
+	_, _, err = s.RemoveProject(p.ID)
 	must(t, err)
 	var indexed int
 	must(t, s.db.QueryRow(`SELECT count(*) FROM event_text`).Scan(&indexed))

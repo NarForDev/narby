@@ -107,31 +107,52 @@ func (s *Store) Project(id int64) (Project, error) {
 
 // RemoveProject unregisters a project and deletes its tasks. It refuses while
 // any of its tasks has a live workspace. It never touches the repository.
-func (s *Store) RemoveProject(id int64) (deletedTasks int64, err error) {
+// It returns the deleted tasks' sessions, whose providers may keep data.
+func (s *Store) RemoveProject(id int64) (deletedTasks int64, sessions []Session, err error) {
 	tx, err := s.db.Begin()
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	defer tx.Rollback()
 	var live int
 	if err := tx.QueryRow(`SELECT count(*) FROM workspaces w JOIN tasks t ON t.id = w.task_id
 		WHERE t.project_id = ? AND w.state NOT IN ('removed', 'failed')`, id).Scan(&live); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	if live > 0 {
-		return 0, ErrConflict
+		return 0, nil, ErrConflict
 	}
 	if err := tx.QueryRow(`SELECT count(*) FROM tasks WHERE project_id = ?`, id).Scan(&deletedTasks); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
+	rows, err := tx.Query(`SELECT `+sessionColumns+` FROM sessions
+		WHERE task_id IN (SELECT id FROM tasks WHERE project_id = ?)`, id)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var session Session
+		if err := session.scan(rows); err != nil {
+			return 0, nil, err
+		}
+		sessions = append(sessions, session)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, nil, err
+	}
+	rows.Close()
 	result, err := tx.Exec(`DELETE FROM projects WHERE id = ?`, id)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	if n, _ := result.RowsAffected(); n == 0 {
-		return 0, ErrNotFound
+		return 0, nil, ErrNotFound
 	}
-	return deletedTasks, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return 0, nil, err
+	}
+	return deletedTasks, sessions, nil
 }
 
 // CreateTask adds a backlog task with an optional goal.

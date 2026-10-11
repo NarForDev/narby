@@ -29,6 +29,21 @@ type SettingsChecker interface {
 	CheckSettings(Settings) error
 }
 
+// SettingsNormalizer is a provider with more than one name for a setting,
+// such as Ollama's "llama3" for "llama3:latest". NormalizeSettings returns
+// the settings with each value in the form the provider lists, so they are
+// checked and stored that way.
+type SettingsNormalizer interface {
+	NormalizeSettings(Settings) Settings
+}
+
+// Forgetter is a provider that keeps a conversation's data itself. Forget
+// deletes what it keeps for thread once the conversation is deleted; a
+// thread it does not know is not an error.
+type Forgetter interface {
+	Forget(thread string) error
+}
+
 var (
 	modelName   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,199}$`)
 	settingName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)

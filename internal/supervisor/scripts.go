@@ -150,6 +150,25 @@ func (s *supervisor) execScript(task store.Task, name string, script config.Scri
 	if err != nil {
 		return ScriptRun{}, err
 	}
+	// Hold the directory while the script runs (Windows only), then check
+	// again that it is the one the worktree leads to: it may have been
+	// replaced before the hold.
+	held, err := holdDir(dir)
+	if err != nil {
+		return ScriptRun{}, ipc.Errorf("script_failed", "the script's directory %s: %v", script.Dir, err)
+	}
+	if held != nil {
+		defer held.Close()
+		again, err := scriptDir(w.Path, script.Dir)
+		if err != nil {
+			return ScriptRun{}, err
+		}
+		heldInfo, err1 := held.Stat()
+		info, err2 := os.Stat(again)
+		if err1 != nil || err2 != nil || !os.SameFile(heldInfo, info) {
+			return ScriptRun{}, ipc.Errorf("script_failed", "the script's directory %s changed while it was checked", script.Dir)
+		}
+	}
 	environ := os.Environ()
 	for k, v := range env {
 		environ = append(environ, k+"="+v)
@@ -188,7 +207,7 @@ func scriptDir(worktree, dir string) (string, error) {
 	}
 	// Run in the real directory, links resolved, so a link swapped in after
 	// the check above cannot redirect the script (a junction swapped in is
-	// not prevented). Keep the joined path only if it cannot be resolved.
+	// prevented only on Windows, by execScript's hold). Keep the joined path only if it cannot be resolved.
 	joined := filepath.Join(worktree, dir)
 	real, err := filepath.EvalSymlinks(joined)
 	if err != nil {

@@ -165,12 +165,15 @@ func (s *supervisor) setTaskSettings(p settingsSetParams) (any, error) {
 	return TaskSettings{Task: p.Task, Provider: provider.Name(), Settings: settings}, nil
 }
 
-// validSettings trims settings and checks them against provider, as every
-// way of setting them must.
+// validSettings trims and normalizes settings and checks them against
+// provider, as every way of setting them must.
 func (s *supervisor) validSettings(provider agent.Provider, settings agent.Settings) (agent.Settings, error) {
 	settings.Model = strings.TrimSpace(settings.Model)
 	settings.Effort = strings.TrimSpace(settings.Effort)
 	settings.Personality = strings.TrimSpace(settings.Personality)
+	if n, ok := provider.(agent.SettingsNormalizer); ok {
+		settings = n.NormalizeSettings(settings)
+	}
 	ctx, cancel := context.WithTimeout(s.ops, codexTimeout)
 	defer cancel()
 	return settings, checkSettings(ctx, provider, settings)

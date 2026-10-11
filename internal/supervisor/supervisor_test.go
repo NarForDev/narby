@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -216,6 +217,34 @@ func TestIdleSupervisorExits(t *testing.T) {
 	}
 	if _, ok, _ := lockOwner(dir); ok {
 		t.Fatal("lock still held after idle exit")
+	}
+}
+
+// TestLongStateDirIsExplained: a socket path longer than the OS allows
+// fails with "invalid argument" unless Suki says what is wrong first.
+func TestLongStateDirIsExplained(t *testing.T) {
+	dir := filepath.Join(stateDir(t), strings.Repeat("d", 120))
+	explained := func(err error) bool {
+		return err != nil && strings.Contains(err.Error(), "bytes, longer than") && strings.Contains(err.Error(), "SUKI_STATE_DIR")
+	}
+	_, err := Connect(context.Background(), dir, "test", func() error {
+		t.Error("launched a supervisor that cannot listen")
+		return nil
+	})
+	if !explained(err) {
+		t.Fatalf("connect: %v", err)
+	}
+	if _, err := Dial(context.Background(), dir); !explained(err) {
+		t.Fatalf("dial: %v", err)
+	}
+	if err := Run(context.Background(), Config{Dir: dir, Version: "test"}); !explained(err) {
+		t.Fatalf("run: %v", err)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("created the state dir anyway: %v", err)
+	}
+	if err := checkSocketPath(stateDir(t)); err != nil {
+		t.Fatalf("short dir: %v", err)
 	}
 }
 
