@@ -71,6 +71,22 @@ func socketPath(dir string) string { return filepath.Join(dir, "supervisor.sock"
 func lockPath(dir string) string   { return filepath.Join(dir, "supervisor.lock") }
 func logPath(dir string) string    { return filepath.Join(dir, "supervisor.log") }
 
+// checkSocketPath refuses a state directory whose socket path is longer
+// than a Unix socket address holds, which the OS reports only as "invalid
+// argument".
+func checkSocketPath(dir string) error {
+	limit := 108 // Linux and Windows
+	switch runtime.GOOS {
+	case "darwin", "ios", "freebsd", "netbsd", "openbsd", "dragonfly":
+		limit = 103 // 104 including the terminating NUL
+	}
+	if path := socketPath(dir); len(path) > limit {
+		return fmt.Errorf("the supervisor socket path %s is %d bytes, longer than the %d this system allows; set SUKI_STATE_DIR to a shorter directory",
+			path, len(path), limit)
+	}
+	return nil
+}
+
 // LogPath is where a launched supervisor in dir writes its log.
 func LogPath(dir string) string { return logPath(dir) }
 
@@ -117,6 +133,9 @@ type supervisor struct {
 // Run serves until ctx is cancelled, a client requests shutdown, or no client
 // has connected for cfg.IdleTimeout.
 func Run(ctx context.Context, cfg Config) (err error) {
+	if err := checkSocketPath(cfg.Dir); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(cfg.Dir, 0o700); err != nil {
 		return err
 	}
@@ -319,6 +338,9 @@ func (s *supervisor) status() (Status, error) {
 // build is asked to exit if it is idle, then replaced. A handshake rejection
 // is returned without launching.
 func Connect(ctx context.Context, dir, version string, launch func() error) (*ipc.Client, error) {
+	if err := checkSocketPath(dir); err != nil {
+		return nil, err // launching would fail the same way
+	}
 	client, err := dial(ctx, dir)
 	if isRejection(err) {
 		return nil, err
@@ -388,6 +410,9 @@ func replace(ctx context.Context, dir string, client *ipc.Client, version string
 func Dial(ctx context.Context, dir string) (*ipc.Client, error) { return dial(ctx, dir) }
 
 func dial(ctx context.Context, dir string) (*ipc.Client, error) {
+	if err := checkSocketPath(dir); err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	return ipc.Dial(ctx, socketPath(dir))

@@ -58,8 +58,10 @@ func TestSessionTurnsEventsAndApprovals(t *testing.T) {
 	}
 
 	// Removing the repository removes the conversation with its tasks.
-	if _, err := s.RemoveProject(p.ID); err != nil {
-		t.Fatal(err)
+	// It reports the deleted session, whose provider may keep data.
+	if _, sessions, err := s.RemoveProject(p.ID); err != nil || len(sessions) != 1 ||
+		sessions[0].Provider != "codex" || sessions[0].ThreadID != "thread-1" {
+		t.Fatalf("remove: %+v %v", sessions, err)
 	}
 	if events, _ := s.Events(session.ID, 0); len(events) != 0 {
 		t.Fatalf("events outlived their task: %+v", events)

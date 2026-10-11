@@ -400,6 +400,50 @@ func TestOllamaModels(t *testing.T) {
 	}
 }
 
+// TestOllamaNormalizesUntaggedModels: Ollama runs "llama3" as
+// "llama3:latest" and lists only the latter, so that is what is checked.
+func TestOllamaNormalizesUntaggedModels(t *testing.T) {
+	p := Ollama("http://127.0.0.1:1", t.TempDir()).(SettingsNormalizer)
+	for in, want := range map[string]string{
+		"":                       "",
+		"llama3":                 "llama3:latest",
+		"qwen3:8b":               "qwen3:8b",
+		"hf.co/user/repo":        "hf.co/user/repo:latest",
+		"localhost:5000/m":       "localhost:5000/m:latest",
+		"localhost:5000/m:q4":    "localhost:5000/m:q4",
+		"registry.example/ns/m2": "registry.example/ns/m2:latest",
+	} {
+		if got := p.NormalizeSettings(Settings{Model: in, Effort: "x"}); got.Model != want || got.Effort != "x" {
+			t.Errorf("%q: %+v, want model %q", in, got, want)
+		}
+	}
+}
+
+// TestOllamaForgetDeletesHistory: a deleted conversation's history, which
+// holds file contents, does not outlive it.
+func TestOllamaForgetDeletesHistory(t *testing.T) {
+	dir := t.TempDir()
+	p := Ollama("http://127.0.0.1:1", dir).(Forgetter)
+	thread := "ollama-0123456789abcdef"
+	path := filepath.Join(dir, thread+".json")
+	other := filepath.Join(dir, "ollama-fedcba9876543210.json")
+	must(t, os.WriteFile(path, []byte("[]"), 0o600))
+	must(t, os.WriteFile(other, []byte("[]"), 0o600))
+	must(t, p.Forget(thread))
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("history kept: %v", err)
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Fatalf("another thread's history deleted: %v", err)
+	}
+	must(t, p.Forget(thread))            // already gone
+	must(t, p.Forget("../"+thread))      // not a thread name: nothing to delete
+	must(t, p.Forget("thread-of-codex")) // another provider's
+	if _, err := os.Stat(other); err != nil {
+		t.Fatalf("history deleted by a bad name: %v", err)
+	}
+}
+
 // recorder is a Handler that keeps events and declines approvals.
 type recorder struct {
 	mu     sync.Mutex

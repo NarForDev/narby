@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -55,6 +57,29 @@ func TestCheckSettings(t *testing.T) {
 	broken := listedProvider{err: errors.New("offline")}
 	if err := checkSettings(context.Background(), broken, agent.Settings{Model: "any"}); err == nil || !strings.Contains(err.Error(), "offline") {
 		t.Errorf("failed listing: %v", err)
+	}
+}
+
+// TestOllamaModelWithoutTagIsStoredTagged: Ollama lists "llama3:latest"
+// and runs it for "llama3", so "llama3" is accepted and stored as listed.
+func TestOllamaModelWithoutTagIsStoredTagged(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/tags" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write([]byte(`{"models":[{"name":"llama3:latest","model":"llama3:latest"},{"name":"qwen3:8b","model":"qwen3:8b"}]}`))
+	}))
+	defer srv.Close()
+	p := agent.Ollama(srv.URL, t.TempDir())
+	s := &supervisor{ops: context.Background()}
+	for in, want := range map[string]string{" llama3 ": "llama3:latest", "llama3:latest": "llama3:latest", "qwen3:8b": "qwen3:8b"} {
+		if got, err := s.validSettings(p, agent.Settings{Model: in}); err != nil || got.Model != want {
+			t.Errorf("%q: %+v %v, want %q", in, got, err, want)
+		}
+	}
+	if _, err := s.validSettings(p, agent.Settings{Model: "qwen3"}); errCode(err) != "bad_request" { // only qwen3:8b is installed
+		t.Errorf("qwen3: %v", err)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -254,12 +255,22 @@ func (s *supervisor) listProjects() ([]ProjectView, error) {
 }
 
 func (s *supervisor) removeProject(p idParams) (any, error) {
-	deleted, err := s.store.RemoveProject(p.ID)
+	deleted, sessions, err := s.store.RemoveProject(p.ID)
 	if errors.Is(err, store.ErrConflict) {
 		return nil, ipc.Errorf("conflict", "repo %d has task workspaces; remove them first", p.ID)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("repo %d: %w", p.ID, err)
+	}
+	// The conversations are gone: delete what their providers kept of them.
+	for _, rec := range sessions {
+		for _, a := range providers(s.cfg) {
+			if f, ok := a.(agent.Forgetter); ok && a.Name() == rec.Provider && rec.ThreadID != "" {
+				if err := f.Forget(rec.ThreadID); err != nil {
+					log.Printf("forget %s conversation of task %d: %v", rec.Provider, rec.TaskID, err)
+				}
+			}
+		}
 	}
 	return map[string]int64{"deleted_tasks": deleted}, nil
 }

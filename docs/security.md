@@ -30,6 +30,14 @@ or modifies the main checkout. Repository git hooks run during these operations,
 exactly as they would for plain git, with the user's privileges. Checks are
 commands the user adds with `suki check add` and runs with `suki check run`;
 they run with the user's privileges, without a shell, outside Codex's sandbox.
+A repository script's directory must lead, through `os.Root`, to a directory
+inside the task's worktree, and the script runs in its resolved real path. On
+Windows that directory is held open without delete sharing while the script
+runs, so it and the directories above it cannot be renamed or replaced with a
+junction, and it is checked again once held. On Unix an open directory does not
+prevent that, so a directory swapped for a link between the check and the
+script's start is not prevented; no agent turn runs during a script, so only a
+background process the agent left running could make that swap.
 Ollama turns have no provider sandbox: Suki's own tools let the model read,
 list and write files only inside the task's worktree, all opened through
 `os.Root`, so the OS refuses symbolic links and junctions leading outside,
@@ -46,7 +54,8 @@ changes. Every command needs the user's approval and then runs with the user's
 privileges, without a shell and with a timeout. Suki talks only to the Ollama
 server at `OLLAMA_HOST` (default `http://127.0.0.1:11434`) and keeps each
 conversation's history, which may contain file contents and command output, in
-its state directory.
+its state directory, until the task is deleted with its repository (archiving
+keeps it).
 `suki diff` reads git attributes from the task's base commit and disables
 external diff tools, textconv and fsmonitor, so files the agent writes cannot
 change what the diff shows or run programs. Every git command Suki runs
