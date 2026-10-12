@@ -22,6 +22,8 @@ import (
 const (
 	scriptName = "ghtest.json"
 	logName    = "calls.log"
+	stdinName  = "stdin.log"
+	maxStdin   = 1 << 20
 )
 
 // Response answers every gh command whose arguments start with Args. The
@@ -106,6 +108,24 @@ func (f *Fake) Calls(t testing.TB) [][]string {
 	return calls
 }
 
+// Stdins returns the standard input of every command the fake received,
+// oldest first, in the order of Calls.
+func (f *Fake) Stdins(t testing.TB) []string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(f.Dir, stdinName))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	var stdins []string
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		var in string
+		if line != "" && json.Unmarshal([]byte(line), &in) == nil {
+			stdins = append(stdins, in)
+		}
+	}
+	return stdins
+}
+
 func copyExecutable(from, to string) error {
 	if err := os.Link(from, to); err == nil {
 		return nil
@@ -145,12 +165,9 @@ func Main() {
 }
 
 func answer(dir string, script []byte, args []string) int {
-	if line, err := json.Marshal(args); err == nil {
-		if f, err := os.OpenFile(filepath.Join(dir, logName), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
-			f.Write(append(line, '\n'))
-			f.Close()
-		}
-	}
+	stdin, _ := io.ReadAll(io.LimitReader(os.Stdin, maxStdin))
+	logLine(filepath.Join(dir, logName), args)
+	logLine(filepath.Join(dir, stdinName), string(stdin))
 	var responses []Response
 	if err := json.Unmarshal(script, &responses); err != nil {
 		fmt.Fprintln(os.Stderr, "ghtest: bad script:", err)
@@ -165,4 +182,13 @@ func answer(dir string, script []byte, args []string) int {
 	}
 	fmt.Fprintf(os.Stderr, "ghtest: unexpected command: gh %s\n", strings.Join(args, " "))
 	return 1
+}
+
+func logLine(path string, v any) {
+	if line, err := json.Marshal(v); err == nil {
+		if f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+			f.Write(append(line, '\n'))
+			f.Close()
+		}
+	}
 }

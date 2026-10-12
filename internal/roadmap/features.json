@@ -396,14 +396,14 @@
     "name": "PR creation/descriptions",
     "delivery": "Conditional",
     "description": "User-authenticated GitHub integration; generate descriptions from actual changes and checks.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 58,
     "name": "PR comments/review threads",
     "delivery": "Conditional",
     "description": "Read and respond through the user’s authorized GitHub connection.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 59,
@@ -417,7 +417,7 @@
     "name": "Fix checks/respond to reviews",
     "delivery": "Native + integration",
     "description": "Import failures/findings, create corrective turns, rerun checks, and draft responses.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 61,

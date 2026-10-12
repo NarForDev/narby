@@ -62,6 +62,7 @@ func newRoot(version string) *cobra.Command {
 	root.AddCommand(commentCommand(version))
 	root.AddCommand(planCommand(version), personalityCommand(version))
 	root.AddCommand(append(branchCommands(version), githubCommands(version)...)...)
+	root.AddCommand(prCommand(version))
 	return root
 }
 

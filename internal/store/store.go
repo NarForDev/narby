@@ -278,6 +278,12 @@ var migrations = []string{
 		context_sent INTEGER NOT NULL DEFAULT 0   -- the title and body went to the agent
 	);`,
 	`ALTER TABLE task_sources ADD COLUMN from_fork INTEGER NOT NULL DEFAULT 0; -- the pull request's head is in a fork`,
+	`CREATE TABLE task_pulls (
+		task_id    INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+		number     INTEGER NOT NULL, -- the pull request opened from the task's branch
+		url        TEXT    NOT NULL DEFAULT '',
+		created_at INTEGER NOT NULL
+	);`,
 }
 
 type Store struct {
