@@ -130,6 +130,8 @@ type supervisor struct {
 
 	// queueMu orders queuing a message with starting the next queued one.
 	queueMu sync.Mutex
+
+	watch watcher // GitHub polling loops
 }
 
 // Run serves until ctx is cancelled, a client requests shutdown, or no client
@@ -196,6 +198,10 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	maps.Copy(s.handlers, s.presetHandlers())
 	maps.Copy(s.handlers, s.branchHandlers())
 	maps.Copy(s.handlers, s.githubHandlers())
+	maps.Copy(s.handlers, s.todoHandlers())
+	maps.Copy(s.handlers, s.mergeHandlers())
+	maps.Copy(s.handlers, s.stackHandlers())
+	maps.Copy(s.handlers, s.watchHandlers())
 	runID, err := db.StartRun(os.Getpid(), cfg.Version, s.startedAt)
 	if err != nil {
 		return err
@@ -229,9 +235,11 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		}
 	}()
 	log.Printf("supervisor %s (pid %d) serving %s", cfg.Version, os.Getpid(), socketPath(cfg.Dir))
+	s.startWatches()
 
 	err = s.wait(ctx, server, served)
 	cancelOps()
+	s.waitWatches()  // polling loops end with ops
 	s.agents.Close() // running turns end, closing their followers' streams; no new ones start
 	server.Close(5 * time.Second)
 	<-reconciled

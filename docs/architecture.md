@@ -44,6 +44,12 @@ command against an explicit `Repo` with bounded time and output. Tests use
 `internal/github/ghtest`, a scripted fake `gh` put first on PATH. Branch
 actions (commit, push, update) live in `internal/git/branch.go` and run in the
 supervisor under the same per-task hold as checks, so never during a turn.
+Merging (`supervisor/merge.go`), stacks (`supervisor/stack.go`, restacking
+through the same merge-based update) and todos are supervisor requests. GitHub
+polling (`supervisor/watch.go`) runs one loop per watched repository under the
+supervisor's operations context, so shutdown cancels it and waits for it;
+what it has seen is stored per task (`github_seen`) so restarts do not repeat
+events, and changes are recorded as `github_events` in the attention queue.
 
 Introduce packages when there is implemented ownership, not by generating the
 entire proposed package tree now.

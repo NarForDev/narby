@@ -35,7 +35,13 @@ through the user's own `gh` sign-in: Suki stores no GitHub token, never reads
 gh's files, never passes `--show-token`, names the repository explicitly, and
 bounds each request's time and output. Finding `gh` is not reported as being
 signed in. Pull request and issue text is passed to agents labelled as
-untrusted data. Repository git hooks run during these operations,
+untrusted data. The only GitHub changes Suki requests are `suki pr merge
+--yes` (`gh pr merge`, never `--admin`, pinned to the previewed head with
+`--match-head-commit`) and `suki stack retarget` (`gh pr edit --base`), each
+only when the user runs it; GitHub's branch protection and permissions apply.
+Merge-blocking todos bind only Suki's merge, not GitHub. `suki github watch`
+polling only reads, records no comment bodies, keeps only logins that look like
+GitHub logins, and waits out the rate limit. Repository git hooks run during these operations,
 exactly as they would for plain git, with the user's privileges. Checks are
 commands the user adds with `suki check add` and runs with `suki check run`;
 they run with the user's privileges, without a shell, outside Codex's sandbox.

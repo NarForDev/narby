@@ -424,21 +424,21 @@
     "name": "Merge-blocking todos",
     "delivery": "Native + integration",
     "description": "Block Suki’s merge action locally. Enforcing the block outside Suki requires a GitHub-side check or rule.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 62,
     "name": "Merge/automerge",
     "delivery": "Conditional",
     "description": "Request supported GitHub merge actions; respect repository permissions and protections.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 63,
     "name": "Stacked PRs",
     "delivery": "Native + integration",
     "description": "Track branch dependencies, PR relationships, base changes, and deliberate restacking.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 64,
@@ -501,7 +501,7 @@
     "name": "GitHub-triggered local polling",
     "delivery": "Native + integration",
     "description": "Poll with the user’s credentials; deduplicate events and handle rate limits.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 73,

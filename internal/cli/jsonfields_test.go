@@ -29,6 +29,8 @@ var jsonResults = []any{
 	store.UsageSummary{}, supervisor.ClaudeStatus{},
 	supervisor.BranchStatus{}, supervisor.CommitResult{}, supervisor.PushPlan{}, supervisor.UpdateResult{},
 	supervisor.CIStatus{}, supervisor.GitHubStatus{},
+	store.Todo{}, supervisor.MergePlan{}, supervisor.StackView{}, supervisor.RestackResult{}, supervisor.RetargetPlan{},
+	supervisor.WatchStatus{}, supervisor.PollResult{}, store.GitHubEvent{},
 }
 
 var snakeCase = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)

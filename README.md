@@ -255,6 +255,52 @@ else the workflow runs on its head commit (`gh run list`); it says `unknown`,
 and why, when gh is missing or signed out, origin is not on GitHub, or nothing
 is found.
 
+```sh
+suki todo add 1 "update the changelog"   # a todo that blocks Suki's merge; --non-blocking to only track it
+suki todo list 1                      # and: suki todo done 1 <id>, suki todo rm 1 <id>
+suki pr merge 1                       # preview: state, mergeability, review, CI and open todos
+suki pr merge 1 --squash --yes        # ask GitHub to merge it; --merge/--rebase, --auto, --delete-branch
+suki task stack 2 --on 1              # task 2 builds on task 1's branch; --off to unstack
+suki stack show 2                     # the stack, and which tasks are behind their parent
+suki stack restack 1                  # merge each parent into the tasks above it, in order
+suki stack retarget 2                 # after task 1's PR merged: move task 2's PR to its base
+suki github watch 1 --interval 5m     # poll repository 1's task pull requests for changes
+suki github events 2                  # what polling recorded for task 2
+```
+
+Blocking todos stop only Suki's own merge: a merge on GitHub, or with gh
+directly, ignores them. Enforcing them outside Suki needs a GitHub-side rule
+or required check, which Suki does not set up. `suki pr merge` finds the pull
+request whose head is the task's branch in the repository itself (never a
+fork's branch of the same name) and, with `--yes` and a method, runs
+`gh pr merge --match-head-commit <the head shown>`, so a head that moved after
+the preview is not merged. Suki refuses only for open blocking todos or a pull
+request that is closed, merged or a draft; GitHub decides everything else
+(branch protection, required reviews and checks, your permissions), and its
+refusal is shown as given. Suki never passes `--admin`. `--delete-branch`
+deletes the branch on GitHub only, never the local one.
+
+A stacked task starts from its parent task's branch, and `suki update` merges
+from it. `stack restack` updates the task (if stacked) and then each task above
+it, parents first, by merging, and stops at the first that conflicts, has
+uncommitted changes or is running a turn, leaving it and the rest untouched.
+Nothing is rebased or force-pushed. Once GitHub has merged the parent's pull
+request, `stack retarget` changes the child's pull request base with
+`gh pr edit --base` and makes that base what the child updates from; it does
+nothing while the parent is unmerged.
+
+`suki github watch` polls, with your gh sign-in, the pull request of each
+active task in the repository: state, review decision, checks, and new
+comments and reviews (by GitHub id, so each is recorded once; a pull request
+seen for the first time is recorded as found, without replaying its history).
+Changes join the task's attention queue until you open the task; comment
+bodies are not read. Polling only reads. The interval is at least a minute
+(default 5); a failure doubles the wait up to an hour, and when fewer than 100
+API requests remain (`gh api rate_limit`), polling waits for the reset.
+Polling runs only while the supervisor does, which exits after 10 minutes with
+no clients; `suki github poll 1` polls once, now, and `suki github watches`
+shows how polling is going.
+
 Worktrees live under `%LOCALAPPDATA%\suki\wt`. Your main checkout is never
 modified. Repository git hooks run as they would for plain git.
 

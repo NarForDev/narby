@@ -18,5 +18,8 @@ func (s *supervisor) seeTask(p taskParams) (any, error) {
 	if _, err := s.store.Task(p.Task); err != nil {
 		return nil, fmt.Errorf("task %d: %w", p.Task, err)
 	}
+	if err := s.store.SeeGitHubEvents(p.Task); err != nil {
+		return nil, err
+	}
 	return nil, s.store.SeeTurn(p.Task)
 }

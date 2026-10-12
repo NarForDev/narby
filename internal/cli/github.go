@@ -111,5 +111,6 @@ func githubCommand(version string) *cobra.Command {
 			return nil
 		},
 	}.build(version))
+	gh.AddCommand(githubWatchCommands(version)...)
 	return gh
 }

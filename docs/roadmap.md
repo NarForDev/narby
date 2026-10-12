@@ -66,9 +66,9 @@ The machine-readable source is `internal/roadmap/features.json`. Account integra
 | 58 | PR comments/review threads | Conditional | planned | Read and respond through the user’s authorized GitHub connection. |
 | 59 | CI/deployment status | Conditional | implemented | Retrieve status from configured integrations; display “unknown” when unavailable. |
 | 60 | Fix checks/respond to reviews | Native + integration | planned | Import failures/findings, create corrective turns, rerun checks, and draft responses. |
-| 61 | Merge-blocking todos | Native + integration | planned | Block Suki’s merge action locally. Enforcing the block outside Suki requires a GitHub-side check or rule. |
-| 62 | Merge/automerge | Conditional | planned | Request supported GitHub merge actions; respect repository permissions and protections. |
-| 63 | Stacked PRs | Native + integration | planned | Track branch dependencies, PR relationships, base changes, and deliberate restacking. |
+| 61 | Merge-blocking todos | Native + integration | implemented | Block Suki’s merge action locally. Enforcing the block outside Suki requires a GitHub-side check or rule. |
+| 62 | Merge/automerge | Conditional | implemented | Request supported GitHub merge actions; respect repository permissions and protections. |
+| 63 | Stacked PRs | Native + integration | implemented | Track branch dependencies, PR relationships, base changes, and deliberate restacking. |
 | 64 | Task dashboard/status | Native | planned | TUI dashboard plus list/status commands with JSON output. |
 | 65 | Pins/custom groups | Native | planned | Local grouping, pinning, ordering, and filtered views. |
 | 66 | Shortcuts/command palette | Native | implemented | Keyboard bindings and searchable actions, with conflicts resolved by focused view. |
@@ -77,7 +77,7 @@ The machine-readable source is `internal/roadmap/features.json`. Account integra
 | 69 | Diagnostics/resource monitoring | Native | planned | Runtime versions, process state, CPU/memory signals, errors, and local diagnostic export. |
 | 70 | Provider usage/limits | Conditional | implemented | Display reported values; distinguish estimates and unavailable information. |
 | 71 | Scheduled routines | Native with background execution | planned | Persist schedules and execute through a local supervisor or OS scheduler. |
-| 72 | GitHub-triggered local polling | Native + integration | planned | Poll with the user’s credentials; deduplicate events and handle rate limits. |
+| 72 | GitHub-triggered local polling | Native + integration | implemented | Poll with the user’s credentials; deduplicate events and handle rate limits. |
 | 73 | CLI/JSON automation | Native | implemented | Stable commands, JSON results, NDJSON events, documented exit codes. |
 | 74 | Local MCP control interface | Native | planned | Expose selected Suki operations through a local MCP server, subject to permissions. |
 

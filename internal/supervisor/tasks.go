@@ -510,6 +510,11 @@ func (s *supervisor) startTask(p taskStartParams) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if p.Base == "" && src.StartRef == "" {
+		if p.Base, _, err = s.stackBase(task.ID); err != nil { // a stacked task starts from its parent
+			return nil, err
+		}
+	}
 	if p.Base == "" {
 		p.Base = cmp(src.StartRef, "HEAD") // a branch, pull request or issue task's own start
 	} else if src.Kind == "pr" {
