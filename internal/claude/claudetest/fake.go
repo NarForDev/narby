@@ -23,6 +23,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -108,6 +109,8 @@ func Main() {
 	session := resume
 	if session == "" {
 		session = fmt.Sprintf("session-%d", os.Getpid())
+	} else if slices.Contains(args, "--fork-session") {
+		session = fmt.Sprintf("fork-of-%s-%d", resume, os.Getpid())
 	}
 	f := fake{session: session, config: flag(args, "--mcp-config")}
 	keySource := "none" // as Claude Code reports it; -p always uses the key when set

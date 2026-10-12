@@ -16,7 +16,7 @@ The machine-readable source is `internal/roadmap/features.json`. Account integra
 | 8 | Repository import | Native | planned | Register an existing repository; optionally clone through an explicit command. |
 | 9 | Isolated task workspaces | Native | planned | Each editing task gets a separate working directory. Explain shared external resources. |
 | 10 | Git worktrees + branches | Native | planned | Create, inspect, and manage worktrees and task branches through Git. |
-| 11 | Multiple chats per workspace | Native | planned | Several persisted conversations attached to one workspace; coordinate concurrent writers. |
+| 11 | Multiple chats per workspace | Native | implemented | Several persisted conversations attached to one workspace; coordinate concurrent writers. |
 | 12 | Start from branch/PR/issue | Native + integration | planned | Select a branch or fetch PR context through the user’s GitHub connection. Issues supply context; users select a base branch. |
 | 13 | Local backlog | Native | planned | Tasks with descriptions, priorities, labels, dependencies, and provider preferences. |
 | 14 | Archive/restore workspaces | Native | implemented | Archive task records and retain workspaces by default. Removing files is a separate operation. |
@@ -34,7 +34,7 @@ The machine-readable source is `internal/roadmap/features.json`. Account integra
 | 26 | Approve/deny operations | Native + conditional | planned | Central approval queue; decisions routed to the corresponding runtime request. |
 | 27 | Stop/resume agents | Conditional | planned | Native interruption and resume where supported; otherwise explicit restart with preserved context. |
 | 28 | Follow-up queue/live steering | Native + conditional | planned | Queue messages universally; inject into active turns only where supported. |
-| 29 | Fork conversations | Native + conditional | planned | Native forks where supported. Otherwise create a new session with selected history and label the difference. |
+| 29 | Fork conversations | Native + conditional | implemented | Native forks where supported. Otherwise create a new session with selected history and label the difference. |
 | 30 | File/context attachments | Native + conditional | planned | Attach files, line ranges, patches, and piped input. Images require a capable model/runtime. |
 | 31 | Chat search | Native | implemented | Search local conversations by text, project, provider, task, and date. |
 | 32 | Transcript export | Native | implemented | Markdown, JSON, or NDJSON, with selectable tool output and sensitive-data exclusions. |

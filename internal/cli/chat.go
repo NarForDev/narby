@@ -21,6 +21,7 @@ import (
 
 func chatCommand(version string) *cobra.Command {
 	var detach, asJSON, queue bool
+	var chat int64
 	var prompt promptFlags
 	cmd := &cobra.Command{
 		Use:   "chat <task-id> [message]",
@@ -43,7 +44,7 @@ func chatCommand(version string) *cobra.Command {
 			var after int64 // 0: from the start of the latest turn
 			if send {
 				var started supervisor.TurnStart
-				if err := callSupervisor(cmd, version, quickTimeout, "turn.start", map[string]any{"task": task, "text": text, "queue": queue}, &started); err != nil {
+				if err := callSupervisor(cmd, version, quickTimeout, "turn.start", map[string]any{"task": task, "text": text, "queue": queue, "chat": chat}, &started); err != nil {
 					return err
 				}
 				if started.Queued != nil {
@@ -67,7 +68,7 @@ func chatCommand(version string) *cobra.Command {
 			r := &renderer{
 				cmd: cmd, version: version, out: cmd.OutOrStdout(), json: asJSON,
 				interactive: !asJSON && isTerminal(cmd.InOrStdin()) && isTerminal(cmd.OutOrStdout()),
-				in:          bufio.NewReader(cmd.InOrStdin()), printed: map[string]string{},
+				in:          bufio.NewReader(cmd.InOrStdin()), printed: map[string]string{}, chat: chat,
 			}
 			return r.follow(task, after)
 		},
@@ -75,8 +76,18 @@ func chatCommand(version string) *cobra.Command {
 	cmd.Flags().BoolVar(&detach, "detach", false, "Send the message and return without following")
 	cmd.Flags().BoolVar(&queue, "queue", false, "If a turn is running, queue the message to start when it completes")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Write one JSON event per line")
+	cmd.Flags().Int64Var(&chat, "chat", 0, "Send to and show this chat `id` of the task (default: its current chat; see suki chat list)")
 	prompt.addFlags(cmd)
+	cmd.AddCommand(chatSubcommands(version)...)
 	return cmd
+}
+
+// chatFlag is the --chat flag that addresses chat, or "" for the current one.
+func chatFlag(chat int64) string {
+	if chat == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" --chat %d", chat)
 }
 
 // streamSupervisor calls a streaming method, passing each event to onEvent.
@@ -104,13 +115,14 @@ type renderer struct {
 	in          *bufio.Reader
 	printed     map[string]string // message text already shown from deltas, by item
 	midLine     bool              // the last output did not end a line
+	chat        int64             // the chat followed; the current one if 0
 	outcome     string            // how the last turn shown ended
 	failure     string
 }
 
 func (r *renderer) follow(task, after int64) error {
 	for attempt := 1; ; attempt++ {
-		err := streamSupervisor(r.cmd, r.version, "session.follow", map[string]int64{"task": task, "after": after}, func(raw json.RawMessage) error {
+		err := streamSupervisor(r.cmd, r.version, "session.follow", map[string]int64{"task": task, "after": after, "chat": r.chat}, func(raw json.RawMessage) error {
 			var e store.Event
 			if err := json.Unmarshal(raw, &e); err != nil {
 				return err

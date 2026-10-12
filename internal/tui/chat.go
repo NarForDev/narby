@@ -29,6 +29,7 @@ type chat struct {
 	input    textinput.Model
 	vp       viewport.Model
 	settings *supervisor.TaskSettings // the provider and model of its next turns, once read
+	chatName string                   // "chat 2 of 3" when the task has several chats
 
 	following bool
 	gen       int   // ignores events from an earlier follow
@@ -53,6 +54,7 @@ type sentMsg struct{ err error }
 type settingsMsg struct {
 	task     int64
 	settings supervisor.TaskSettings
+	chatName string
 }
 
 // readSettings reads the task's settings; a failure leaves the header as it was.
@@ -62,7 +64,16 @@ func readSettings(c client, task int64) tea.Cmd {
 		if c.call("task.settings", map[string]int64{"task": task}, &s) != nil {
 			return nil
 		}
-		return settingsMsg{task, s}
+		var chats []store.ChatInfo
+		name := ""
+		if c.call("chat.list", map[string]int64{"task": task}, &chats) == nil && len(chats) > 1 {
+			for _, ch := range chats {
+				if ch.Current {
+					name = fmt.Sprintf("chat %d of %d", ch.ID, len(chats))
+				}
+			}
+		}
+		return settingsMsg{task, s, name}
 	}
 }
 
@@ -141,7 +152,7 @@ func (c *chat) update(a *app, msg tea.Msg) tea.Cmd {
 		}
 	case settingsMsg:
 		if msg.task == c.id {
-			c.settings = &msg.settings
+			c.settings, c.chatName = &msg.settings, msg.chatName
 		}
 	case sentMsg:
 		if msg.err != nil {
@@ -277,6 +288,9 @@ func (c *chat) view(a *app, width, height int) string {
 	header := fmt.Sprintf("#%d %s · %s · %s", c.id, transcript.Clean(t.Title), t.ProjectName, state)
 	if t.Workspace != nil {
 		header += " · " + t.Workspace.Branch
+	}
+	if c.chatName != "" {
+		header += " · " + c.chatName
 	}
 	if s := c.settings; s != nil {
 		header += " · " + s.Label()

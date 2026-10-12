@@ -3,6 +3,7 @@ package codex
 import (
 	"context"
 	"encoding/json"
+	"errors"
 )
 
 // Policy is how much a thread may do without asking.
@@ -43,6 +44,24 @@ func (s *Server) StartThread(ctx context.Context, cwd string, p Policy) (string,
 // ResumeThread loads an earlier conversation, which Codex keeps on disk.
 func (s *Server) ResumeThread(ctx context.Context, id, cwd string, p Policy) error {
 	return s.Call(ctx, "thread/resume", threadResumeParams{ThreadID: id, Cwd: cwd, Sandbox: p.Sandbox, ApprovalPolicy: p.Approval}, nil)
+}
+
+type threadForkParams struct {
+	ThreadID       string `json:"threadId"`
+	Cwd            string `json:"cwd"`
+	Sandbox        string `json:"sandbox"`
+	ApprovalPolicy string `json:"approvalPolicy"`
+}
+
+// ForkThread copies the earlier conversation id into a new one, which it
+// loads and returns; id is left unchanged.
+func (s *Server) ForkThread(ctx context.Context, id, cwd string, p Policy) (string, error) {
+	var r threadResponse
+	err := s.Call(ctx, "thread/fork", threadForkParams{ThreadID: id, Cwd: cwd, Sandbox: p.Sandbox, ApprovalPolicy: p.Approval}, &r)
+	if err == nil && r.Thread.ID == "" {
+		err = errors.New("codex returned no thread id")
+	}
+	return r.Thread.ID, err
 }
 
 type userInput struct {

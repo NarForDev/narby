@@ -119,6 +119,20 @@ type ollamaRun struct {
 }
 
 func (r *ollamaRun) Begin(ctx context.Context, thread, prompt string, settings Settings) (string, error) {
+	return r.begin(ctx, thread, "", prompt, settings)
+}
+
+// BeginFork continues a new thread holding a copy of thread from's history.
+func (r *ollamaRun) BeginFork(ctx context.Context, from, prompt string, settings Settings) (string, error) {
+	return r.begin(ctx, "", from, prompt, settings)
+}
+
+// NativeFork reports that Ollama conversations can be copied faithfully:
+// Suki keeps their whole history itself.
+func (ollamaProvider) NativeFork() bool { return true }
+
+// begin continues thread, or a copy of thread from if it is not "".
+func (r *ollamaRun) begin(ctx context.Context, thread, from, prompt string, settings Settings) (string, error) {
 	if settings.Effort != "" || settings.Personality != "" {
 		return "", errors.New("ollama: effort and personality settings are not supported; clear them for this task")
 	}
@@ -140,7 +154,16 @@ func (r *ollamaRun) Begin(ctx context.Context, thread, prompt string, settings S
 		return "", fmt.Errorf("Ollama at %s has no model %q; install it with `ollama pull %s`, or choose an installed one: %s",
 			r.client.Base(), settings.Model, settings.Model, strings.Join(names, ", "))
 	}
-	thread, history := r.load(thread)
+	var history []ollama.Message
+	if from != "" {
+		if history, err = r.read(from); err != nil {
+			return "", fmt.Errorf("could not read the conversation to copy: %w", err)
+		}
+		thread = "ollama-" + randomHex(8) // saved, with the prompt, as the turn starts
+		r.h.Thread(thread)
+	} else {
+		thread, history = r.load(thread)
+	}
 	r.mu.Lock()
 	if r.ctx.Err() != nil {
 		r.mu.Unlock()
@@ -165,11 +188,7 @@ var ollamaThread = regexp.MustCompile(`^ollama-[0-9a-f]{16}$`)
 // there is none or they cannot be read.
 func (r *ollamaRun) load(thread string) (string, []ollama.Message) {
 	if ollamaThread.MatchString(thread) {
-		data, err := os.ReadFile(r.historyPath(thread))
-		var history []ollama.Message
-		if err == nil {
-			err = json.Unmarshal(data, &history)
-		}
+		history, err := r.read(thread)
 		if err == nil {
 			return thread, history
 		}
@@ -178,6 +197,19 @@ func (r *ollamaRun) load(thread string) (string, []ollama.Message) {
 	thread = "ollama-" + randomHex(8)
 	r.h.Thread(thread)
 	return thread, nil
+}
+
+// read returns the thread's saved messages.
+func (r *ollamaRun) read(thread string) ([]ollama.Message, error) {
+	if !ollamaThread.MatchString(thread) {
+		return nil, fmt.Errorf("%q is not an ollama conversation", thread)
+	}
+	data, err := os.ReadFile(r.historyPath(thread))
+	var history []ollama.Message
+	if err == nil {
+		err = json.Unmarshal(data, &history)
+	}
+	return history, err
 }
 
 func (r *ollamaRun) historyPath(thread string) string { return filepath.Join(r.dir, thread+".json") }

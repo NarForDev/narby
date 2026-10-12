@@ -53,12 +53,15 @@ type Config struct {
 	Ended func(taskID int64, state string)
 }
 
-// Manager owns every task's session. Lock order: Manager.mu, then session.mu.
+// Manager owns every task's sessions (its chats). A task's chats share its
+// workspace, and any turn may write there, so only one chat of a task runs
+// a turn at a time. Methods that name only a task act on its current chat,
+// or on its running turn. Lock order: Manager.mu, then session.mu.
 type Manager struct {
 	cfg      Config
 	wg       sync.WaitGroup // running turns
 	mu       sync.Mutex
-	sessions map[int64]*session // by task
+	sessions map[int64]*session // by session (chat) id
 	held     map[int64]bool
 	closed   bool // Close was called: no turn starts
 }
@@ -87,6 +90,8 @@ type session struct {
 
 	// mu guards the fields below. It is never held while waiting on the
 	// agent, whose replies may arrive on the goroutine that reports events.
+	fork store.Fork // how its first turn continues another chat, if it does
+
 	mu       sync.Mutex
 	threadID string
 	settings Settings // for the next turn
@@ -113,22 +118,76 @@ func conflict(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrConflict, fmt.Sprintf(format, args...))
 }
 
-// sessionLocked returns the task's session; m.mu must be held.
-func (m *Manager) sessionLocked(taskID int64) (*session, error) {
-	if s, ok := m.sessions[taskID]; ok {
-		return s, nil
+// sessionLocked returns the task's current chat; m.mu must be held.
+func (m *Manager) sessionLocked(taskID int64) (*session, error) { return m.chatLocked(taskID, 0) }
+
+// chatLocked returns the task's chat with id, or its current chat if id is
+// 0, creating its first if it has none; m.mu must be held.
+func (m *Manager) chatLocked(taskID, id int64) (*session, error) {
+	var rec store.Session
+	var err error
+	if id == 0 {
+		rec, err = m.cfg.Store.Session(taskID, m.cfg.Providers[0].Name(), time.Now())
+	} else {
+		rec, err = m.cfg.Store.Chat(taskID, id)
 	}
-	rec, err := m.cfg.Store.Session(taskID, m.cfg.Providers[0].Name(), time.Now())
 	if err != nil {
 		return nil, err
 	}
+	if s, ok := m.sessions[rec.ID]; ok {
+		return s, nil
+	}
 	p := m.provider(rec.Provider)
 	if p == nil {
-		return nil, fmt.Errorf("task %d's conversation is with %s, which this suki cannot run", taskID, rec.Provider)
+		return nil, fmt.Errorf("task %d's chat %d is with %s, which this suki cannot run", taskID, rec.ID, rec.Provider)
 	}
-	s := &session{m: m, id: rec.ID, taskID: taskID, agent: p, threadID: rec.ThreadID, settings: rec.Settings, subs: map[*subscriber]struct{}{}}
-	m.sessions[taskID] = s
+	s := &session{m: m, id: rec.ID, taskID: taskID, agent: p, fork: rec.Fork, threadID: rec.ThreadID,
+		settings: rec.Settings, subs: map[*subscriber]struct{}{}}
+	m.sessions[rec.ID] = s
 	return s, nil
+}
+
+// runningLocked returns the task's chat with a running turn, or nil; m.mu
+// must be held.
+func (m *Manager) runningLocked(taskID int64) *session {
+	for _, s := range m.sessions {
+		if s.taskID != taskID {
+			continue
+		}
+		s.mu.Lock()
+		running := s.turn != nil
+		s.mu.Unlock()
+		if running {
+			return s
+		}
+	}
+	return nil
+}
+
+// loaded reports whether any chat of the task has been used since the
+// supervisor started.
+func (m *Manager) loaded(taskID int64) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, s := range m.sessions {
+		if s.taskID == taskID {
+			return true
+		}
+	}
+	return false
+}
+
+// running returns the task's chat with a running turn and that turn, or nils.
+func (m *Manager) running(taskID int64) (*session, *turn) {
+	m.mu.Lock()
+	s := m.runningLocked(taskID)
+	m.mu.Unlock()
+	if s == nil {
+		return nil, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s, s.turn
 }
 
 // provider returns the provider called name, or nil.
@@ -180,13 +239,8 @@ func (m *Manager) Hold(taskID int64) error {
 	if m.held[taskID] {
 		return conflict("task %d is being changed", taskID)
 	}
-	if s, ok := m.sessions[taskID]; ok {
-		s.mu.Lock()
-		running := s.turn != nil
-		s.mu.Unlock()
-		if running {
-			return conflict("task %d has a running turn; wait for it to finish", taskID)
-		}
+	if m.runningLocked(taskID) != nil {
+		return conflict("task %d has a running turn; wait for it to finish", taskID)
 	}
 	m.held[taskID] = true
 	return nil
@@ -204,10 +258,16 @@ type Started struct {
 	After  int64 `json:"after"`
 }
 
-// Start begins a turn on the task with prompt, in its worktree cwd. It
-// returns once the turn is recorded; the agent starts in the background, and a
-// failure to start ends the turn as failed.
+// Start begins a turn on the task's current chat with prompt, in its
+// worktree cwd. It returns once the turn is recorded; the agent starts in the
+// background, and a failure to start ends the turn as failed.
 func (m *Manager) Start(taskID int64, cwd, prompt string) (Started, error) {
+	return m.StartChat(taskID, 0, cwd, prompt)
+}
+
+// StartChat is Start on the task's chat with id (its current chat if 0). It
+// fails if any chat of the task is running a turn: they share the worktree.
+func (m *Manager) StartChat(taskID, chatID int64, cwd, prompt string) (Started, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed {
@@ -216,9 +276,13 @@ func (m *Manager) Start(taskID int64, cwd, prompt string) (Started, error) {
 	if m.held[taskID] {
 		return Started{}, conflict("task %d is being changed", taskID)
 	}
-	s, err := m.sessionLocked(taskID)
+	s, err := m.chatLocked(taskID, chatID)
 	if err != nil {
 		return Started{}, err
+	}
+	if r := m.runningLocked(taskID); r != nil && r != s {
+		return Started{}, conflict("task %d's chat %d is running a turn, and only one chat at a time works in a task's worktree; "+
+			"wait for it, stop it with `suki stop %d`, or queue the message", taskID, r.id, taskID)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -233,11 +297,16 @@ func (m *Manager) Start(taskID int64, cwd, prompt string) (Started, error) {
 	s.turn = t
 	m.wg.Add(1)
 	seq := s.emitLocked(t, "turn.started", map[string]string{"prompt": prompt})
-	go s.run(t, cwd, s.threadID, prompt, s.settings)
+	var fork store.Fork
+	if s.threadID == "" && (s.fork.Native || s.fork.Replay != "") { // the chat's conversation starts as a copy
+		fork = s.fork
+		s.emitLocked(t, "notice", map[string]string{"text": "This chat was " + fork.Label() + "."})
+	}
+	go s.run(t, cwd, s.threadID, prompt, s.settings, fork)
 	return Started{TurnID: turnID, After: max(seq-1, 0)}, nil
 }
 
-func (s *session) run(t *turn, cwd, threadID, prompt string, settings Settings) {
+func (s *session) run(t *turn, cwd, threadID, prompt string, settings Settings, fork store.Fork) {
 	m := s.m
 	ctx, cancel := context.WithTimeout(m.cfg.Ops, startTimeout)
 	defer cancel()
@@ -261,7 +330,21 @@ func (s *session) run(t *turn, cwd, threadID, prompt string, settings Settings) 
 			s.finish(t, "lost", "the supervisor stopped during this turn")
 		}
 	}()
-	providerTurn, err := run.Begin(ctx, threadID, prompt, settings)
+	var providerTurn string
+	switch {
+	case fork.Native:
+		f, ok := run.(ForkRun)
+		if !ok {
+			err = fmt.Errorf("%s cannot copy a conversation", s.agent.Name())
+			break
+		}
+		providerTurn, err = f.BeginFork(ctx, fork.Thread, prompt, settings)
+		if err != nil {
+			err = fmt.Errorf("fork chat %d: %w", fork.From, err)
+		}
+	default: // a replayed fork sends the earlier conversation first
+		providerTurn, err = run.Begin(ctx, threadID, fork.Replay+prompt, settings)
+	}
 	if err != nil {
 		s.finish(t, "failed", err.Error())
 		return
@@ -274,25 +357,16 @@ func (s *session) run(t *turn, cwd, threadID, prompt string, settings Settings) 
 	s.mu.Unlock()
 }
 
-// Running reports whether the task has a running turn.
+// Running reports whether the task has a running turn, in any chat.
 func (m *Manager) Running(taskID int64) bool {
-	m.mu.Lock()
-	s := m.sessions[taskID]
-	m.mu.Unlock()
-	if s == nil {
-		return false
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.turn != nil
+	_, t := m.running(taskID)
+	return t != nil
 }
 
 // Note records an event on the task's running turn and publishes it. It
 // reports false, recording nothing, if no turn is running.
 func (m *Manager) Note(taskID int64, typ string, data any) bool {
-	m.mu.Lock()
-	s := m.sessions[taskID]
-	m.mu.Unlock()
+	s, _ := m.running(taskID)
 	if s == nil {
 		return false
 	}
@@ -309,15 +383,7 @@ func (m *Manager) Note(taskID int64, typ string, data any) bool {
 // the agent to have accepted the turn. It fails with ErrConflict if no turn is
 // running or the agent refuses because the turn ended meanwhile.
 func (m *Manager) Steer(taskID int64, text string) error {
-	m.mu.Lock()
-	s := m.sessions[taskID]
-	m.mu.Unlock()
-	var t *turn
-	if s != nil {
-		s.mu.Lock()
-		t = s.turn
-		s.mu.Unlock()
-	}
+	s, t := m.running(taskID)
 	if t == nil {
 		return conflict("task %d has no running turn", taskID)
 	}
@@ -343,15 +409,7 @@ func (m *Manager) Steer(taskID int64, text string) error {
 // killed, and the turn is recorded as interrupted. It returns how
 // the turn ended, which differs if it ended on its own first.
 func (m *Manager) Stop(taskID int64) (state string, err error) {
-	m.mu.Lock()
-	s := m.sessions[taskID]
-	m.mu.Unlock()
-	var t *turn
-	if s != nil {
-		s.mu.Lock()
-		t = s.turn
-		s.mu.Unlock()
-	}
+	s, t := m.running(taskID)
 	if t == nil {
 		return "", conflict("task %d has no running turn", taskID)
 	}
@@ -526,11 +584,12 @@ func (m *Manager) Decide(approvalID int64, decision string) (store.Approval, err
 	if err != nil {
 		return a, err
 	}
-	m.mu.Lock()
-	s := m.sessions[a.TaskID]
-	m.mu.Unlock()
-	if s == nil {
+	s, _ := m.running(a.TaskID)
+	if s == nil && !m.loaded(a.TaskID) {
 		return a, conflict("approval %d is %s, not pending", a.ID, a.State)
+	}
+	if s == nil {
+		return a, conflict("approval %d is no longer pending", a.ID)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -564,8 +623,13 @@ func (s *session) decideLocked(t *turn, id int64, state string) {
 // Deltas, which are not stored, have sequence 0. It returns ErrLagged if send
 // fell too far behind, and stops when ctx ends.
 func (m *Manager) Follow(ctx context.Context, taskID, after int64, send func(store.Event) error) error {
+	return m.FollowChat(ctx, taskID, 0, after, send)
+}
+
+// FollowChat is Follow on the task's chat with id (its current chat if 0).
+func (m *Manager) FollowChat(ctx context.Context, taskID, chatID, after int64, send func(store.Event) error) error {
 	m.mu.Lock()
-	s, err := m.sessionLocked(taskID)
+	s, err := m.chatLocked(taskID, chatID)
 	m.mu.Unlock()
 	if err != nil {
 		return err

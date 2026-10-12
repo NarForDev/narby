@@ -209,6 +209,40 @@ func TestChatTurnApprovalSteerQueueAndStop(t *testing.T) {
 	h.until("1 queued")
 }
 
+func TestChatCommandsSwitchTheOpenChat(t *testing.T) {
+	dir, repo := serve(t), newRepo(t)
+	c := client{version: "test", dir: dir}
+	for _, call := range [][2]any{
+		{"project.add", map[string]string{"path": repo}},
+		{"task.create", map[string]any{"project": 1, "title": "Fix"}},
+		{"task.start", map[string]int64{"id": 1}},
+		{"chat.new", map[string]int64{"task": 1}},
+		{"chat.new", map[string]int64{"task": 1}},
+	} {
+		if err := c.call(call[0].(string), call[1], nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := start(t, dir, repo)
+	h.key("/")
+	h.typeLine("chat 1")
+	h.until("chat 2 of 2")
+	// The CLI command selects the chat (the harness only records it, so it
+	// is selected here); the chat view then reopens on it.
+	if err := c.call("chat.select", map[string]int64{"task": 1, "chat": 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	h.typeLine("/chat select 1")
+	h.until("chat 1 of 2")
+	h.typeLine("/chat list")
+	h.until("│ ran: chat list 1")
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.ran) != 2 || strings.Join(h.ran[0], " ") != "chat select 1 1" {
+		t.Fatalf("ran: %q", h.ran)
+	}
+}
+
 func TestSlashCommandsRunThroughExec(t *testing.T) {
 	dir, repo := serve(t), newRepo(t)
 	c := client{version: "test", dir: dir}
@@ -260,6 +294,8 @@ func TestSplitArgsAndWithTask(t *testing.T) {
 		{[]string{"task", "show", "3"}, []string{"task", "show", "3"}},
 		{[]string{"repo", "list"}, []string{"repo", "list"}},
 		{[]string{"check"}, []string{"check"}},
+		{[]string{"chat", "list"}, []string{"chat", "list", "7"}},
+		{[]string{"chat", "fork", "--at", "9"}, []string{"chat", "fork", "7", "--at", "9"}},
 	} {
 		if got := withTask(c.in, 7); !slices.Equal(got, c.want) {
 			t.Errorf("withTask(%q) = %q, want %q", c.in, got, c.want)

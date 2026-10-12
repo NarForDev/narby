@@ -74,7 +74,7 @@
     "name": "Multiple chats per workspace",
     "delivery": "Native",
     "description": "Several persisted conversations attached to one workspace; coordinate concurrent writers.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 12,
@@ -200,7 +200,7 @@
     "name": "Fork conversations",
     "delivery": "Native + conditional",
     "description": "Native forks where supported. Otherwise create a new session with selected history and label the difference.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 30,

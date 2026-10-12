@@ -68,6 +68,7 @@ type claudeRun struct {
 	closed    bool
 	prompt    string
 	resume    string                  // the session being continued, if any
+	fork      bool                    // continue a copy of resume in a new session
 	settings  Settings                // the turn's model and effort
 	started   bool                    // Claude Code reported its session
 	keySource string                  // its apiKeySource, as reported
@@ -88,6 +89,21 @@ func (r *claudeRun) Begin(_ context.Context, thread, prompt string, settings Set
 	return "", r.start()
 }
 
+// BeginFork resumes the session from with --fork-session, which continues
+// a copy in a new session that Claude Code reports at its start.
+func (r *claudeRun) BeginFork(ctx context.Context, from, prompt string, settings Settings) (string, error) {
+	if from == "" {
+		return "", errors.New("no conversation to copy")
+	}
+	r.mu.Lock()
+	r.fork = true
+	r.mu.Unlock()
+	return r.Begin(ctx, from, prompt, settings)
+}
+
+// NativeFork reports that Claude Code copies sessions itself.
+func (claudeProvider) NativeFork() bool { return true }
+
 // start runs Claude Code and sends it the prompt.
 func (r *claudeRun) start() error {
 	r.mu.Lock()
@@ -95,7 +111,7 @@ func (r *claudeRun) start() error {
 		r.mu.Unlock()
 		return errors.New("the turn was stopped")
 	}
-	p, err := claude.Start(claude.Options{Command: r.command, Cwd: r.cwd, Resume: r.resume,
+	p, err := claude.Start(claude.Options{Command: r.command, Cwd: r.cwd, Resume: r.resume, Fork: r.fork,
 		Model: r.settings.Model, Effort: r.settings.Effort, Message: r.onMessage, Approve: r.approve})
 	if err != nil {
 		r.mu.Unlock()
@@ -113,13 +129,14 @@ func (r *claudeRun) start() error {
 
 // wait ends the turn when Claude Code exits before reporting a result. If it
 // reported that the earlier conversation no longer exists, it starts a new
-// one instead. Any other early exit, such as a rejected flag, keeps the
-// conversation for the next turn.
+// one instead, unless it was to be copied: a fork fails rather than lose it.
+// Any other early exit, such as a rejected flag, keeps the conversation for
+// the next turn.
 func (r *claudeRun) wait(p *claude.Process) {
 	<-p.Done()
 	r.mu.Lock()
 	lost := p.Err() != nil && strings.Contains(p.Err().Error(), "No conversation found")
-	retry := lost && !r.closed && !r.started && r.resume != "" && r.proc == p
+	retry := lost && !r.closed && !r.started && r.resume != "" && !r.fork && r.proc == p
 	if retry {
 		r.resume = ""
 	}
