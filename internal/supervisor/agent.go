@@ -121,7 +121,7 @@ func (s *supervisor) beginTurn(taskID int64, text string) (agent.Started, error)
 	} else if !exists {
 		return agent.Started{}, ipc.Errorf("conflict", "task %d's worktree %s is missing", task.ID, w.Path)
 	}
-	return s.agents.Start(task.ID, w.Path, text)
+	return s.startAgentTurn(task.ID, w.Path, text)
 }
 
 func (s *supervisor) stopTurn(p taskParams) (any, error) {

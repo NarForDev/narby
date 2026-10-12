@@ -58,6 +58,7 @@ type codexRun struct {
 	cwd string
 
 	mu     sync.Mutex
+	opts   TurnOptions // set before Begin
 	thread string
 	turn   string
 	files  map[string][]codex.FileChange // fileChange item id -> changes
@@ -91,14 +92,42 @@ func (p codexProvider) Open(ctx context.Context, cwd string, h Handler) (Run, er
 	return r, nil
 }
 
+func (codexProvider) takesTurnOptions() {}
+
+func (r *codexRun) setOptions(o TurnOptions) {
+	r.mu.Lock()
+	r.opts = o
+	r.mu.Unlock()
+}
+
+// codexInstructionFiles are the files Codex loads from a directory, the
+// override first; the worktree's root is both the git root and the cwd, so
+// it is the only directory Codex reads them from.
+var codexInstructionFiles = [][]string{{"AGENTS.override.md", "AGENTS.md"}}
+
+// Instructions reports the instruction files Codex loads itself in cwd,
+// assuming Codex's default file names and size limit.
+func (codexProvider) Instructions(cwd string) (Instructions, error) {
+	files, _, err := findInstructions(cwd, codexInstructionFiles, "codex", false)
+	return Instructions{Provider: "codex", Files: files, Notes: []string{
+		"Codex reads these files itself; Suki adds nothing.",
+		"Codex also loads AGENTS.md from its own home directory (~/.codex) if you have one.",
+		"Codex's configuration can change the file names and the 32 KiB limit; Suki reports the defaults.",
+	}}, err
+}
+
 func (r *codexRun) Begin(ctx context.Context, thread, prompt string, settings Settings) (string, error) {
 	if err := CheckNames(settings); err != nil {
 		return "", err
 	}
-	if settings.Personality != "" {
-		return "", errors.New("codex does not offer personalities; clear the personality setting")
+	if settings.Personality != "" && r.opts.Personality == "" {
+		return "", errors.New("codex does not offer personalities; add a personality profile with `suki personality add` or clear the personality setting")
 	}
 	policy := codex.Policy{Sandbox: "workspace-write", Approval: "on-request"}
+	if r.opts.Plan {
+		// Read-only, and nothing may ask to leave the sandbox.
+		policy = codex.Policy{Sandbox: "read-only", Approval: "never"}
+	}
 	if runtime.GOOS == "windows" {
 		status, err := r.srv.SandboxReadiness(ctx)
 		if err != nil || status != "ready" {
@@ -109,6 +138,10 @@ func (r *codexRun) Begin(ctx context.Context, thread, prompt string, settings Se
 			r.h.Event("notice", map[string]string{"text": "Codex's Windows sandbox is not ready (" + status +
 				"), so this turn is read-only and asks before almost every command. Run `codex` once to set the sandbox up."})
 		}
+	}
+	policy.Developer = r.developerInstructions()
+	if files, _, err := findInstructions(r.cwd, codexInstructionFiles, "codex", false); err == nil {
+		noticeInstructions(r.h, files)
 	}
 	if thread != "" {
 		if err := r.srv.ResumeThread(ctx, thread, r.cwd, policy); err != nil {
@@ -131,6 +164,16 @@ func (r *codexRun) Begin(ctx context.Context, thread, prompt string, settings Se
 	r.setTurnLocked(thread, turn)
 	r.mu.Unlock()
 	return turn, nil
+}
+
+// developerInstructions are what Suki adds to Codex's instructions for the
+// turn: what plan mode is for, and the personality profile.
+func (r *codexRun) developerInstructions() string {
+	var plan string
+	if r.opts.Plan {
+		plan = planInstructions
+	}
+	return joinInstructions(plan, r.opts.Personality)
 }
 
 // turnSettings is what the turn asks Codex for. Codex keeps a thread's
@@ -346,6 +389,16 @@ func (r *codexRun) completed(item codex.Item) {
 // request turns Codex's approval requests into ApprovalRequests. It reports
 // false for requests Suki does not handle, which are then refused.
 func (r *codexRun) request(req codex.Request) bool {
+	r.mu.Lock()
+	plan := r.opts.Plan
+	r.mu.Unlock()
+	if plan {
+		// Only if Codex's Windows sandbox was not ready: a plan turn
+		// otherwise never asks.
+		r.h.Event("notice", map[string]string{"text": "Plan mode: Suki declined Codex's request to run a command or change files; " +
+			"this turn cannot change anything."})
+		return false
+	}
 	var a ApprovalRequest
 	switch req.Method {
 	case "item/commandExecution/requestApproval":

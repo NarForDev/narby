@@ -6,10 +6,20 @@ No credential storage or public control endpoint is implemented. The only
 provider process is `codex app-server`, started for `suki codex` commands and for
 each agent turn inside a process tree the supervisor kills on exit. A turn runs
 in the task's worktree with Codex's `workspace-write` sandbox and network access
-off; Suki never requests full access or the `never` approval policy. Codex asks
+off; Suki never requests full access, and requests the `never` approval policy
+only with the read-only sandbox, for plan-mode turns, so that nothing can ask to
+leave it. Codex asks
 before leaving the sandbox, and nothing runs until the user approves; requests
 expire when their turn ends. If Codex's Windows sandbox is not ready, the turn is
-read-only and asks before almost every command. Transcripts and command output
+read-only and asks before almost every command (in plan mode Suki declines each
+request). In plan mode Claude Code runs with `--permission-mode plan` and Suki
+declines its permission prompts; Ollama gets no tools that write or run.
+Repository instruction files Suki gives an agent (Claude Code's `CLAUDE.md`,
+Ollama's `AGENTS.md`) are read through `os.Root` on the worktree, so a link
+leading outside it is not followed, and cut to 32 KiB; they are worktree content
+the agent can also write. Personality profiles and these files reach Claude Code
+in a temporary file passed with `--append-system-prompt-file`, never as command
+text, which on Windows could pass through cmd.exe. Transcripts and command output
 are stored locally in the database and may contain secrets that commands
 printed. `suki export` replaces secret-shaped values (named API keys, tokens and
 passwords, bearer tokens, private keys, URL credentials, known token formats)

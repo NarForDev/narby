@@ -21,11 +21,11 @@ The machine-readable source is `internal/roadmap/features.json`. Account integra
 | 13 | Local backlog | Native | planned | Tasks with descriptions, priorities, labels, dependencies, and provider preferences. |
 | 14 | Archive/restore workspaces | Native | implemented | Archive task records and retain workspaces by default. Removing files is a separate operation. |
 | 15 | Preferred editor | Companion | planned | Open the workspace or a selected file in the configured editor. |
-| 16 | Plan mode + approval | Native + conditional | planned | Store a proposed plan and approval. Enforce read-oriented access using supported runtime controls. |
+| 16 | Plan mode + approval | Native + conditional | implemented | Store a proposed plan and approval. Enforce read-oriented access using supported runtime controls. |
 | 17 | Fast/reasoning controls | Conditional | implemented | Expose only settings actually supported by the selected provider and model. |
-| 18 | Agent personalities | Conditional | planned | Named instruction profiles; native personality controls where available. |
+| 18 | Agent personalities | Conditional | implemented | Named instruction profiles; native personality controls where available. |
 | 19 | Persistent task goals | Native | planned | Store objective, constraints, acceptance criteria, progress, and next steps across sessions. |
-| 20 | Repository instructions | Native + conditional | planned | Discover applicable instructions and show what was loaded; preserve provider-specific precedence. |
+| 20 | Repository instructions | Native + conditional | implemented | Discover applicable instructions and show what was loaded; preserve provider-specific precedence. |
 | 21 | Local skills/slash commands | Native + conditional | planned | Searchable local commands and reusable prompts; integrate native provider skills separately. |
 | 22 | Own MCP servers | Conditional | planned | Configure local or remote MCP connections, capabilities, authentication, and permissions. |
 | 23 | Checkpoints + restore | Native | planned | Snapshot selected source state, compare, preview restoration, and protect subsequent edits. |

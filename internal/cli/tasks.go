@@ -226,6 +226,7 @@ func taskCommand(version string) *cobra.Command {
 	task.AddCommand(archiveCommands(version)...)
 	task.AddCommand(taskEditCommand(version))
 	task.AddCommand(taskSetCommand(version))
+	task.AddCommand(taskInstructionsCommand(version))
 	return task
 }
 

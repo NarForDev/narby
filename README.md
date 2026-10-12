@@ -130,8 +130,8 @@ model's default effort; a reset therefore takes effect on the next turn (if
 Codex cannot list its models, unset settings are left to Codex). Claude Code cannot list models, so any name is
 passed as `--model` (an alias such as `sonnet` or a full name) for Claude Code
 to accept or refuse, and `--effort` takes its documented levels (low, medium,
-high, xhigh, max). Neither provider offers personalities today (Codex's setting
-is deprecated), so Suki refuses one. In the TUI chat, the header shows the
+high, xhigh, max). No provider offers native personalities today (Codex's setting
+is deprecated), so a personality names one of your own profiles (see below). In the TUI chat, the header shows the
 task's model; `/model` lists models, and `/model <id> [effort]` or
 `/effort <level>` choose them.
 
@@ -147,6 +147,47 @@ bounded history per task under its state directory's `ollama` folder. `steer`
 is not supported (use `--queue`); `stop` ends the turn at once. Ollama
 `:cloud` models are not local: your Ollama server forwards their prompts, file
 contents and command output to ollama.com.
+
+```sh
+suki plan start 1                     # task 1's turns are read-only and propose a plan
+suki chat 1 "how would you fix the login timeout?"
+suki plan show 1                      # the plan the latest plan-mode turn proposed
+suki plan approve 1                   # plan mode ends; the next turn is given the plan
+suki chat 1 "go ahead"                # or: suki plan cancel 1
+```
+
+In plan mode, read-only access is enforced with each provider's own controls:
+Codex runs in its read-only sandbox with the `never` approval policy, so nothing
+can ask to leave it (if Codex's Windows sandbox is not ready, Suki declines every
+request instead); Claude Code runs with `--permission-mode plan`, and Suki
+declines its requests to run commands and records the plan it offers with
+`ExitPlanMode`; Ollama models get only `read_file` and `list_dir`. The proposed
+plan is the latest completed plan-mode turn's plan, or else its last message.
+Approving it ends plan mode, and the next message starts with the plan.
+
+```sh
+suki personality add terse "Answer in one or two sentences."   # or - to read standard input
+suki personality list                 # also: personality show <name>, personality rm <name>
+suki task set 1 --personality terse   # task 1's next turns get the profile
+suki task instructions 1              # the repository instruction files task 1's agent loads
+```
+
+A personality is a named profile of instructions, delivered through the
+provider's supported instruction channel: Codex's developer instructions,
+Claude Code's appended system prompt (from a file, never a command argument), or
+the Ollama model's system prompt. A task naming a profile that was removed fails
+to start turns until its personality is changed.
+
+Repository instructions keep each provider's own rules. Codex reads
+`AGENTS.override.md`, or else `AGENTS.md`, itself; Suki only reports them.
+Suki starts Claude Code with only user settings, so worktree hooks and MCP
+servers cannot run, which also stops it loading the worktree's `CLAUDE.md` and
+`.claude/CLAUDE.md`: Suki adds those to its system prompt instead
+(`CLAUDE.local.md`, `@imports` and subdirectory files are not loaded). For Ollama,
+Suki adds `AGENTS.override.md` or `AGENTS.md` to the system prompt. Files Suki
+adds are read through the worktree's root (links leading outside are not
+followed) and cut to 32 KiB in all. Each turn starts with a notice naming the
+files used.
 
 ```sh
 suki preset add deep --provider codex --model gpt-5 --effort high --description "hard bugs"
