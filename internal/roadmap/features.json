@@ -81,7 +81,7 @@
     "name": "Start from branch/PR/issue",
     "delivery": "Native + integration",
     "description": "Select a branch or fetch PR context through the user’s GitHub connection. Issues supply context; users select a base branch.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 13,
@@ -389,7 +389,7 @@
     "name": "Commit/push/update branch",
     "delivery": "Native",
     "description": "Explicit Git actions with status previews and conflict handling.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 57,
@@ -410,7 +410,7 @@
     "name": "CI/deployment status",
     "delivery": "Conditional",
     "description": "Retrieve status from configured integrations; display “unknown” when unavailable.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 60,

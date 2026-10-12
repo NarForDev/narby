@@ -26,7 +26,16 @@ opened only for an `https` sign-in URL, without a shell. The supervisor serves a
 access comes from its per-user state directory. The only commands it runs are
 git operations the user requests explicitly: it creates branches and worktrees
 under its state directory and removes clean worktrees; it never deletes branches
-or modifies the main checkout. Repository git hooks run during these operations,
+or modifies the main checkout. `suki commit`, `push` and `update` change only the
+task's branch, from its worktree, and never while its agent turn runs; a push
+is never forced except with `--force`, and then only as `--force-with-lease` on
+the remote commit the preview showed. `--from-pr` fetches into
+`refs/suki/pr/<n>` and origin's remote-tracking branch. GitHub requests go
+through the user's own `gh` sign-in: Suki stores no GitHub token, never reads
+gh's files, never passes `--show-token`, names the repository explicitly, and
+bounds each request's time and output. Finding `gh` is not reported as being
+signed in. Pull request and issue text is passed to agents labelled as
+untrusted data. Repository git hooks run during these operations,
 exactly as they would for plain git, with the user's privileges. Checks are
 commands the user adds with `suki check add` and runs with `suki check run`;
 they run with the user's privileges, without a shell, outside Codex's sandbox.

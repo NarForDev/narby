@@ -195,6 +195,18 @@ var migrations = []string{
 		personality TEXT    NOT NULL DEFAULT '',
 		description TEXT    NOT NULL DEFAULT ''
 	);`,
+	`CREATE TABLE task_sources (
+		task_id      INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+		kind         TEXT    NOT NULL DEFAULT '', -- 'branch', 'pr', 'issue', or '' for none
+		number       INTEGER NOT NULL DEFAULT 0,  -- the pull request or issue
+		url          TEXT    NOT NULL DEFAULT '',
+		title        TEXT    NOT NULL DEFAULT '', -- from GitHub: untrusted
+		body         TEXT    NOT NULL DEFAULT '', -- from GitHub: untrusted
+		head_ref     TEXT    NOT NULL DEFAULT '', -- the branch, or the pull request's head branch
+		start_ref    TEXT    NOT NULL DEFAULT '', -- what task start uses without --base
+		base_ref     TEXT    NOT NULL DEFAULT '', -- the branch suki update merges from
+		context_sent INTEGER NOT NULL DEFAULT 0   -- the title and body went to the agent
+	);`,
 }
 
 type Store struct {
