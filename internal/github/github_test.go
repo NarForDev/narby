@@ -111,6 +111,31 @@ func TestRunNamesTheRepositoryAndParsesJSON(t *testing.T) {
 	}
 }
 
+func TestPullRequestForBranchIgnoresForksAndOtherOwners(t *testing.T) {
+	owner := func(login string) map[string]any { return map[string]any{"login": login} }
+	f := ghtest.Install(t, ghtest.JSON(t, []map[string]any{
+		{"number": 30, "headRefName": "fix", "isCrossRepository": true, "headRepositoryOwner": owner("mallory")}, // same-named fork branch
+		{"number": 29, "headRefName": "fix", "headRepositoryOwner": owner("mallory")},                            // another owner
+		{"number": 28, "headRefName": "fix-2", "headRepositoryOwner": owner("acme")},                             // another branch
+		{"number": 12, "headRefName": "fix", "headRepositoryOwner": owner("acme")},
+		{"number": 27, "headRefName": "fix", "headRepositoryOwner": owner("Acme")}, // newest match, listed late
+	}, "pr", "list"))
+	pr, ok, err := Client{}.PullRequestForBranch(ctx, repo, "fix")
+	if err != nil || !ok || pr.Number != 27 {
+		t.Fatalf("pr = %d %v %v; want 27", pr.Number, ok, err)
+	}
+	if args := f.Calls(t)[0]; !strings.Contains(strings.Join(args, " "), "headRepositoryOwner") {
+		t.Fatalf("headRepositoryOwner was not requested: %v", args)
+	}
+
+	f.Script(t, ghtest.JSON(t, []map[string]any{
+		{"number": 30, "headRefName": "fix", "isCrossRepository": true, "headRepositoryOwner": owner("acme")},
+	}, "pr", "list"))
+	if _, ok, err := (Client{}).PullRequestForBranch(ctx, repo, "fix"); err != nil || ok {
+		t.Fatalf("only a fork pull request: %v %v", ok, err)
+	}
+}
+
 func TestErrorsAreReportedWithTokensRedacted(t *testing.T) {
 	ghtest.Install(t, ghtest.Response{Args: []string{"issue", "view"}, Exit: 1,
 		Stderr: "GraphQL: Could not resolve to an issue (token ghp_" + strings.Repeat("x", 36) + ")"})

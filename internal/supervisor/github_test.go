@@ -293,10 +293,16 @@ func TestCIStatusIsUnknownWithAReasonUnlessChecksAreFound(t *testing.T) {
 		t.Fatalf("runs: %+v", ci)
 	}
 
-	// A pull request's checks, one failing.
+	// A pull request's checks, one failing. A newer fork pull request from a
+	// branch of the same name is listed first and must not be chosen.
 	fake.Script(t, ghtest.SignedIn("octo"),
-		ghtest.JSON(t, []map[string]any{{"number": 9, "url": "https://github.com/acme/widget/pull/9", "state": "OPEN",
-			"headRefName": branch, "headRefOid": ci.Head}}, "pr", "list"),
+		ghtest.JSON(t, []map[string]any{
+			{"number": 10, "url": "https://github.com/acme/widget/pull/10", "state": "OPEN", "headRefName": branch,
+				"isCrossRepository": true, "headRepositoryOwner": map[string]any{"login": "mallory"}},
+			{"number": 9, "url": "https://github.com/acme/widget/pull/9", "state": "OPEN", "headRefName": branch,
+				"headRefOid": ci.Head, "headRepositoryOwner": map[string]any{"login": "ACME"}},
+		}, "pr", "list"),
+		ghtest.Response{Args: []string{"pr", "checks", "10"}, Stdout: `[{"name":"evil","bucket":"pass"}]`},
 		ghtest.JSON(t, []map[string]any{
 			{"name": "test", "workflow": "CI", "state": "SUCCESS", "bucket": "pass"},
 			{"name": "lint", "workflow": "CI", "state": "FAILURE", "bucket": "fail", "link": "https://x/3"},
