@@ -62,10 +62,10 @@ The machine-readable source is `internal/roadmap/features.json`. Account integra
 | 54 | Mark files reviewed | Native | implemented | Persist reviewed content fingerprints; invalidate status when the content changes. |
 | 55 | Agent code review | Conditional | planned | Review a fixed diff snapshot through the selected provider using read-oriented permissions. |
 | 56 | Commit/push/update branch | Native | implemented | Explicit Git actions with status previews and conflict handling. |
-| 57 | PR creation/descriptions | Conditional | planned | User-authenticated GitHub integration; generate descriptions from actual changes and checks. |
-| 58 | PR comments/review threads | Conditional | planned | Read and respond through the user’s authorized GitHub connection. |
+| 57 | PR creation/descriptions | Conditional | implemented | User-authenticated GitHub integration; generate descriptions from actual changes and checks. |
+| 58 | PR comments/review threads | Conditional | implemented | Read and respond through the user’s authorized GitHub connection. |
 | 59 | CI/deployment status | Conditional | implemented | Retrieve status from configured integrations; display “unknown” when unavailable. |
-| 60 | Fix checks/respond to reviews | Native + integration | planned | Import failures/findings, create corrective turns, rerun checks, and draft responses. |
+| 60 | Fix checks/respond to reviews | Native + integration | implemented | Import failures/findings, create corrective turns, rerun checks, and draft responses. |
 | 61 | Merge-blocking todos | Native + integration | planned | Block Suki’s merge action locally. Enforcing the block outside Suki requires a GitHub-side check or rule. |
 | 62 | Merge/automerge | Conditional | planned | Request supported GitHub merge actions; respect repository permissions and protections. |
 | 63 | Stacked PRs | Native + integration | planned | Track branch dependencies, PR relationships, base changes, and deliberate restacking. |

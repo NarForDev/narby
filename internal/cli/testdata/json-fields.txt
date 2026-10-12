@@ -16,6 +16,10 @@ supervisor.CodexLoginStart: status status.version status.signed_in status.accoun
 supervisor.CodexStatus: version signed_in account account.type account.email account.plan rate_limits rate_limits.id rate_limits.name rate_limits.windows rate_limits.windows.used_percent rate_limits.windows.window_minutes rate_limits.windows.resets_at rate_limits_error
 supervisor.CommitResult: task branch commit files files.path files.status notice
 supervisor.GitHubStatus: installed path repo auth auth.host auth.signed_in auth.login auth.detail detail
+supervisor.PRFeedback: task repo number url comments comments.id comments.author comments.body comments.url comments.created_at reviews reviews.id reviews.author reviews.body reviews.state reviews.url reviews.submitted_at threads threads.resolved threads.outdated threads.path threads.line threads.comments threads.comments.id threads.comments.author threads.comments.body threads.comments.url threads.comments.created_at
+supervisor.PRFix: task pr failing_checks threads reviews prompt turn turn.turn_id turn.after turn.queued turn.queued.id turn.queued.task_id turn.queued.text log_unavailable
+supervisor.PRPlan: task repo branch base head title body draft commits uncommitted created number url
+supervisor.PRReply: task pr comment kind in_reply_to in_reply_to.id in_reply_to.author in_reply_to.body in_reply_to.url in_reply_to.created_at body posted url
 supervisor.ProjectView: id name root created_at missing
 supervisor.ProviderModels: provider listed models models.id models.name models.default models.efforts models.default_effort models.personalities error
 supervisor.PushPlan: task remote branch head remote_head ahead behind commits commits.commit commits.subject force pushed

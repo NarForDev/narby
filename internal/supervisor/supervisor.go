@@ -196,6 +196,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	maps.Copy(s.handlers, s.presetHandlers())
 	maps.Copy(s.handlers, s.branchHandlers())
 	maps.Copy(s.handlers, s.githubHandlers())
+	maps.Copy(s.handlers, s.prHandlers())
 	runID, err := db.StartRun(os.Getpid(), cfg.Version, s.startedAt)
 	if err != nil {
 		return err

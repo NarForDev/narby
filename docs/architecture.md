@@ -44,6 +44,10 @@ command against an explicit `Repo` with bounded time and output. Tests use
 `internal/github/ghtest`, a scripted fake `gh` put first on PATH. Branch
 actions (commit, push, update) live in `internal/git/branch.go` and run in the
 supervisor under the same per-task hold as checks, so never during a turn.
+Pull request actions (`pr.create`, `pr.comments`, `pr.reply`, `pr.fix`) live
+in `internal/supervisor/pr.go`; `Client.API` runs `gh api` (which takes no
+`--repo`) for GraphQL feedback and thread replies, and `pr.fix` starts its turn
+through the normal `turn.start` path.
 
 Introduce packages when there is implemented ownership, not by generating the
 entire proposed package tree now.

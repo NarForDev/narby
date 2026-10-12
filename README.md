@@ -255,6 +255,27 @@ else the workflow runs on its head commit (`gh run list`); it says `unknown`,
 and why, when gh is missing or signed out, origin is not on GitHub, or nothing
 is found.
 
+```sh
+suki pr create 1 --dry-run            # title and description generated from the branch's commits, files and checks
+suki pr create 1 --push --draft       # push the branch first if needed, show the preview, then open a draft
+suki pr comments 1                    # conversation (c…), reviews (v…) and review threads (r…)
+echo "Fixed in abc123." | suki pr reply 1 r456 -   # reply in a thread; the text is read from stdin
+suki pr fix 1 --dry-run               # the corrective message: failing checks and unresolved review feedback
+suki pr fix 1                         # start that turn (--checks or --comments for only one kind)
+```
+
+`suki pr create` opens a pull request only from a branch pushed to origin as it
+is, into the task's recorded base (or `--base`). Its description lists the
+commits and changed files against origin's base and each check's latest result,
+marking stale ones; the body goes to gh on standard input. The pull request is
+recorded for the task; `comments`, `reply` and `fix` use it, else the latest
+pull request for the branch, else the one the task started from. Comments are
+others' text: shown without terminal escapes, each cut at 4 KiB. `suki pr fix`
+puts the failing checks (with the last 6 KiB of up to three failed runs'
+logs) and the unresolved threads and change requests into one turn, between
+random markers as untrusted data, with the usual approvals. Nothing is posted
+for you: afterwards run `suki check run`, push, and `suki pr reply`.
+
 Worktrees live under `%LOCALAPPDATA%\suki\wt`. Your main checkout is never
 modified. Repository git hooks run as they would for plain git.
 
