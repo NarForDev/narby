@@ -92,6 +92,11 @@ func Start(opts Options) (*Process, error) {
 		// Only Suki's MCP server and the user's own settings: hooks and MCP
 		// servers in the worktree are content the agent itself can write.
 		"--mcp-config", config, "--strict-mcp-config", "--setting-sources", "user")
+	if mode == "plan" {
+		// Plan mode alone still honours the user's permissions.allow rules,
+		// so a read-only run also removes the tools that can change things.
+		args = append(args, "--disallowedTools", "Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch")
+	}
 	if opts.Resume != "" {
 		args = append(args, "--resume", opts.Resume)
 	}
