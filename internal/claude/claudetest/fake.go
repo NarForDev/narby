@@ -36,6 +36,8 @@ type Options struct {
 	ResumeFails bool
 	// ResumeCrashes makes --resume exit at once for another reason.
 	ResumeCrashes bool
+	// SessionID, if set, is the session id reported instead of a UUID.
+	SessionID string
 	// LogFile, if set, receives each run's arguments, one JSON array per line.
 	LogFile string
 }
@@ -106,11 +108,16 @@ func Main() {
 		fmt.Fprintln(os.Stderr, "expected a stream-json user message")
 		os.Exit(2)
 	}
+	// Session ids are UUIDs, as Claude Code's are; a fork's differs from
+	// the one it copies.
 	session := resume
 	if session == "" {
-		session = fmt.Sprintf("session-%d", os.Getpid())
+		session = fmt.Sprintf("%08x-0000-4000-8000-%012x", os.Getpid(), 1)
 	} else if slices.Contains(args, "--fork-session") {
-		session = fmt.Sprintf("fork-of-%s-%d", resume, os.Getpid())
+		session = fmt.Sprintf("%08x-0000-4000-8000-%012x", os.Getpid(), 2)
+	}
+	if opts.SessionID != "" {
+		session = opts.SessionID
 	}
 	f := fake{session: session, config: flag(args, "--mcp-config")}
 	keySource := "none" // as Claude Code reports it; -p always uses the key when set

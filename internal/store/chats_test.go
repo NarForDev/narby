@@ -75,6 +75,18 @@ func TestChatsMigrationKeepsTheSessionAsTheFirstChat(t *testing.T) {
 	}
 }
 
+func TestForeignKeysAreEnforcedAfterMigrating(t *testing.T) {
+	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	var fk int
+	must(t, s.db.QueryRow(`PRAGMA foreign_keys`).Scan(&fk))
+	if fk != 1 {
+		t.Fatal("foreign keys are off after migrating")
+	}
+	if _, err := s.AddEvent(999, 0, "message", []byte(`{}`), now); err == nil {
+		t.Fatal("an event for a missing session was stored")
+	}
+}
+
 // scanLegacy reads a session as the schema before chats stored it.
 func (session *Session) scanLegacy(s *Store, taskID int64) error {
 	return s.db.QueryRow(`SELECT id, provider FROM sessions WHERE task_id = ?`, taskID).Scan(&session.ID, &session.Provider)

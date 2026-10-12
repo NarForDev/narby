@@ -77,7 +77,7 @@ func TestClaudeTurnStreamsAndContinuesItsSession(t *testing.T) {
 		t.Fatal("the turn is still tracked")
 	}
 	rec, err := e.store.Session(e.task, "codex", time.Now())
-	if err != nil || rec.Provider != "claude" || !strings.HasPrefix(rec.ThreadID, "session-") {
+	if err != nil || rec.Provider != "claude" || !claudeSession.MatchString(rec.ThreadID) {
 		t.Fatalf("session %+v %v", rec, err)
 	}
 	if outcome(t, e.turn(t, "again", nil)) != "completed" {
@@ -202,6 +202,30 @@ func TestClaudeStopKillsAndSteerIsRefused(t *testing.T) {
 	}
 	if outcome(t, e.turn(t, "hello", nil)) != "completed" {
 		t.Fatal("the next turn did not run")
+	}
+}
+
+func TestClaudeSessionIDsMustBeUUIDs(t *testing.T) {
+	// A session id Claude Code reports that is not a UUID is not stored.
+	e := setupClaude(t, claudetest.Options{SessionID: "--dangerously-skip-permissions"})
+	events := e.turn(t, "hello", nil)
+	if outcome(t, events) != "failed" || !strings.Contains(lastError(t, events), "not a UUID") {
+		t.Fatalf("bad reported id: %s", types(events))
+	}
+	rec, _, err := e.store.TaskSession(e.task)
+	must(t, err)
+	if rec.ThreadID != "" {
+		t.Fatalf("stored %q", rec.ThreadID)
+	}
+	// A stored id that is not a UUID is never passed to --resume.
+	must(t, e.store.SetThread(rec.ID, "x --fork-session"))
+	e.m.sessions = map[int64]*session{}
+	events = e.turn(t, "hello", nil)
+	if outcome(t, events) != "failed" || !strings.Contains(lastError(t, events), "not a session id") {
+		t.Fatalf("bad stored id: %s", types(events))
+	}
+	if runs := claudetest.ReadLog(t, e.log); len(runs) != 1 {
+		t.Fatalf("claude ran %d times", len(runs))
 	}
 }
 

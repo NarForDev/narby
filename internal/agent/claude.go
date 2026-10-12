@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -27,6 +28,10 @@ func (claudeProvider) Name() string { return "claude" }
 // account may use, so any model name is passed on as --model for Claude Code
 // to accept or refuse.
 func (claudeProvider) Models(context.Context) ([]Model, error) { return nil, errors.ErrUnsupported }
+
+// claudeSession is a Claude Code session id, a UUID. Only such ids are
+// stored or passed to --resume, since they reach a command line.
+var claudeSession = regexp.MustCompile(`^[0-9a-fA-F-]{36}$`)
 
 // claudeEfforts are the levels Claude Code documents for --effort; which of
 // them a model accepts depends on the model.
@@ -82,6 +87,9 @@ type claudeRun struct {
 func (r *claudeRun) Begin(_ context.Context, thread, prompt string, settings Settings) (string, error) {
 	if err := checkClaudeSettings(settings); err != nil {
 		return "", err
+	}
+	if thread != "" && !claudeSession.MatchString(thread) {
+		return "", fmt.Errorf("the stored Claude Code session %q is not a session id; start a new chat with `suki chat new`", thread)
 	}
 	r.mu.Lock()
 	r.prompt, r.resume, r.settings = prompt, thread, settings
@@ -159,6 +167,11 @@ func (r *claudeRun) onMessage(m claude.Message) {
 	switch m.Type {
 	case "system":
 		if m.Subtype != "init" {
+			return
+		}
+		if !claudeSession.MatchString(m.SessionID) {
+			// Never stored or passed back to --resume.
+			r.h.Done("failed", "Claude Code reported a session id that is not a UUID")
 			return
 		}
 		r.mu.Lock()

@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"os"
@@ -279,11 +280,37 @@ func (s *Store) init(path string) error {
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
 	if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys = OFF`); err != nil {
+		conn.Close()
 		return err
 	}
-	defer conn.ExecContext(ctx, `PRAGMA foreign_keys = ON`)
+	err = s.migrate(ctx, conn, applied)
+	if fkErr := foreignKeysOn(ctx, conn); fkErr != nil {
+		// Never hand the connection back without foreign keys.
+		conn.Raw(func(any) error { return driver.ErrBadConn })
+		err = errors.Join(err, fkErr)
+	}
+	conn.Close()
+	return err
+}
+
+// foreignKeysOn turns foreign keys back on for conn and checks they are.
+func foreignKeysOn(ctx context.Context, conn *sql.Conn) error {
+	if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys = ON`); err != nil {
+		return fmt.Errorf("turn foreign keys back on: %w", err)
+	}
+	var on int
+	if err := conn.QueryRowContext(ctx, `PRAGMA foreign_keys`).Scan(&on); err != nil {
+		return fmt.Errorf("check foreign keys: %w", err)
+	}
+	if on != 1 {
+		return errors.New("foreign keys did not turn back on after migrating")
+	}
+	return nil
+}
+
+// migrate applies the migrations after the first applied on conn.
+func (s *Store) migrate(ctx context.Context, conn *sql.Conn, applied int) error {
 	for i := applied; i < len(migrations); i++ {
 		tx, err := conn.BeginTx(ctx, nil)
 		if err != nil {
