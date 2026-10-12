@@ -3,7 +3,9 @@
 package store
 
 import (
+	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"os"
@@ -195,6 +197,124 @@ var migrations = []string{
 		personality TEXT    NOT NULL DEFAULT '',
 		description TEXT    NOT NULL DEFAULT ''
 	);`,
+	`CREATE TABLE comments (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT, -- users type these ids: never reuse
+		task_id    INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+		path       TEXT    NOT NULL, -- relative to the worktree, slash-separated
+		line_start INTEGER NOT NULL,
+		line_end   INTEGER NOT NULL,
+		commit_id  TEXT    NOT NULL, -- the commit the lines are from, or the worktree's HEAD then
+		worktree   INTEGER NOT NULL, -- 1 if the lines are from the working tree on top of commit_id
+		blob       TEXT    NOT NULL, -- the file's blob ID there
+		lines      TEXT    NOT NULL, -- the lines commented on, as they were there
+		body       TEXT    NOT NULL,
+		created_at INTEGER NOT NULL,
+		sent_at    INTEGER -- NULL until sent to the agent
+	);
+	CREATE INDEX comments_by_task ON comments(task_id, id);`,
+	`CREATE TABLE agent_reviews (
+		id          INTEGER PRIMARY KEY AUTOINCREMENT, -- users type these ids: never reuse
+		task_id     INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+		provider    TEXT    NOT NULL,
+		model       TEXT    NOT NULL DEFAULT '', -- '' is the provider's default
+		base        TEXT    NOT NULL, -- the commit the reviewed diff starts from
+		head        TEXT    NOT NULL, -- the worktree's HEAD when it was reviewed
+		fingerprint TEXT    NOT NULL, -- the worktree content reviewed; see git.Fingerprint
+		state       TEXT    NOT NULL CHECK (state IN ('completed', 'failed', 'interrupted')),
+		findings    TEXT    NOT NULL,
+		error       TEXT    NOT NULL DEFAULT '',
+		started_at  INTEGER NOT NULL,
+		duration_ms INTEGER NOT NULL
+	);
+	CREATE INDEX agent_reviews_by_task ON agent_reviews(task_id, id);`,
+	`CREATE TABLE plans (
+		task_id     INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+		state       TEXT    NOT NULL CHECK (state IN ('planning', 'approved', 'done')),
+		text        TEXT    NOT NULL DEFAULT '', -- the plan approved; while planning, the latest plan turn's
+		started_at  INTEGER NOT NULL,
+		approved_at INTEGER
+	);`,
+	`CREATE TABLE personalities (
+		name         TEXT    PRIMARY KEY,
+		instructions TEXT    NOT NULL,
+		created_at   INTEGER NOT NULL
+	);`,
+	// A task may have several chats (sessions). This rebuilds sessions
+	// without UNIQUE (task_id), keeping every id so turns and events stay
+	// attached; an existing session becomes its task's first chat.
+	`CREATE TABLE sessions_new (
+		id          INTEGER PRIMARY KEY AUTOINCREMENT, -- users type these chat ids: never reuse
+		task_id     INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+		provider    TEXT    NOT NULL,
+		thread_id   TEXT    NOT NULL DEFAULT '',
+		created_at  INTEGER NOT NULL,
+		model       TEXT    NOT NULL DEFAULT '',
+		effort      TEXT    NOT NULL DEFAULT '',
+		personality TEXT    NOT NULL DEFAULT '',
+		selected    INTEGER NOT NULL DEFAULT 0, -- the chat the task's commands address; else its first
+		forked_from INTEGER REFERENCES sessions(id) ON DELETE SET NULL,
+		fork_seq    INTEGER NOT NULL DEFAULT 0,  -- the last event of forked_from the fork holds
+		fork_native INTEGER NOT NULL DEFAULT 0,  -- 1: the provider copies the conversation itself
+		fork_thread TEXT    NOT NULL DEFAULT '', -- forked_from's thread, copied at the first turn
+		replay      TEXT    NOT NULL DEFAULT ''  -- earlier conversation sent before the first prompt
+	);
+	INSERT INTO sqlite_sequence (name, seq) SELECT 'sessions_new', seq FROM sqlite_sequence WHERE name = 'sessions';
+	INSERT INTO sessions_new (id, task_id, provider, thread_id, created_at, model, effort, personality)
+		SELECT id, task_id, provider, thread_id, created_at, model, effort, personality FROM sessions;
+	DROP TABLE sessions;
+	ALTER TABLE sessions_new RENAME TO sessions;
+	CREATE INDEX sessions_by_task ON sessions(task_id, id);
+	CREATE UNIQUE INDEX one_current_chat ON sessions(task_id) WHERE selected;`,
+	`CREATE TABLE task_sources (
+		task_id      INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+		kind         TEXT    NOT NULL DEFAULT '', -- 'branch', 'pr', 'issue', or '' for none
+		number       INTEGER NOT NULL DEFAULT 0,  -- the pull request or issue
+		url          TEXT    NOT NULL DEFAULT '',
+		title        TEXT    NOT NULL DEFAULT '', -- from GitHub: untrusted
+		body         TEXT    NOT NULL DEFAULT '', -- from GitHub: untrusted
+		head_ref     TEXT    NOT NULL DEFAULT '', -- the branch, or the pull request's head branch
+		start_ref    TEXT    NOT NULL DEFAULT '', -- what task start uses without --base
+		base_ref     TEXT    NOT NULL DEFAULT '', -- the branch suki update merges from
+		context_sent INTEGER NOT NULL DEFAULT 0   -- the title and body went to the agent
+	);`,
+	`ALTER TABLE task_sources ADD COLUMN from_fork INTEGER NOT NULL DEFAULT 0; -- the pull request's head is in a fork`,
+	`CREATE TABLE task_pulls (
+		task_id    INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+		number     INTEGER NOT NULL, -- the pull request opened from the task's branch
+		url        TEXT    NOT NULL DEFAULT '',
+		created_at INTEGER NOT NULL
+	);`,
+	`CREATE TABLE task_todos (
+		id         INTEGER PRIMARY KEY,
+		task_id    INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+		text       TEXT    NOT NULL,
+		blocking   INTEGER NOT NULL DEFAULT 1, -- an open blocking todo stops Suki's merge
+		done_at    INTEGER,                    -- NULL while open
+		created_at INTEGER NOT NULL
+	);
+	CREATE TABLE task_stacks (
+		task_id   INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+		parent_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE -- the task whose branch this one builds on
+	);
+	CREATE TABLE github_watches (
+		project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+		interval_s INTEGER NOT NULL
+	);
+	CREATE TABLE github_seen (
+		task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+		key     TEXT    NOT NULL, -- 'pr', 'state', 'review', 'checks', or 'item:<GitHub id>' for a comment or review
+		value   TEXT    NOT NULL,
+		PRIMARY KEY (task_id, key)
+	);
+	CREATE TABLE github_events (
+		id      INTEGER PRIMARY KEY,
+		task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+		kind    TEXT    NOT NULL, -- 'pr', 'state', 'review', 'checks', 'comment'
+		summary TEXT    NOT NULL, -- written by Suki; no GitHub-authored text except logins
+		url     TEXT    NOT NULL DEFAULT '',
+		at      INTEGER NOT NULL,
+		seen    INTEGER NOT NULL DEFAULT 0
+	);`,
 }
 
 type Store struct {
@@ -241,12 +361,58 @@ func (s *Store) init(path string) error {
 			return fmt.Errorf("back up database before migration: %w", err)
 		}
 	}
+	if applied == len(migrations) {
+		return nil
+	}
+	// Foreign keys are off while migrating, as SQLite requires to rebuild a
+	// table that others reference (dropping it would otherwise delete their
+	// rows); each migration is checked against them before it commits.
+	ctx := context.Background()
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys = OFF`); err != nil {
+		conn.Close()
+		return err
+	}
+	err = s.migrate(ctx, conn, applied)
+	if fkErr := foreignKeysOn(ctx, conn); fkErr != nil {
+		// Never hand the connection back without foreign keys.
+		conn.Raw(func(any) error { return driver.ErrBadConn })
+		err = errors.Join(err, fkErr)
+	}
+	conn.Close()
+	return err
+}
+
+// foreignKeysOn turns foreign keys back on for conn and checks they are.
+func foreignKeysOn(ctx context.Context, conn *sql.Conn) error {
+	if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys = ON`); err != nil {
+		return fmt.Errorf("turn foreign keys back on: %w", err)
+	}
+	var on int
+	if err := conn.QueryRowContext(ctx, `PRAGMA foreign_keys`).Scan(&on); err != nil {
+		return fmt.Errorf("check foreign keys: %w", err)
+	}
+	if on != 1 {
+		return errors.New("foreign keys did not turn back on after migrating")
+	}
+	return nil
+}
+
+// migrate applies the migrations after the first applied on conn.
+func (s *Store) migrate(ctx context.Context, conn *sql.Conn, applied int) error {
 	for i := applied; i < len(migrations); i++ {
-		tx, err := s.db.Begin()
+		tx, err := conn.BeginTx(ctx, nil)
 		if err != nil {
 			return err
 		}
 		if _, err := tx.Exec(migrations[i]); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("migration %d: %w", i+1, err)
+		}
+		if err := foreignKeysHold(tx); err != nil {
 			tx.Rollback()
 			return fmt.Errorf("migration %d: %w", i+1, err)
 		}
@@ -259,6 +425,25 @@ func (s *Store) init(path string) error {
 		}
 	}
 	return nil
+}
+
+// foreignKeysHold fails if a row references a row that does not exist.
+func foreignKeysHold(tx *sql.Tx) error {
+	rows, err := tx.Query(`PRAGMA foreign_key_check`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	if rows.Next() {
+		var table, parent string
+		var rowid sql.NullInt64
+		var fk int64
+		if err := rows.Scan(&table, &rowid, &parent, &fk); err != nil {
+			return err
+		}
+		return fmt.Errorf("a %s row references a missing %s row", table, parent)
+	}
+	return rows.Err()
 }
 
 func (s *Store) Close() error { return s.db.Close() }

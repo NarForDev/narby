@@ -75,6 +75,11 @@ suki diff 1 --commit HEAD             # one commit's changes; or --range main..H
 suki diff 1 --worktree                # uncommitted changes only
 suki review mark 1 fix.go             # record that you reviewed fix.go as it is now
 suki review status 1                  # reviewed, changed since review, or unreviewed
+suki comment add 1 --file fix.go --line 10-12 "handle the timeout"  # --rev base|<commit>; text - reads stdin
+suki comment list 1                   # marks comments whose lines have changed as outdated
+suki comment send 1                   # every unsent comment, with file, lines and revision, in one message
+suki review agent 1                   # the task's provider reviews the diff read-only, in its own conversation
+suki review agents 1                  # past agent reviews, stale once the worktree changes; review findings <id>
 suki approvals                        # requests waiting for an answer
 suki approve 3                        # allow; or: suki deny 3 [--cancel-turn]
 suki search "login timeout"           # every conversation, newest first; --task, --repo, --since 7d
@@ -82,7 +87,23 @@ suki export 1 -o fix.md              # the conversation as Markdown; --format js
 suki snippet add review "Review {{file}} for bugs"   # also: snippet list [query], show, rm
 suki chat 1 --snippet review --set file=login.go     # text after the snippet is appended
 suki chat 1 "why?" --attach login.go:10-40  # inline worktree files (paths from its root); --attach - for piped input
+suki chat new 1                       # another conversation in task 1's worktree; --provider claude for another agent
+suki chat list 1                      # the task's chats; * marks the current one, which `suki chat 1` uses
+suki chat 1 "..." --chat 2            # send to (or show) chat 2 instead of the current one
+suki chat select 1 2                  # make chat 2 current
+suki chat fork 1                      # copy the current chat (--chat 2 for another) into a new, current chat
+suki chat fork 1 --at 40              # as of event 40: its messages are replayed as text, not copied natively
 ```
+
+A task can have several chats sharing its worktree. Only one runs a turn at a
+time, since any turn may change files: sending to another chat while one is
+running is refused (queued messages start on the current chat). A fork
+copies the conversation natively when it is taken at the chat's latest event:
+Codex's `thread/fork`, Claude Code's `--resume <id> --fork-session`, and for
+Ollama a copy of the history Suki keeps. Forking at an earlier event, or for
+a provider without native forks, starts a new conversation whose first prompt
+carries the earlier user and agent messages as text (not tool calls or command
+output). `chat list` and the fork's first turn say which kind it is.
 
 Codex may edit files inside the task's worktree; network access is off. It asks
 before anything else, such as a command that needs the network. In a terminal,
@@ -91,7 +112,8 @@ not stop the agent; `suki stop` does. The next message continues the same
 conversation.
 
 Tasks use Codex unless created with `--provider claude`
-(`suki task new 1 "Fix login" --provider claude`); a task keeps its agent.
+(`suki task new 1 "Fix login" --provider claude`); a chat keeps its agent, and
+`suki chat new <task> --provider <name>` starts another chat with a different one.
 Claude Code runs as `claude -p` with your own Claude Code sign-in, which Suki
 never reads. It reads freely but asks through Suki's approvals before running
 commands or changing files. Only your user settings load, not hooks or MCP
@@ -130,8 +152,8 @@ model's default effort; a reset therefore takes effect on the next turn (if
 Codex cannot list its models, unset settings are left to Codex). Claude Code cannot list models, so any name is
 passed as `--model` (an alias such as `sonnet` or a full name) for Claude Code
 to accept or refuse, and `--effort` takes its documented levels (low, medium,
-high, xhigh, max). Neither provider offers personalities today (Codex's setting
-is deprecated), so Suki refuses one. In the TUI chat, the header shows the
+high, xhigh, max). No provider offers native personalities today (Codex's setting
+is deprecated), so a personality names one of your own profiles (see below). In the TUI chat, the header shows the
 task's model; `/model` lists models, and `/model <id> [effort]` or
 `/effort <level>` choose them.
 
@@ -147,6 +169,49 @@ bounded history per task under its state directory's `ollama` folder. `steer`
 is not supported (use `--queue`); `stop` ends the turn at once. Ollama
 `:cloud` models are not local: your Ollama server forwards their prompts, file
 contents and command output to ollama.com.
+
+```sh
+suki plan start 1                     # task 1's turns are read-only and propose a plan
+suki chat 1 "how would you fix the login timeout?"
+suki plan show 1                      # the plan the latest plan-mode turn proposed, and its id
+suki plan approve 1 p3fa2c1d9e0b4     # approve that plan (by the id shown); the next turn is given it
+suki chat 1 "go ahead"                # or: suki plan cancel 1
+```
+
+In plan mode, read-only access is enforced with each provider's own controls:
+Codex runs in its read-only sandbox with the `untrusted` approval policy, and
+Suki declines every request it makes; Claude Code runs with `--permission-mode plan`, and Suki
+declines its requests to run commands and records the plan it offers with
+`ExitPlanMode`; Ollama models get only `read_file` and `list_dir`. The proposed
+plan is the latest completed plan-mode turn's plan, or else its last message.
+`plan show` prints the plan's id; `plan approve` needs it and refuses if a newer
+plan was proposed since. Approving ends plan mode, and the next message starts
+with the plan.
+
+```sh
+suki personality add terse "Answer in one or two sentences."   # or - to read standard input
+suki personality list                 # also: personality show <name>, personality rm <name>
+suki task set 1 --personality terse   # task 1's next turns get the profile
+suki task instructions 1              # the repository instruction files task 1's agent loads
+```
+
+A personality is a named profile of instructions, delivered through the
+provider's supported instruction channel: Codex's developer instructions,
+Claude Code's appended system prompt (from a file, never a command argument), or
+the Ollama model's system prompt. A task naming a profile that was removed fails
+to start turns until its personality is changed.
+
+Repository instructions keep each provider's own rules. Codex reads
+`AGENTS.override.md`, or else `AGENTS.md`, itself; Suki only reports them.
+Suki starts Claude Code with only user settings, so worktree hooks and MCP
+servers cannot run, which also stops it loading the worktree's `CLAUDE.md` and
+`.claude/CLAUDE.md`: Suki adds those to its system prompt instead
+(`CLAUDE.local.md`, `@imports` and subdirectory files are not loaded). For Ollama,
+Suki adds `AGENTS.override.md` or `AGENTS.md` to the system prompt. Files Suki
+adds are read through the worktree's root (links leading outside are not
+followed) and cut to 32 KiB in all. Each turn starts with a notice naming the
+files used; a file that differs from the task's base commit is marked "changed
+in this task", since the agent may have written it.
 
 ```sh
 suki preset add deep --provider codex --model gpt-5 --effort high --description "hard bugs"
@@ -209,6 +274,118 @@ your privileges, plus the configured env and `SUKI_TASK`, `SUKI_REPO`,
 `SUKI_REPO_ROOT` and `SUKI_WORKTREE`. They arrive with the repository, so none
 run until you trust them, and any change to them or the shared env needs
 trusting again.
+
+```sh
+suki commit 1                         # what is staged, modified and untracked in task 1's worktree
+suki commit 1 -m "Fix login" --all    # stage every change and commit; without --all, only what is staged
+suki push 1 --dry-run                 # remote, branch and the commits origin lacks (as of the last fetch)
+suki push 1                           # show that, then push to the branch of the same name on origin
+suki push 1 --force                   # replace a diverged remote branch, only with --force-with-lease
+suki update 1                         # merge the task's base branch into its branch; --base to choose
+```
+
+These run only when you ask, never during the task's agent turn, and only with
+the worktree on the task's branch. Repository hooks run as for plain git. An
+empty commit is refused. `update` merges rather than rebases, so a pushed task
+branch keeps its commits and the next push needs no force; it needs a clean
+worktree, and a conflicting merge is aborted, leaving the worktree as it was,
+with the conflicting files listed. A task's base is the branch it started from
+(`task start` from `HEAD` records the branch your checkout is on); a task
+started from a commit ID has none, so give `--base`.
+
+GitHub features use the GitHub CLI (`gh`) with your own sign-in; Suki stores
+no GitHub credentials and never reads gh's. The repository is the `origin`
+remote's, and every gh command names it explicitly.
+
+```sh
+suki github status --repo 1           # is gh installed, and (separately) signed in?
+suki task new 1 --from-pr 42          # start at pull request 42's head; title from the PR unless given
+suki task new 1 "Fix" --from-issue 7 --base main   # the issue is context; you choose the base branch
+suki task new 1 "Hotfix" --from-branch release     # start from, and update from, a branch
+suki ci 1                             # the checks on task 1's branch: pass, fail, pending or unknown
+```
+
+`--from-pr` reads the pull request with `gh pr view` and fetches its head from
+origin into `refs/suki/pr/<n>` and its base into `origin/<base>`, which the
+task is then updated from. The task works on its own branch: `suki push`
+publishes that branch, not the pull request's. A pull request's or issue's title and body are written by
+whoever opened it, so they go to the agent once, with the first message,
+between random markers as untrusted data rather than instructions (the body is
+cut at 8 KiB); titles lose terminal escapes and control characters. A task
+from a fork's pull request says so when it is created and shown, on `commit`
+and on `check run`: checks, scripts and commit hooks run its code with your
+privileges.
+`suki ci` shows the checks of the branch's pull request (`gh pr checks`), or
+else the workflow runs on its head commit (`gh run list`); it says `unknown`,
+and why, when gh is missing or signed out, origin is not on GitHub, or nothing
+is found.
+
+```sh
+suki pr create 1 --dry-run            # title and description generated from the branch's commits, files and checks
+suki pr create 1 --push --draft       # push the branch first if needed, show the preview, then open a draft
+suki pr comments 1                    # conversation (c…), reviews (v…) and review threads (r…)
+echo "Fixed in abc123." | suki pr reply 1 r456 -   # reply in a thread; the text is read from stdin
+suki pr fix 1 --dry-run               # the corrective message: failing checks and unresolved review feedback
+suki pr fix 1                         # start that turn (--checks or --comments for only one kind)
+```
+
+`suki pr create` opens a pull request only from a branch pushed to origin as it
+is, into the task's recorded base (or `--base`). Its description lists the
+commits and changed files against origin's base and each check's latest result,
+marking stale ones; the body goes to gh on standard input. The pull request is
+recorded for the task; `comments`, `reply` and `fix` use it, else the latest
+pull request for the branch, else the one the task started from. Comments are
+others' text: shown without terminal escapes, each cut at 4 KiB. `suki pr fix`
+puts the failing checks (with the last 6 KiB of up to three failed runs'
+logs) and the unresolved threads and change requests into one turn, between
+random markers as untrusted data, with the usual approvals. Nothing is posted
+for you: afterwards run `suki check run`, push, and `suki pr reply`.
+
+```sh
+suki todo add 1 "update the changelog"   # a todo that blocks Suki's merge; --non-blocking to only track it
+suki todo list 1                      # and: suki todo done 1 <id>, suki todo rm 1 <id>
+suki pr merge 1                       # preview: state, mergeability, review, CI and open todos
+suki pr merge 1 --squash --yes        # ask GitHub to merge it; --merge/--rebase, --auto, --delete-branch
+suki task stack 2 --on 1              # task 2 builds on task 1's branch; --off to unstack
+suki stack show 2                     # the stack, and which tasks are behind their parent
+suki stack restack 1                  # merge each parent into the tasks above it, in order
+suki stack retarget 2 --yes           # after task 1's PR merged: move task 2's PR to its base (preview without --yes)
+suki github watch 1 --interval 5m     # poll repository 1's task pull requests for changes
+suki github events 2                  # what polling recorded for task 2
+```
+
+Blocking todos stop only Suki's own merge: a merge on GitHub, or with gh
+directly, ignores them. Enforcing them outside Suki needs a GitHub-side rule
+or required check, which Suki does not set up. `suki pr merge` finds the pull
+request whose head is the task's branch in the repository itself (never a
+fork's branch of the same name) and, with `--yes` and a method, runs
+`gh pr merge --match-head-commit <the head shown>`, so a head that moved after
+the preview is not merged. Suki refuses only for open blocking todos or a pull
+request that is closed, merged or a draft; GitHub decides everything else
+(branch protection, required reviews and checks, your permissions), and its
+refusal is shown as given. Suki never passes `--admin`. `--delete-branch`
+deletes the branch on GitHub only, never the local one.
+
+A stacked task starts from its parent task's branch, and `suki update` merges
+from it. `stack restack` updates the task (if stacked) and then each task above
+it, parents first, by merging, and stops at the first that conflicts, has
+uncommitted changes or is running a turn, leaving it and the rest untouched.
+Nothing is rebased or force-pushed. Once GitHub has merged the parent's pull
+request, `stack retarget --yes` changes the child's pull request base with
+`gh pr edit --base` and makes that base what the child updates from; it does
+nothing while the parent is unmerged.
+
+`suki github watch` polls, with your gh sign-in, the pull request of each
+active task in the repository: state, review decision, checks, and new
+comments and reviews (by GitHub id, so each is recorded once; a pull request
+seen for the first time is recorded as found, without replaying its history).
+Changes join the task's attention queue until you open the task; comment
+bodies are not read. Polling only reads. The interval is at least a minute
+(default 5); a failure doubles the wait up to an hour, and when fewer than 100
+API requests remain (`gh api rate_limit`), polling waits for the reset.
+Polling runs only while the supervisor does, which exits after 10 minutes with
+no clients; `suki github poll 1` polls once, now, and `suki github watches`
+shows how polling is going.
 
 Worktrees live under `%LOCALAPPDATA%\suki\wt`. Your main checkout is never
 modified. Repository git hooks run as they would for plain git.

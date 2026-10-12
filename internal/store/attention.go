@@ -18,10 +18,14 @@ type Attention struct {
 	SeenTurn     int64     `json:"seen_turn"`
 	PassedChecks int       `json:"passed_checks"`
 	FailedChecks []string  `json:"failed_checks,omitempty"`
+	// GitHubUnseen counts pull request changes the poller recorded that the
+	// user has not seen; GitHubLatest summarises the newest.
+	GitHubUnseen int    `json:"github_unseen,omitempty"`
+	GitHubLatest string `json:"github_latest,omitempty"`
 }
 
-// Attention returns the attention state of each task with a session or a
-// check run, ordered by task id.
+// Attention returns the attention state of each task with a session, a
+// check run or an unseen GitHub event, ordered by task id.
 func (s *Store) Attention() ([]Attention, error) {
 	byTask := map[int64]*Attention{}
 	get := func(task int64) *Attention {
@@ -48,7 +52,10 @@ func (s *Store) Attention() ([]Attention, error) {
 		if active != 0 {
 			a.ActiveAt = time.UnixMilli(active)
 		}
-		*get(a.TaskID) = a
+		// A task with several chats shows the latest turn of any.
+		if cur := get(a.TaskID); cur.Provider == "" || a.TurnID > cur.TurnID {
+			*cur = a
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -75,6 +82,27 @@ func (s *Store) Attention() ([]Attention, error) {
 		} else {
 			a.FailedChecks = append(a.FailedChecks, name)
 		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+
+	rows, err = s.db.Query(`SELECT task_id, count(*), (SELECT summary FROM github_events l WHERE l.task_id = e.task_id AND l.seen = 0 ORDER BY l.id DESC LIMIT 1)
+		FROM github_events e WHERE e.seen = 0 GROUP BY e.task_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var task int64
+		var n int
+		var latest string
+		if err := rows.Scan(&task, &n, &latest); err != nil {
+			return nil, err
+		}
+		a := get(task)
+		a.GitHubUnseen, a.GitHubLatest = n, latest
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -89,6 +89,8 @@ func markdownEvent(b *strings.Builder, e store.Event, d Data) {
 		para("**Added to the running turn:** %s", d.Text)
 	case "message":
 		para("%s", strings.TrimRight(d.Text, "\n"))
+	case "plan":
+		para("**Proposed plan:**\n\n%s", strings.TrimRight(d.Text, "\n"))
 	case "reasoning":
 		para("%s", quote(d.Text))
 	case "command":

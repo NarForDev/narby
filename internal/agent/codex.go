@@ -58,6 +58,7 @@ type codexRun struct {
 	cwd string
 
 	mu     sync.Mutex
+	opts   TurnOptions // set before Begin
 	thread string
 	turn   string
 	files  map[string][]codex.FileChange // fileChange item id -> changes
@@ -91,15 +92,57 @@ func (p codexProvider) Open(ctx context.Context, cwd string, h Handler) (Run, er
 	return r, nil
 }
 
+func (codexProvider) takesTurnOptions() {}
+
+func (r *codexRun) setOptions(o TurnOptions) {
+	r.mu.Lock()
+	r.opts = o
+	r.mu.Unlock()
+}
+
+// codexInstructionFiles are the files Codex loads from a directory, the
+// override first; the worktree's root is both the git root and the cwd, so
+// it is the only directory Codex reads them from.
+var codexInstructionFiles = [][]string{{"AGENTS.override.md", "AGENTS.md"}}
+
+// Instructions reports the instruction files Codex loads itself in cwd,
+// assuming Codex's default file names and size limit.
+func (codexProvider) Instructions(cwd, base string) (Instructions, error) {
+	files, _, err := findInstructions(cwd, base, codexInstructionFiles, "codex", false)
+	return Instructions{Provider: "codex", Files: files, Notes: []string{
+		"Codex reads these files itself; Suki adds nothing.",
+		"Codex also loads AGENTS.md from its own home directory (~/.codex) if you have one.",
+		"Codex's configuration can change the file names and the 32 KiB limit; Suki reports the defaults.",
+	}}, err
+}
+
 func (r *codexRun) Begin(ctx context.Context, thread, prompt string, settings Settings) (string, error) {
+	return r.begin(ctx, thread, "", prompt, settings)
+}
+
+// BeginFork copies the thread with Codex's thread/fork.
+func (r *codexRun) BeginFork(ctx context.Context, from, prompt string, settings Settings) (string, error) {
+	return r.begin(ctx, "", from, prompt, settings)
+}
+
+// NativeFork reports that Codex copies threads itself.
+func (codexProvider) NativeFork() bool { return true }
+
+// begin continues thread, or a copy of thread from if it is not "".
+func (r *codexRun) begin(ctx context.Context, thread, from, prompt string, settings Settings) (string, error) {
 	if err := CheckNames(settings); err != nil {
 		return "", err
 	}
-	if settings.Personality != "" {
-		return "", errors.New("codex does not offer personalities; clear the personality setting")
+	if settings.Personality != "" && r.opts.Personality == "" {
+		return "", errors.New("codex does not offer personalities; add a personality profile with `suki personality add` or clear the personality setting")
 	}
 	policy := codex.Policy{Sandbox: "workspace-write", Approval: "on-request"}
-	if runtime.GOOS == "windows" {
+	if r.opts.readOnly() {
+		// Read-only, asking before almost everything; request declines
+		// each ask (a plan's itself, a review's through its Handler). Not
+		// "never", which could let configured MCP tools run without asking.
+		policy = codex.Policy{Sandbox: "read-only", Approval: "untrusted"}
+	} else if runtime.GOOS == "windows" {
 		status, err := r.srv.SandboxReadiness(ctx)
 		if err != nil || status != "ready" {
 			if err != nil {
@@ -110,7 +153,17 @@ func (r *codexRun) Begin(ctx context.Context, thread, prompt string, settings Se
 				"), so this turn is read-only and asks before almost every command. Run `codex` once to set the sandbox up."})
 		}
 	}
-	if thread != "" {
+	policy.Developer = r.developerInstructions()
+	if files, _, err := findInstructions(r.cwd, r.opts.Base, codexInstructionFiles, "codex", false); err == nil {
+		noticeInstructions(r.h, files)
+	}
+	if from != "" {
+		var err error
+		if thread, err = r.srv.ForkThread(ctx, from, r.cwd, policy); err != nil {
+			return "", fmt.Errorf("codex could not copy the conversation: %w", err)
+		}
+		r.h.Thread(thread)
+	} else if thread != "" {
 		if err := r.srv.ResumeThread(ctx, thread, r.cwd, policy); err != nil {
 			r.h.Event("notice", map[string]string{"text": fmt.Sprintf("Could not resume the earlier conversation (%v); starting a new one.", err)})
 			thread = ""
@@ -131,6 +184,16 @@ func (r *codexRun) Begin(ctx context.Context, thread, prompt string, settings Se
 	r.setTurnLocked(thread, turn)
 	r.mu.Unlock()
 	return turn, nil
+}
+
+// developerInstructions are what Suki adds to Codex's instructions for the
+// turn: what plan mode is for, and the personality profile.
+func (r *codexRun) developerInstructions() string {
+	var plan string
+	if r.opts.Plan {
+		plan = planInstructions
+	}
+	return joinInstructions(plan, r.opts.Personality)
 }
 
 // turnSettings is what the turn asks Codex for. Codex keeps a thread's
@@ -346,6 +409,15 @@ func (r *codexRun) completed(item codex.Item) {
 // request turns Codex's approval requests into ApprovalRequests. It reports
 // false for requests Suki does not handle, which are then refused.
 func (r *codexRun) request(req codex.Request) bool {
+	r.mu.Lock()
+	plan := r.opts.Plan
+	r.mu.Unlock()
+	if plan {
+		// A plan turn is read-only: whatever Codex asks to do is declined.
+		r.h.Event("notice", map[string]string{"text": "Plan mode: Suki declined Codex's request to run a command or change files; " +
+			"this turn cannot change anything."})
+		return false
+	}
 	var a ApprovalRequest
 	switch req.Method {
 	case "item/commandExecution/requestApproval":

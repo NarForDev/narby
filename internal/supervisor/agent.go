@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -22,6 +23,8 @@ type turnStartParams struct {
 	// Queue stores the message, if a turn is running, to start the next turn
 	// when that one completes.
 	Queue bool `json:"queue"`
+	// Chat is the task's chat to send to; its current chat if 0.
+	Chat int64 `json:"chat"`
 }
 
 type steerParams struct {
@@ -48,7 +51,8 @@ type Stopped struct {
 type followParams struct {
 	Task  int64 `json:"task"`
 	After int64 `json:"after"`
-	All   bool  `json:"all"` // from the session's first event
+	All   bool  `json:"all"`  // from the session's first event
+	Chat  int64 `json:"chat"` // the task's chat to follow; its current chat if 0
 }
 
 type decideParams struct {
@@ -87,6 +91,13 @@ func (s *supervisor) startTurn(p turnStartParams) (any, error) {
 		s.queueMu.Lock()
 		defer s.queueMu.Unlock()
 		if s.agents.Running(p.Task) {
+			// Queued messages start on the current chat.
+			if cur, ok, err := s.store.TaskSession(p.Task); err != nil {
+				return nil, err
+			} else if p.Chat != 0 && (!ok || cur.ID != p.Chat) {
+				return nil, ipc.Errorf("conflict", "queued messages start on task %d's current chat; select chat %d with `suki chat select %d %d` first",
+					p.Task, p.Chat, p.Task, p.Chat)
+			}
 			q, err := s.store.Enqueue(p.Task, text, time.Now())
 			if err != nil {
 				return nil, err
@@ -96,12 +107,21 @@ func (s *supervisor) startTurn(p turnStartParams) (any, error) {
 			return TurnStart{Queued: &q}, nil
 		}
 	}
-	started, err := s.beginTurn(p.Task, text)
+	started, err := s.beginChatTurn(p.Task, p.Chat, text)
+	if errors.Is(err, store.ErrNotFound) && p.Chat != 0 {
+		err = fmt.Errorf("chat %d of task %d: %w", p.Chat, p.Task, err)
+	}
 	return TurnStart{Started: started}, err
 }
 
-// beginTurn starts a turn on an active task with a ready worktree.
+// beginTurn starts a turn on the current chat of an active task with a
+// ready worktree.
 func (s *supervisor) beginTurn(taskID int64, text string) (agent.Started, error) {
+	return s.beginChatTurn(taskID, 0, text)
+}
+
+// beginChatTurn is beginTurn on the task's chat with id (current if 0).
+func (s *supervisor) beginChatTurn(taskID, chatID int64, text string) (agent.Started, error) {
 	task, err := s.store.Task(taskID)
 	if err != nil {
 		return agent.Started{}, fmt.Errorf("task %d: %w", taskID, err)
@@ -121,7 +141,19 @@ func (s *supervisor) beginTurn(taskID int64, text string) (agent.Started, error)
 	} else if !exists {
 		return agent.Started{}, ipc.Errorf("conflict", "task %d's worktree %s is missing", task.ID, w.Path)
 	}
-	return s.agents.Start(task.ID, w.Path, text)
+	// A task from a pull request or issue tells its agent about it once,
+	// labelled as untrusted.
+	text, withSource, err := s.withSource(task.ID, text)
+	if err != nil {
+		return agent.Started{}, err
+	}
+	started, err := s.startAgentTurn(task.ID, chatID, w.Path, w.BaseCommit, text)
+	if err == nil && withSource {
+		if markErr := s.store.MarkSourceSent(task.ID); markErr != nil {
+			log.Printf("task %d: record that its source was sent: %v", task.ID, markErr) // it is sent again next turn
+		}
+	}
+	return started, err
 }
 
 func (s *supervisor) stopTurn(p taskParams) (any, error) {
@@ -181,7 +213,8 @@ func (s *supervisor) sendQueue(p taskParams) (any, error) {
 // turnEnded starts the next queued message after a completed turn. After
 // any other ending the queue waits: a stopped or failing agent is not handed
 // more work until the user sends a message or `queue send`.
-func (s *supervisor) turnEnded(taskID int64, state string) {
+func (s *supervisor) turnEnded(taskID, turnID int64, state string) {
+	s.planGiven(taskID, turnID, state)
 	if state != "completed" || s.ops.Err() != nil {
 		return
 	}
@@ -215,7 +248,10 @@ func (s *supervisor) follow(p followParams) (any, error) {
 		after = -1
 	}
 	return ipc.Stream(func(send func(any) error) error {
-		err := s.agents.Follow(s.ops, p.Task, after, func(e store.Event) error { return send(e) })
+		err := s.agents.FollowChat(s.ops, p.Task, p.Chat, after, func(e store.Event) error { return send(e) })
+		if errors.Is(err, store.ErrNotFound) {
+			err = fmt.Errorf("chat %d of task %d: %w", p.Chat, p.Task, err)
+		}
 		return translate(err)
 	}), nil
 }

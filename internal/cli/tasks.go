@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/suki/internal/transcript"
 )
 
 const (
@@ -134,29 +135,43 @@ func taskCommand(version string) *cobra.Command {
 	var archived bool
 	var label, sortBy string
 	var settings settingFlags
+	var fromBranch, issueBase string
+	var fromPR, fromIssue int
 	goalFlags := func(cmd *cobra.Command) {
 		cmd.Flags().StringVar(&objective, "objective", "", "What the task must achieve")
 		cmd.Flags().StringArrayVar(&criteria, "criterion", nil, "A completion criterion (repeatable)")
 	}
 	task.AddCommand(
 		command{
-			use: "new <repo-id> <title>", short: "Add a task to the backlog", args: cobra.ExactArgs(2),
-			timeout: quickTimeout, method: "task.create", result: newTask,
+			use: "new <repo-id> [title]", short: "Add a task to the backlog", args: cobra.RangeArgs(1, 2),
+			timeout: gitTimeout, method: "task.create", result: newTask,
 			flags: func(cmd *cobra.Command) {
 				goalFlags(cmd)
 				cmd.Flags().StringVar(&provider, "provider", "", "The agent the task works with: codex (default), claude or ollama")
 				cmd.Flags().StringVar(&preset, "preset", "", "A preset choosing the agent and its settings (not with --model, --effort or --personality)")
 				settings.add(cmd, "; the provider's default if not given")
+				cmd.Flags().StringVar(&fromBranch, "from-branch", "", "Start the task from this branch, and update it from there")
+				cmd.Flags().IntVar(&fromPR, "from-pr", 0, "Start from this pull request's head, fetched with your gh sign-in; its title and body go to the agent as untrusted context")
+				cmd.Flags().IntVar(&fromIssue, "from-issue", 0, "Take this issue's title and body (via gh) as untrusted context for the agent; needs --base")
+				cmd.Flags().StringVar(&issueBase, "base", "", "With --from-issue: the branch the task starts from and is updated from")
 			},
 			params: func(args []string) (any, error) {
 				repo, err := parseID("repo", args[0])
-				return map[string]any{"project": repo, "title": args[1], "objective": objective, "criteria": criteria, "provider": provider,
-					"preset": preset, "model": settings.model, "effort": settings.effort, "personality": settings.personality}, err
+				title := ""
+				if len(args) == 2 {
+					title = args[1]
+				} else if err == nil && fromPR == 0 && fromIssue == 0 {
+					err = usage(fmt.Errorf("give the task a title (only --from-pr and --from-issue supply one)"))
+				}
+				return map[string]any{"project": repo, "title": title, "objective": objective, "criteria": criteria, "provider": provider,
+					"preset": preset, "model": settings.model, "effort": settings.effort, "personality": settings.personality,
+					"from_branch": fromBranch, "from_pr": fromPR, "from_issue": fromIssue, "base": issueBase}, err
 			},
-			print: printLine("Created task %d in the backlog: %s", func(r any) []any {
+			print: func(w io.Writer, r any) error {
 				t := r.(*supervisor.TaskView)
-				return []any{t.ID, t.Title}
-			}),
+				fmt.Fprintf(w, "Created task %d in the backlog: %s\n", t.ID, transcript.Clean(t.Title))
+				return printForkNotice(w, t.Source)
+			},
 		}.build(version),
 		command{
 			use: "list", short: "Show every task and its workspace", args: cobra.NoArgs,
@@ -188,7 +203,7 @@ func taskCommand(version string) *cobra.Command {
 			use: "start <task-id>", short: "Create the task's worktree and branch", args: cobra.ExactArgs(1),
 			timeout: gitTimeout, method: "task.start", result: newTask,
 			flags: func(cmd *cobra.Command) {
-				cmd.Flags().StringVar(&base, "base", "HEAD", "Commit or branch a new task branch starts from")
+				cmd.Flags().StringVar(&base, "base", "", "Commit or branch a new task branch starts from (default HEAD, or the branch, pull request or issue base the task came from)")
 			},
 			params: func(args []string) (any, error) {
 				id, err := parseID("task", args[0])
@@ -226,6 +241,8 @@ func taskCommand(version string) *cobra.Command {
 	task.AddCommand(archiveCommands(version)...)
 	task.AddCommand(taskEditCommand(version))
 	task.AddCommand(taskSetCommand(version))
+	task.AddCommand(taskInstructionsCommand(version))
+	task.AddCommand(taskStackCommand(version))
 	return task
 }
 
@@ -262,7 +279,8 @@ func workspaceLabel(t supervisor.TaskView) string {
 }
 
 func printTask(w io.Writer, t *supervisor.TaskView) error {
-	fmt.Fprintf(w, "Task %d: %s\n", t.ID, t.Title)
+	fmt.Fprintf(w, "Task %d: %s\n", t.ID, transcript.Clean(t.Title))
+	printForkNotice(w, t.Source)
 	fmt.Fprintf(w, "Repo:      %s (%s)\n", t.ProjectName, t.ProjectRoot)
 	fmt.Fprintf(w, "State:     %s\n", t.State)
 	if t.ArchivedAt != nil {
@@ -283,6 +301,18 @@ func printTask(w io.Writer, t *supervisor.TaskView) error {
 	}
 	if t.Settings != nil {
 		fmt.Fprintf(w, "Agent:     %s\n", t.Settings.Label())
+	}
+	if s := t.Source; s != nil {
+		switch s.Kind {
+		case "branch":
+			fmt.Fprintf(w, "From:      branch %s\n", s.HeadRef)
+		case "pr", "issue":
+			kind := map[string]string{"pr": "pull request", "issue": "issue"}[s.Kind]
+			fmt.Fprintf(w, "From:      %s #%d: %s\n           %s\n", kind, s.Number, transcript.Clean(s.Title), transcript.Clean(s.URL))
+		}
+		if s.BaseRef != "" {
+			fmt.Fprintf(w, "Base:      %s (suki update merges it)\n", s.BaseRef)
+		}
 	}
 	if t.Description != "" {
 		fmt.Fprintf(w, "\n%s\n\n", t.Description)

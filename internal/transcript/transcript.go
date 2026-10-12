@@ -33,6 +33,7 @@ type Line struct {
 // Data is the payload of every event type; each sets only its own fields.
 type Data struct {
 	Prompt     string `json:"prompt"`
+	Plan       bool   `json:"plan"` // turn.started: a read-only plan-mode turn
 	Text       string `json:"text"`
 	ItemID     string `json:"item_id"`
 	ItemType   string `json:"item_type"`
@@ -95,6 +96,9 @@ func Format(e store.Event) ([]Line, error) {
 	switch e.Type {
 	case "turn.started":
 		add(Prompt, "› %s", d.Prompt)
+		if d.Plan {
+			add(Warn, "  plan mode: read-only, the agent proposes a plan")
+		}
 	case "steer":
 		add(Prompt, "› %s (added to the running turn)", d.Text)
 	case "queued":
@@ -102,6 +106,11 @@ func Format(e store.Event) ([]Line, error) {
 	case "message":
 		for _, l := range strings.Split(strings.TrimRight(d.Text, "\n"), "\n") {
 			add(Plain, "%s", l)
+		}
+	case "plan":
+		add(Warn, "▸ proposed plan:")
+		for _, l := range strings.Split(strings.TrimRight(d.Text, "\n"), "\n") {
+			add(Plain, "  %s", l)
 		}
 	case "reasoning":
 		add(Plain, "· %s", d.Text)

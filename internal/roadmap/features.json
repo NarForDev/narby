@@ -74,14 +74,14 @@
     "name": "Multiple chats per workspace",
     "delivery": "Native",
     "description": "Several persisted conversations attached to one workspace; coordinate concurrent writers.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 12,
     "name": "Start from branch/PR/issue",
     "delivery": "Native + integration",
     "description": "Select a branch or fetch PR context through the user’s GitHub connection. Issues supply context; users select a base branch.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 13,
@@ -109,7 +109,7 @@
     "name": "Plan mode + approval",
     "delivery": "Native + conditional",
     "description": "Store a proposed plan and approval. Enforce read-oriented access using supported runtime controls.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 17,
@@ -123,7 +123,7 @@
     "name": "Agent personalities",
     "delivery": "Conditional",
     "description": "Named instruction profiles; native personality controls where available.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 19,
@@ -137,7 +137,7 @@
     "name": "Repository instructions",
     "delivery": "Native + conditional",
     "description": "Discover applicable instructions and show what was loaded; preserve provider-specific precedence.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 21,
@@ -200,7 +200,7 @@
     "name": "Fork conversations",
     "delivery": "Native + conditional",
     "description": "Native forks where supported. Otherwise create a new session with selected history and label the difference.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 30,
@@ -368,7 +368,7 @@
     "name": "Inline comments → agent",
     "delivery": "Native",
     "description": "Select a diff line/hunk, add feedback, and send it with file and revision context.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 54,
@@ -382,63 +382,63 @@
     "name": "Agent code review",
     "delivery": "Conditional",
     "description": "Review a fixed diff snapshot through the selected provider using read-oriented permissions.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 56,
     "name": "Commit/push/update branch",
     "delivery": "Native",
     "description": "Explicit Git actions with status previews and conflict handling.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 57,
     "name": "PR creation/descriptions",
     "delivery": "Conditional",
     "description": "User-authenticated GitHub integration; generate descriptions from actual changes and checks.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 58,
     "name": "PR comments/review threads",
     "delivery": "Conditional",
     "description": "Read and respond through the user’s authorized GitHub connection.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 59,
     "name": "CI/deployment status",
     "delivery": "Conditional",
     "description": "Retrieve status from configured integrations; display “unknown” when unavailable.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 60,
     "name": "Fix checks/respond to reviews",
     "delivery": "Native + integration",
     "description": "Import failures/findings, create corrective turns, rerun checks, and draft responses.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 61,
     "name": "Merge-blocking todos",
     "delivery": "Native + integration",
     "description": "Block Suki’s merge action locally. Enforcing the block outside Suki requires a GitHub-side check or rule.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 62,
     "name": "Merge/automerge",
     "delivery": "Conditional",
     "description": "Request supported GitHub merge actions; respect repository permissions and protections.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 63,
     "name": "Stacked PRs",
     "delivery": "Native + integration",
     "description": "Track branch dependencies, PR relationships, base changes, and deliberate restacking.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 64,
@@ -501,7 +501,7 @@
     "name": "GitHub-triggered local polling",
     "delivery": "Native + integration",
     "description": "Poll with the user’s credentials; deduplicate events and handle rate limits.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 73,

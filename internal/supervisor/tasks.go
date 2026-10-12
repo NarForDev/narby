@@ -30,14 +30,15 @@ type ProjectView struct {
 // only by task.show. WorkspaceMissing is checked when read.
 type TaskView struct {
 	store.Task
-	Workspace        *store.Workspace `json:"workspace"`
-	WorkspaceMissing bool             `json:"workspace_missing"`
-	Goal             *store.Goal      `json:"goal,omitempty"`
-	Progress         []store.Note     `json:"progress,omitempty"`
-	Running          bool             `json:"running"`            // a turn is running
-	Queued           int              `json:"queued"`             // messages queued; set by task.list
-	Blockers         []int64          `json:"blockers,omitempty"` // dependencies not done; set by task.list and task.show
-	Settings         *TaskSettings    `json:"settings,omitempty"` // set by task.show
+	Workspace        *store.Workspace  `json:"workspace"`
+	WorkspaceMissing bool              `json:"workspace_missing"`
+	Goal             *store.Goal       `json:"goal,omitempty"`
+	Progress         []store.Note      `json:"progress,omitempty"`
+	Running          bool              `json:"running"`            // a turn is running
+	Queued           int               `json:"queued"`             // messages queued; set by task.list
+	Blockers         []int64           `json:"blockers,omitempty"` // dependencies not done; set by task.list and task.show
+	Settings         *TaskSettings     `json:"settings,omitempty"` // set by task.show
+	Source           *store.TaskSource `json:"source,omitempty"`   // set by task.show
 }
 
 // FoundProject is the repository containing a directory: Root, and the
@@ -56,13 +57,14 @@ type projectAddParams struct {
 }
 
 type taskCreateParams struct {
-	Project        int64    `json:"project"`
-	Title          string   `json:"title"`
-	Objective      string   `json:"objective"`
-	Criteria       []string `json:"criteria"`
-	Provider       string   `json:"provider"` // the agent the task's conversation is with; the default if ""
-	Preset         string   `json:"preset"`   // a preset choosing the provider and settings instead
-	agent.Settings          // for the task's turns; checked against the provider
+	Project          int64    `json:"project"`
+	Title            string   `json:"title"`
+	Objective        string   `json:"objective"`
+	Criteria         []string `json:"criteria"`
+	Provider         string   `json:"provider"` // the agent the task's conversation is with; the default if ""
+	Preset           string   `json:"preset"`   // a preset choosing the provider and settings instead
+	agent.Settings            // for the task's turns; checked against the provider
+	taskSourceParams          // a branch, pull request or issue the task starts from
 }
 
 type taskStartParams struct {
@@ -277,7 +279,8 @@ func (s *supervisor) removeProject(p idParams) (any, error) {
 
 func (s *supervisor) createTask(p taskCreateParams) (any, error) {
 	title := strings.TrimSpace(p.Title)
-	if title == "" || utf8.RuneCountInString(title) > 200 {
+	fromGitHub := p.FromPR != 0 || p.FromIssue != 0 // the pull request or issue can give the title
+	if (title == "" && !fromGitHub) || utf8.RuneCountInString(title) > 200 {
 		return nil, badRequest("title must be 1 to 200 characters")
 	}
 	goal, err := goalFrom(p.Objective, p.Criteria)
@@ -309,8 +312,18 @@ func (s *supervisor) createTask(p taskCreateParams) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.store.Project(p.Project); err != nil {
+	project, err := s.store.Project(p.Project)
+	if err != nil {
 		return nil, fmt.Errorf("repo %d: %w", p.Project, err)
+	}
+	source, err := s.taskSource(project.Root, p.taskSourceParams)
+	if err != nil {
+		return nil, err
+	}
+	if title == "" {
+		if title = sourceTitle(source); title == "" {
+			return nil, badRequest("title must be 1 to 200 characters")
+		}
 	}
 	// The session records which agent the task uses and its settings; with
 	// neither chosen, the first turn starts it with the defaults.
@@ -321,6 +334,11 @@ func (s *supervisor) createTask(p taskCreateParams) (any, error) {
 	id, err := s.store.CreateTaskWithSession(p.Project, title, slugify(title), goal, session, settings, time.Now())
 	if err != nil {
 		return nil, err
+	}
+	if source != nil {
+		if err := s.store.SetTaskSource(id, *source); err != nil {
+			return nil, fmt.Errorf("task %d was created, but where it came from was not recorded: %w", id, err)
+		}
 	}
 	return s.taskView(id, true)
 }
@@ -455,6 +473,11 @@ func (s *supervisor) taskView(id int64, detail bool) (TaskView, error) {
 		return TaskView{}, err
 	}
 	view.Settings = &settings
+	if src, ok, err := s.store.TaskSource(id); err != nil {
+		return TaskView{}, err
+	} else if ok {
+		view.Source = &src
+	}
 	view.Progress, err = s.store.Progress(id)
 	return view, err
 }
@@ -483,8 +506,19 @@ func (s *supervisor) startTask(p taskStartParams) (any, error) {
 	} else if !exists {
 		return nil, ipc.Errorf("conflict", "repository %s is missing", task.ProjectRoot)
 	}
+	src, _, err := s.store.TaskSource(task.ID)
+	if err != nil {
+		return nil, err
+	}
+	if p.Base == "" && src.StartRef == "" {
+		if p.Base, _, err = s.stackBase(task.ID); err != nil { // a stacked task starts from its parent
+			return nil, err
+		}
+	}
 	if p.Base == "" {
-		p.Base = "HEAD"
+		p.Base = cmp(src.StartRef, "HEAD") // a branch, pull request or issue task's own start
+	} else if src.Kind == "pr" {
+		return nil, badRequest("task %d starts from pull request #%d's head; --base does not apply", task.ID, src.Number)
 	}
 	setup, err := s.lifecycle(task, config.Setup)
 	if err != nil {
@@ -496,6 +530,9 @@ func (s *supervisor) startTask(p taskStartParams) (any, error) {
 	defer s.agents.Release(task.ID)
 	defer s.track()()
 	if _, err := s.ws.Create(s.ops, task, p.Base); err != nil {
+		return nil, err
+	}
+	if err := s.recordBase(task, p.Base); err != nil {
 		return nil, err
 	}
 	if err := setup(); err != nil {

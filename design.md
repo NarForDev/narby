@@ -17,8 +17,9 @@ usage.
   starting a backlog task. `q` quits.
 - Above the tasks, "Needs you" is the attention queue, most urgent first:
   `?` approvals waiting (yellow), `✗` failed or lost turns and failing checks
-  (red), `✓` turns completed since the task was last opened (green). Enter
-  jumps to the task; opening it clears its turn entry, and a failing check
+  (red), `!` pull request changes GitHub polling recorded (yellow), `✓` turns
+  completed since the task was last opened (green). Enter
+  jumps to the task; opening it clears its turn and GitHub entries, and a failing check
   stays until a run passes. `/attention` lists the same entries.
 - Chat: Enter sends a message, or adds it to a running turn; Tab queues it for
   after the turn; `y`/`n`/`c` answer an approval; Esc cancels a running
@@ -28,7 +29,10 @@ usage.
   `/model <id> [effort]` and `/effort <level>` choose them.
 - `/` runs any CLI command (`/task list`, `/diff`, `/check run`); in a chat,
   commands that take a task id use the open task when none is given.
-  `/home`, `/chat <id>`, `/attention` and `/quit` navigate.
+  `/home`, `/chat <id>`, `/attention` and `/quit` navigate. `/chat list`,
+  `/chat new`, `/chat select <chat>` and `/chat fork` manage the open task's
+  chats; after a switch the chat view reopens on the current chat, and the
+  header shows `chat 2 of 3` when a task has several.
 - Ctrl+P opens the command palette on any screen: a fuzzy-searched list of
   actions (home, attention, quit, open a task) and every CLI command with its
   description. Enter runs an action; a command fills the screen's input, for

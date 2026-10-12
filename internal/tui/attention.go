@@ -11,16 +11,17 @@ import (
 // alert is one entry in the attention queue: a task that needs the user.
 type alert struct {
 	task int64
-	mark string // ? waiting on the user, ✗ failed, ✓ ready for review
+	mark string // ? waiting on the user, ✗ failed, ! GitHub changes, ✓ ready for review
 	kind transcript.Kind
 	text string
 }
 
 // alerts is the attention queue for tasks that are not done, most urgent
-// kind first: approvals waiting, failed turns, failing checks, then turns
-// that ended since the user last opened the task.
+// kind first: approvals waiting, failed turns, failing checks, pull request
+// changes that GitHub polling recorded, then turns that ended since the
+// user last opened the task.
 func (a *app) alerts() []alert {
-	var approvals, failed, checks, ready []alert
+	var approvals, failed, checks, github, ready []alert
 	for _, t := range a.tasks {
 		if t.State == "done" {
 			continue
@@ -49,8 +50,11 @@ func (a *app) alerts() []alert {
 		if len(at.FailedChecks) > 0 {
 			checks = append(checks, alert{t.ID, "✗", transcript.Bad, "checks failing: " + transcript.Clean(strings.Join(at.FailedChecks, ", "))})
 		}
+		if at.GitHubUnseen > 0 {
+			github = append(github, alert{t.ID, "!", transcript.Warn, fmt.Sprintf("GitHub (%d): %s", at.GitHubUnseen, transcript.Clean(at.GitHubLatest))})
+		}
 	}
-	return append(append(append(approvals, failed...), checks...), ready...)
+	return append(append(append(append(approvals, failed...), checks...), github...), ready...)
 }
 
 func (a *app) attentionOf(task int64) (store.Attention, bool) {

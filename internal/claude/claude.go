@@ -35,9 +35,18 @@ type Options struct {
 	Cwd     string
 	// Resume continues the conversation with this session id.
 	Resume string
+	// Fork continues a copy of Resume in a new session (--fork-session),
+	// leaving Resume unchanged.
+	Fork bool
 	// Model and Effort are passed as --model and --effort; "" leaves Claude
 	// Code's own setting.
 	Model, Effort string
+	// PermissionMode is passed as --permission-mode; "" is "default".
+	PermissionMode string
+	// AppendSystemPrompt is added to Claude Code's system prompt. It is
+	// passed in a file, never as an argument: on Windows arguments to a
+	// .cmd shim pass through cmd.exe, which Go does not escape for.
+	AppendSystemPrompt string
 	// Message is called with each line Claude Code writes, in order, from one
 	// goroutine.
 	Message func(Message)
@@ -80,20 +89,40 @@ func Start(opts Options) (*Process, error) {
 		p.cleanup()
 		return nil, err
 	}
+	mode := opts.PermissionMode
+	if mode == "" {
+		mode = "default"
+	}
 	args := append(command[1:len(command):len(command)],
 		"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-		"--permission-mode", "default", "--permission-prompt-tool", "mcp__suki__approve",
+		"--permission-mode", mode, "--permission-prompt-tool", "mcp__suki__approve",
 		// Only Suki's MCP server and the user's own settings: hooks and MCP
 		// servers in the worktree are content the agent itself can write.
 		"--mcp-config", config, "--strict-mcp-config", "--setting-sources", "user")
+	if mode == "plan" {
+		// Plan mode alone still honours the user's permissions.allow rules,
+		// so a read-only run also removes the tools that can change things.
+		args = append(args, "--disallowedTools", "Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch")
+	}
 	if opts.Resume != "" {
 		args = append(args, "--resume", opts.Resume)
+		if opts.Fork {
+			args = append(args, "--fork-session")
+		}
 	}
 	if opts.Model != "" {
 		args = append(args, "--model", opts.Model)
 	}
 	if opts.Effort != "" {
 		args = append(args, "--effort", opts.Effort)
+	}
+	if opts.AppendSystemPrompt != "" {
+		prompt := filepath.Join(p.dir, "system-prompt.md")
+		if err := os.WriteFile(prompt, []byte(opts.AppendSystemPrompt), 0o600); err != nil {
+			p.cleanup()
+			return nil, err
+		}
+		args = append(args, "--append-system-prompt-file", prompt)
 	}
 	cmd := exec.Command(command[0], args...)
 	cmd.Dir = opts.Cwd

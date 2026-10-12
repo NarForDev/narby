@@ -174,9 +174,21 @@ func (s *supervisor) validSettings(provider agent.Provider, settings agent.Setti
 	if n, ok := provider.(agent.SettingsNormalizer); ok {
 		settings = n.NormalizeSettings(settings)
 	}
+	// A personality profile is Suki's, not the provider's: the provider
+	// checks the other settings.
+	checked := settings
+	if settings.Personality != "" {
+		profile, err := s.personalityProfile(provider, settings.Personality)
+		if err != nil {
+			return settings, err
+		}
+		if profile {
+			checked.Personality = ""
+		}
+	}
 	ctx, cancel := context.WithTimeout(s.ops, codexTimeout)
 	defer cancel()
-	return settings, checkSettings(ctx, provider, settings)
+	return settings, checkSettings(ctx, provider, checked)
 }
 
 // providerModels lists the models of one provider, or of every configured

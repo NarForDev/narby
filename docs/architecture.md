@@ -11,7 +11,11 @@ repositories, stores tasks and goals, and creates and removes task worktrees by
 running git. It starts `codex app-server` for the Codex sign-in and for each
 agent turn, which runs in the task's worktree; events are stored and streamed to
 clients, and approval requests wait for the user. It shows a task's diff against
-its base commit and runs each repository's checks in task worktrees. See the [Phase 1](phase-1-design.md),
+its base commit and runs each repository's checks in task worktrees. Line
+comments record the revision and text they refer to and are sent to the
+agent as one message; agent reviews run the task's provider read-only on a
+diff snapshot (base commit plus worktree fingerprint) and go stale when the
+worktree changes. See the [Phase 1](phase-1-design.md),
 [Phase 2](phase-2-design.md) and [Phase 3](phase-3-design.md) designs.
 
 ## Target design
@@ -38,6 +42,23 @@ support for the full application. Current CI checks the scaffold on all three OS
 | Persistence | SQLite records, migrations, bounded artifacts, consistent backups |
 | Integrations | User's GitHub, MCP servers, optional local companions |
 
+`internal/github` wraps the `gh` CLI: `Client.Find` (installed) and
+`Client.AuthStatus` (signed in) are separate; `Client.Run`/`RunJSON` run one
+command against an explicit `Repo` with bounded time and output. Tests use
+`internal/github/ghtest`, a scripted fake `gh` put first on PATH. Branch
+actions (commit, push, update) live in `internal/git/branch.go` and run in the
+supervisor under the same per-task hold as checks, so never during a turn.
+Pull request actions (`pr.create`, `pr.comments`, `pr.reply`, `pr.fix`) live
+in `internal/supervisor/pr.go`; `Client.API` runs `gh api` (which takes no
+`--repo`) for GraphQL feedback and thread replies, and `pr.fix` starts its turn
+through the normal `turn.start` path.
+Merging (`supervisor/merge.go`), stacks (`supervisor/stack.go`, restacking
+through the same merge-based update) and todos are supervisor requests. GitHub
+polling (`supervisor/watch.go`) runs one loop per watched repository under the
+supervisor's operations context, so shutdown cancels it and waits for it;
+what it has seen is stored per task (`github_seen`) so restarts do not repeat
+events, and changes are recorded as `github_events` in the attention queue.
+
 Introduce packages when there is implemented ownership, not by generating the
 entire proposed package tree now.
 
@@ -48,6 +69,30 @@ approval, check, review, checkpoint, preset, routine, and routine run are distin
 A provider change starts a distinct session with explicit context handoff. Multiple
 chats may share a workspace, but initially only one managed mutating turn may run
 there at once. External editors/processes remain outside this coordination.
+
+### Sessions and chats
+
+A session row is one chat: a conversation with one provider and its own
+thread, settings and turns. A task has any number of chats (the `sessions`
+table no longer has `UNIQUE (task_id)`; the migration keeps every id, so an
+existing session became its task's first chat; migrations now run with
+foreign keys off, as SQLite requires to rebuild a referenced table, and are
+checked with `foreign_key_check` before each commits). One chat per task is current
+(`selected`, else the first); APIs and commands that name only a task, such as
+`turn.start`, `session.follow`, `task.settings` and the queue, address it, and
+`chat` parameters address another. `agent.Manager` keeps sessions by chat id
+and enforces the single-writer rule: a task's chats share its worktree, so a
+turn starts only while no chat of the task runs one, and stop, steer, notes
+and approvals act on that one running turn. Read-only turns that could run
+alongside are not distinguished yet.
+
+A fork is a new chat recording its parent chat and event. At the parent's
+latest event, a provider implementing `agent.Forker` copies the thread itself
+at the fork's first turn (`agent.ForkRun.BeginFork`): Codex `thread/fork`,
+Claude Code `--resume --fork-session`, Ollama a copy of Suki's history file.
+Otherwise the parent's user and agent messages up to the event are replayed
+as text before the first prompt. The fork's label and first-turn notice say
+which, and a native fork that fails ends the turn rather than starting over.
 
 ## Provider strategy
 
@@ -78,6 +123,11 @@ history in the state directory.
 Capabilities are reported per runtime/model: resume, native fork, live steering,
 planning, effort, personalities, image input, usage, MCP, and sandbox enforcement.
 Unsupported settings are rejected or explained, never silently simulated.
+Plan mode and personality profiles reach a provider as `agent.TurnOptions`
+(`Manager.StartWith`); the supervisor resolves them from the task's plan and
+personality setting, and a provider that cannot take them fails the turn.
+Providers report the repository instruction files they use
+(`agent.InstructionReporter`) by their own precedence rules.
 
 ## Concurrency and events
 

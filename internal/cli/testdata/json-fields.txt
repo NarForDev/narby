@@ -1,23 +1,46 @@
 roadmap.Feature: id name delivery description status
 runtimecheck.Check: name installed path
 store.Approval: id task_id task_title turn_id kind detail cwd reason state created_at
+store.ChatInfo: id task_id provider thread_id model effort personality current created_at forked_from fork_seq fork_native turns running active_at
 store.Check: id repo_id name argv timeout_ms
 store.CheckRun: id check_id check_name task_id state exit_code output fingerprint started_at duration_ms
 store.Event: seq task_id turn_id type at data
+store.GitHubEvent: id task_id kind summary url at seen
+store.Personality: name instructions created_at
+store.Plan: task_id state text id started_at approved_at
 store.Queued: id task_id text
 store.SearchHit: seq task_id task_title project_id project_name provider turn_id type at snippet
+store.Session: id task_id provider thread_id model effort personality current created_at forked_from fork_seq fork_native
 store.Snippet: name body created_at
+store.Todo: id task_id text blocking done_at created_at
 store.UsageSummary: task_id task_title provider auth plan turns input_tokens cached_input_tokens output_tokens session_cost_usd last_at
+supervisor.BranchStatus: task task_branch branch head staged staged.path staged.status unstaged unstaged.path unstaged.status untracked conflicted operation
+supervisor.CIStatus: task branch head repo state reason pr pr.number pr.url pr.state pr.head checks checks.name checks.workflow checks.state checks.link note
 supervisor.CheckStatus: id repo_id name argv timeout_ms run run.id run.check_id run.check_name run.task_id run.state run.exit_code run.output run.fingerprint run.started_at run.duration_ms stale
 supervisor.ClaudeStatus: anthropic_api_key_set anthropic_auth_token_set cloud_provider_set
 supervisor.CodexLoginStart: status status.version status.signed_in status.account status.account.type status.account.email status.account.plan status.rate_limits status.rate_limits.id status.rate_limits.name status.rate_limits.windows status.rate_limits.windows.used_percent status.rate_limits.windows.window_minutes status.rate_limits.windows.resets_at status.rate_limits_error login login.id login.auth_url login.verification_url login.user_code
 supervisor.CodexStatus: version signed_in account account.type account.email account.plan rate_limits rate_limits.id rate_limits.name rate_limits.windows rate_limits.windows.used_percent rate_limits.windows.window_minutes rate_limits.windows.resets_at rate_limits_error
+supervisor.CommitResult: task branch commit files files.path files.status notice
+supervisor.GitHubStatus: installed path repo auth auth.host auth.signed_in auth.login auth.detail detail
+supervisor.MergePlan: task branch head repo pr pr.number pr.url pr.state pr.draft pr.mergeable pr.merge_state pr.review_decision pr.head pr.base ci ci.task ci.branch ci.head ci.repo ci.state ci.reason ci.pr ci.pr.number ci.pr.url ci.pr.state ci.pr.head ci.checks ci.checks.name ci.checks.workflow ci.checks.state ci.checks.link ci.note todos todos.id todos.task_id todos.text todos.blocking todos.done_at todos.created_at refusals notes method auto delete_branch requested output
+supervisor.PRFeedback: task repo number url comments comments.id comments.author comments.body comments.url comments.created_at reviews reviews.id reviews.author reviews.body reviews.state reviews.url reviews.submitted_at threads threads.resolved threads.outdated threads.path threads.line threads.comments threads.comments.id threads.comments.author threads.comments.body threads.comments.url threads.comments.created_at
+supervisor.PRFix: task pr failing_checks threads reviews prompt turn turn.turn_id turn.after turn.queued turn.queued.id turn.queued.task_id turn.queued.text log_unavailable
+supervisor.PRPlan: task repo branch base head title body draft commits uncommitted created number url
+supervisor.PRReply: task pr comment kind in_reply_to in_reply_to.id in_reply_to.author in_reply_to.body in_reply_to.url in_reply_to.created_at body posted url
+supervisor.PollResult: repo pulls_read events rate_limited resume_at
 supervisor.ProjectView: id name root created_at missing
 supervisor.ProviderModels: provider listed models models.id models.name models.default models.efforts models.default_effort models.personalities error
+supervisor.PushPlan: task remote branch head remote_head ahead behind commits commits.commit commits.subject force pushed
 supervisor.RepoConfig: repo shared_path shared_found local_path local_found env env.name env.value env.source
+supervisor.RestackResult: task updated updated.task updated.branch updated.base updated.base_commit updated.before updated.after updated.result skipped stopped stopped.task stopped.reason
+supervisor.RetargetPlan: task parent parent_pr pr pr_base new_base new_parent retargeted edited_pr_base
+supervisor.StackView: task entries entries.task entries.title entries.parent entries.depth entries.branch entries.behind
 supervisor.Status: pid version protocol started_at uptime_seconds state_dir goroutines heap_bytes last_crash operations_in_progress
 supervisor.Stopped: task state
 supervisor.TaskDiff: task branch base from to files files.path files.added files.deleted files.binary patch truncated
+supervisor.TaskInstructions: task worktree provider files files.path files.bytes files.loaded_by files.truncated files.changed files.error notes
 supervisor.TaskSettings: task provider model effort personality
-supervisor.TaskView: id project_id project_name project_root title slug state created_at updated_at archived_at description priority labels depends_on workspace workspace.id workspace.task_id workspace.path workspace.branch workspace.base_commit workspace.state workspace.error workspace_missing goal goal.objective goal.criteria goal.criteria.text goal.criteria.met progress progress.at progress.note running queued blockers settings settings.task settings.provider settings.model settings.effort settings.personality
+supervisor.TaskView: id project_id project_name project_root title slug state created_at updated_at archived_at description priority labels depends_on workspace workspace.id workspace.task_id workspace.path workspace.branch workspace.base_commit workspace.state workspace.error workspace_missing goal goal.objective goal.criteria goal.criteria.text goal.criteria.met progress progress.at progress.note running queued blockers settings settings.task settings.provider settings.model settings.effort settings.personality source source.kind source.number source.url source.title source.body source.head_ref source.start_ref source.base_ref source.context_sent source.from_fork
 supervisor.TurnStart: turn_id after queued queued.id queued.task_id queued.text
+supervisor.UpdateResult: task branch base base_commit before after result
+supervisor.WatchStatus: repo name interval_seconds last_poll next_poll last_error last_events

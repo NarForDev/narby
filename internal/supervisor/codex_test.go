@@ -11,11 +11,13 @@ import (
 	"github.com/NarForDev/suki/internal/agent"
 	"github.com/NarForDev/suki/internal/codex"
 	"github.com/NarForDev/suki/internal/codex/codextest"
+	"github.com/NarForDev/suki/internal/github/ghtest"
 	"github.com/NarForDev/suki/internal/store"
 )
 
 func TestMain(m *testing.M) {
 	codextest.Main()
+	ghtest.Main()
 	os.Exit(m.Run())
 }
 

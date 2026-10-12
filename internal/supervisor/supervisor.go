@@ -48,6 +48,8 @@ type Config struct {
 	// Ollama is the Ollama server's URL; "" means OLLAMA_HOST or
 	// ollama.DefaultHost. Tests substitute a fake.
 	Ollama string
+	// GH is the GitHub CLI executable; "" means gh on PATH.
+	GH string
 	// Providers, if not nil, replaces Codex, Claude and Ollama; the first is
 	// the default. Tests substitute fakes.
 	Providers []agent.Provider
@@ -128,6 +130,13 @@ type supervisor struct {
 
 	// queueMu orders queuing a message with starting the next queued one.
 	queueMu sync.Mutex
+
+	watch watcher // GitHub polling loops
+
+	// planMu guards planTurns: the turn given each task's approved plan
+	// (task id → turn id), until it ends.
+	planMu    sync.Mutex
+	planTurns map[int64]int64
 }
 
 // Run serves until ctx is cancelled, a client requests shutdown, or no client
@@ -173,7 +182,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	} else if n > 0 {
 		log.Printf("marked %d interrupted turn(s) as lost", n)
 	}
-	s := &supervisor{cfg: cfg, store: db, ws: ws, startedAt: time.Now(), stop: make(chan struct{}), ops: ops}
+	s := &supervisor{cfg: cfg, store: db, ws: ws, startedAt: time.Now(), stop: make(chan struct{}), ops: ops, planTurns: map[int64]int64{}}
 	s.agents = agent.New(agent.Config{Store: db, Providers: providers(cfg), Ops: ops, Track: s.track, Ended: s.turnEnded})
 	s.handlers = s.taskHandlers()
 	maps.Copy(s.handlers, s.codexHandlers())
@@ -192,6 +201,19 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	maps.Copy(s.handlers, s.usageHandlers())
 	maps.Copy(s.handlers, s.settingsHandlers())
 	maps.Copy(s.handlers, s.presetHandlers())
+	maps.Copy(s.handlers, s.commentHandlers())
+	maps.Copy(s.handlers, s.agentReviewHandlers())
+	maps.Copy(s.handlers, s.planHandlers())
+	maps.Copy(s.handlers, s.personalityHandlers())
+	maps.Copy(s.handlers, s.instructionHandlers())
+	maps.Copy(s.handlers, s.chatHandlers())
+	maps.Copy(s.handlers, s.branchHandlers())
+	maps.Copy(s.handlers, s.githubHandlers())
+	maps.Copy(s.handlers, s.prHandlers())
+	maps.Copy(s.handlers, s.todoHandlers())
+	maps.Copy(s.handlers, s.mergeHandlers())
+	maps.Copy(s.handlers, s.stackHandlers())
+	maps.Copy(s.handlers, s.watchHandlers())
 	runID, err := db.StartRun(os.Getpid(), cfg.Version, s.startedAt)
 	if err != nil {
 		return err
@@ -225,9 +247,11 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		}
 	}()
 	log.Printf("supervisor %s (pid %d) serving %s", cfg.Version, os.Getpid(), socketPath(cfg.Dir))
+	s.startWatches()
 
 	err = s.wait(ctx, server, served)
 	cancelOps()
+	s.waitWatches()  // polling loops end with ops
 	s.agents.Close() // running turns end, closing their followers' streams; no new ones start
 	server.Close(5 * time.Second)
 	<-reconciled
