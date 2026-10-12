@@ -53,9 +53,10 @@ func (p codexProvider) Models(ctx context.Context) ([]Model, error) {
 }
 
 type codexRun struct {
-	h   Handler
-	srv *codex.Server
-	cwd string
+	h        Handler
+	srv      *codex.Server
+	cwd      string
+	readOnly bool // see OpenReadOnly
 
 	mu     sync.Mutex
 	thread string
@@ -99,7 +100,11 @@ func (r *codexRun) Begin(ctx context.Context, thread, prompt string, settings Se
 		return "", errors.New("codex does not offer personalities; clear the personality setting")
 	}
 	policy := codex.Policy{Sandbox: "workspace-write", Approval: "on-request"}
-	if runtime.GOOS == "windows" {
+	if r.readOnly {
+		// Codex's read-only sandbox, asking before almost every command;
+		// a review refuses each request.
+		policy = codex.Policy{Sandbox: "read-only", Approval: "untrusted"}
+	} else if runtime.GOOS == "windows" {
 		status, err := r.srv.SandboxReadiness(ctx)
 		if err != nil || status != "ready" {
 			if err != nil {

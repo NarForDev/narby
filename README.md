@@ -75,6 +75,11 @@ suki diff 1 --commit HEAD             # one commit's changes; or --range main..H
 suki diff 1 --worktree                # uncommitted changes only
 suki review mark 1 fix.go             # record that you reviewed fix.go as it is now
 suki review status 1                  # reviewed, changed since review, or unreviewed
+suki comment add 1 --file fix.go --line 10-12 "handle the timeout"  # --rev base|<commit>; text - reads stdin
+suki comment list 1                   # marks comments whose lines have changed as outdated
+suki comment send 1                   # every unsent comment, with file, lines and revision, in one message
+suki review agent 1                   # the task's provider reviews the diff read-only, in its own conversation
+suki review agents 1                  # past agent reviews, stale once the worktree changes; review findings <id>
 suki approvals                        # requests waiting for an answer
 suki approve 3                        # allow; or: suki deny 3 [--cancel-turn]
 suki search "login timeout"           # every conversation, newest first; --task, --repo, --since 7d

@@ -14,9 +14,10 @@ import (
 func reviewCommand(version string) *cobra.Command {
 	review := &cobra.Command{
 		Use:   "review",
-		Short: "Track which of a task's changed files you have reviewed",
+		Short: "Track which of a task's changed files you have reviewed, and have an agent review them",
 		Long: "Marking a file records its current content. If the file changes afterwards, by the\n" +
-			"agent or anyone else, it shows as changed until you mark it again.",
+			"agent or anyone else, it shows as changed until you mark it again. `review agent`\n" +
+			"has the task's provider review the changes read-only.",
 		Args: cobra.NoArgs,
 	}
 	review.AddCommand(
@@ -39,6 +40,7 @@ func reviewCommand(version string) *cobra.Command {
 			print: printReview,
 		}.build(version),
 	)
+	review.AddCommand(agentReviewCommands(version)...)
 	return review
 }
 
