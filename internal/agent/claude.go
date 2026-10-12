@@ -59,9 +59,10 @@ func (p claudeProvider) Open(_ context.Context, cwd string, h Handler) (Run, err
 // claudeRun never calls the Handler while holding mu: Answer takes mu with
 // the session locked.
 type claudeRun struct {
-	command []string
-	cwd     string
-	h       Handler
+	command  []string
+	cwd      string
+	h        Handler
+	readOnly bool // see OpenReadOnly
 
 	mu        sync.Mutex
 	proc      *claude.Process
@@ -95,8 +96,12 @@ func (r *claudeRun) start() error {
 		r.mu.Unlock()
 		return errors.New("the turn was stopped")
 	}
-	p, err := claude.Start(claude.Options{Command: r.command, Cwd: r.cwd, Resume: r.resume,
-		Model: r.settings.Model, Effort: r.settings.Effort, Message: r.onMessage, Approve: r.approve})
+	opts := claude.Options{Command: r.command, Cwd: r.cwd, Resume: r.resume,
+		Model: r.settings.Model, Effort: r.settings.Effort, Message: r.onMessage, Approve: r.approve}
+	if r.readOnly {
+		opts.PermissionMode = "plan" // Claude Code's read-only mode
+	}
+	p, err := claude.Start(opts)
 	if err != nil {
 		r.mu.Unlock()
 		return fmt.Errorf("start claude: %w", err)

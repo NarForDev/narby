@@ -32,6 +32,12 @@ arguments (no shell, so no pipes or globs) in the worktree once the user approve
 it, and returns its exit code and output. Work in small steps and say briefly what
 you changed.`
 
+// ollamaReadOnlyPrompt replaces ollamaSystemPrompt in a read-only turn.
+const ollamaReadOnlyPrompt = `You are reviewing code in a git worktree through tools, without changing anything.
+Paths are relative to the worktree's root; you cannot reach outside it or into .git.
+read_file returns a file's text; list_dir lists a directory's entries. You cannot
+write files or run commands.`
+
 // Ollama runs turns against the Ollama server at host (ollama.Host() if "")
 // with Suki's own tool loop. Ollama keeps no conversations, so each thread's
 // messages are kept in dir, one bounded JSON file per thread.
@@ -108,6 +114,8 @@ type ollamaRun struct {
 	h      Handler
 	ctx    context.Context // ends when the turn is interrupted or closed
 	cancel context.CancelFunc
+	// readOnly offers the model only read_file and list_dir; see OpenReadOnly.
+	readOnly bool
 
 	exited chan struct{} // closed when the loop returns
 
@@ -241,8 +249,12 @@ func (r *ollamaRun) converse(thread, model string, msgs []ollama.Message, prompt
 	tag := randomHex(4)
 	for round := 0; round < ollamaMaxRounds; round++ {
 		id := fmt.Sprintf("ollama-%s-%d", tag, round)
-		req := ollama.ChatRequest{Model: model, Tools: ollamaTools,
-			Messages: append([]ollama.Message{{Role: "system", Content: ollamaSystemPrompt}}, msgs...)}
+		tools, system := ollamaTools, ollamaSystemPrompt
+		if r.readOnly {
+			tools, system = ollamaReadTools, ollamaReadOnlyPrompt
+		}
+		req := ollama.ChatRequest{Model: model, Tools: tools,
+			Messages: append([]ollama.Message{{Role: "system", Content: system}}, msgs...)}
 		reply, err := r.client.Chat(r.ctx, req, func(text string) { r.h.Delta(id, text) })
 		if err != nil {
 			return r.stopped(err)

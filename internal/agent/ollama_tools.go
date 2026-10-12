@@ -44,6 +44,9 @@ var ollamaTools = []ollama.Tool{
 		`{"type":"object","required":["argv"],"properties":{"argv":{"type":"array","items":{"type":"string"},"description":"The program and its arguments, such as [\"go\",\"test\",\"./...\"]"},"reason":{"type":"string","description":"Why it should run, shown to the user"}}}`),
 }
 
+// ollamaReadTools are the tools of a read-only turn: read_file and list_dir.
+var ollamaReadTools = ollamaTools[:2:2]
+
 func tool(name, description, parameters string) ollama.Tool {
 	return ollama.Tool{Type: "function", Function: ollama.Function{Name: name, Description: description, Parameters: json.RawMessage(parameters)}}
 }
@@ -77,9 +80,13 @@ func (r *ollamaRun) call(id string, f ollama.FunctionCall) (result string, cance
 	case "list_dir":
 		r.h.Event("item", map[string]string{"item_type": "list_dir", "detail": in.Path})
 		return r.listDir(in.Path), false
-	case "write_file":
-		return r.writeFile(id, in), false
-	case "run_command":
+	case "write_file", "run_command":
+		if r.readOnly {
+			return "error: " + errReadOnly.Error(), false
+		}
+		if f.Name == "write_file" {
+			return r.writeFile(id, in), false
+		}
 		return r.runCommand(id, in)
 	}
 	return fmt.Sprintf("error: there is no tool %q; use read_file, list_dir, write_file or run_command", f.Name), false

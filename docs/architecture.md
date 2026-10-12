@@ -11,7 +11,11 @@ repositories, stores tasks and goals, and creates and removes task worktrees by
 running git. It starts `codex app-server` for the Codex sign-in and for each
 agent turn, which runs in the task's worktree; events are stored and streamed to
 clients, and approval requests wait for the user. It shows a task's diff against
-its base commit and runs each repository's checks in task worktrees. See the [Phase 1](phase-1-design.md),
+its base commit and runs each repository's checks in task worktrees. Line
+comments record the revision and text they refer to and are sent to the
+agent as one message; agent reviews run the task's provider read-only on a
+diff snapshot (base commit plus worktree fingerprint) and go stale when the
+worktree changes. See the [Phase 1](phase-1-design.md),
 [Phase 2](phase-2-design.md) and [Phase 3](phase-3-design.md) designs.
 
 ## Target design

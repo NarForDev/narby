@@ -195,6 +195,36 @@ var migrations = []string{
 		personality TEXT    NOT NULL DEFAULT '',
 		description TEXT    NOT NULL DEFAULT ''
 	);`,
+	`CREATE TABLE comments (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT, -- users type these ids: never reuse
+		task_id    INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+		path       TEXT    NOT NULL, -- relative to the worktree, slash-separated
+		line_start INTEGER NOT NULL,
+		line_end   INTEGER NOT NULL,
+		commit_id  TEXT    NOT NULL, -- the commit the lines are from, or the worktree's HEAD then
+		worktree   INTEGER NOT NULL, -- 1 if the lines are from the working tree on top of commit_id
+		blob       TEXT    NOT NULL, -- the file's blob ID there
+		lines      TEXT    NOT NULL, -- the lines commented on, as they were there
+		body       TEXT    NOT NULL,
+		created_at INTEGER NOT NULL,
+		sent_at    INTEGER -- NULL until sent to the agent
+	);
+	CREATE INDEX comments_by_task ON comments(task_id, id);`,
+	`CREATE TABLE agent_reviews (
+		id          INTEGER PRIMARY KEY AUTOINCREMENT, -- users type these ids: never reuse
+		task_id     INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+		provider    TEXT    NOT NULL,
+		model       TEXT    NOT NULL DEFAULT '', -- '' is the provider's default
+		base        TEXT    NOT NULL, -- the commit the reviewed diff starts from
+		head        TEXT    NOT NULL, -- the worktree's HEAD when it was reviewed
+		fingerprint TEXT    NOT NULL, -- the worktree content reviewed; see git.Fingerprint
+		state       TEXT    NOT NULL CHECK (state IN ('completed', 'failed', 'interrupted')),
+		findings    TEXT    NOT NULL,
+		error       TEXT    NOT NULL DEFAULT '',
+		started_at  INTEGER NOT NULL,
+		duration_ms INTEGER NOT NULL
+	);
+	CREATE INDEX agent_reviews_by_task ON agent_reviews(task_id, id);`,
 }
 
 type Store struct {

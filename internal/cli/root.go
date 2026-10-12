@@ -59,6 +59,7 @@ func newRoot(version string) *cobra.Command {
 	root.AddCommand(scriptsCommand(version), runCommand(version))
 	root.AddCommand(usageCommand(version), claudeCommand(version))
 	root.AddCommand(modelsCommand(version))
+	root.AddCommand(commentCommand(version))
 	return root
 }
 

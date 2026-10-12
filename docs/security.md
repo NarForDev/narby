@@ -60,7 +60,18 @@ keeps it).
 external diff tools, textconv and fsmonitor, so files the agent writes cannot
 change what the diff shows or run programs. Every git command Suki runs
 disables fsmonitor, so a `core.fsmonitor` planted in a worktree's config does
-not make Suki run a program (repository hooks still run, as above). `chat --attach` reads only text files inside the task's worktree, after resolving
+not make Suki run a program (repository hooks still run, as above).
+`suki review agent` runs the task's provider read-only in a conversation of
+its own: Codex with its `read-only` sandbox and the `untrusted` approval
+policy, Claude Code with `--permission-mode plan`, Ollama offered only
+`read_file` and `list_dir` (a write or command it asks for anyway is
+refused). Every approval such a review asks for is refused without asking
+the user, so it can only do what the provider allows without asking. Codex
+and Claude Code keep the review's conversation in their own history; Suki
+deletes Ollama's. `suki comment` reads the commented lines through `os.Root`
+(the worktree) or `git cat-file` (a commit), refusing paths into `.git` or
+outside the worktree, and comment text reaches the agent only inside the
+message, never as a command argument. `chat --attach` reads only text files inside the task's worktree, after resolving
 symbolic links; a link swapped during the read is not prevented. Agent text, diffs and check output
 are shown with terminal control and bidirectional override characters removed
 or made visible. `doctor`

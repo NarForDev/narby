@@ -368,7 +368,7 @@
     "name": "Inline comments → agent",
     "delivery": "Native",
     "description": "Select a diff line/hunk, add feedback, and send it with file and revision context.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 54,
@@ -382,7 +382,7 @@
     "name": "Agent code review",
     "delivery": "Conditional",
     "description": "Review a fixed diff snapshot through the selected provider using read-oriented permissions.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 56,
