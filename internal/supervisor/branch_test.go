@@ -228,3 +228,30 @@ func TestUpdateNeedsABaseForATaskStartedFromACommit(t *testing.T) {
 	}
 	must(t, call(t, dir, "git.update", updateParams{Task: task.ID, Base: "main"}, nil))
 }
+
+func TestPushSendsABranchMovedOntoCommitsPushedElsewhere(t *testing.T) {
+	dir := stateDir(t)
+	startServing(t, dir)
+	repo, bare := newGitHubRepo(t)
+	task := startedTask(t, dir, repo)
+	wt, branch := task.Workspace.Path, task.Workspace.Branch
+	var plan PushPlan
+	must(t, call(t, dir, "git.push", pushParams{Task: task.ID}, &plan))
+
+	// main moves on and is pushed; the task branch fast-forwards onto it, so
+	// it has no commit that origin lacks, yet origin's copy of it is behind.
+	must(t, os.WriteFile(filepath.Join(repo, "next.txt"), []byte("next\n"), 0o600))
+	gitIn(t, repo, "add", "next.txt")
+	gitIn(t, repo, "commit", "-q", "-m", "next")
+	gitIn(t, repo, "push", "-q", "origin", "main")
+	gitIn(t, wt, "merge", "-q", "--ff-only", "main")
+
+	plan = PushPlan{}
+	must(t, call(t, dir, "git.push", pushParams{Task: task.ID}, &plan))
+	if !plan.Pushed {
+		t.Fatalf("push: %+v", plan)
+	}
+	if got, want := gitIn(t, bare, "rev-parse", "refs/heads/"+branch), gitIn(t, wt, "rev-parse", "HEAD"); got != want {
+		t.Fatalf("origin's %s = %s, want %s", branch, got, want)
+	}
+}

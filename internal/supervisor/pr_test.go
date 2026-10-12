@@ -298,3 +298,17 @@ func TestFixPromptRemovesItsMarkerFromTheText(t *testing.T) {
 		t.Fatalf("a huge prompt is %d bytes", len(huge))
 	}
 }
+
+func TestTailBytesKeepsLinesBeforeAnInvalidByte(t *testing.T) {
+	log := strings.Repeat("early line\n", 50) + "kept one\nbad \xff byte\nkept two\n"
+	got := tailBytes(log, 40)
+	for _, want := range []string{"kept one", "bad \xff byte", "kept two"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("tailBytes dropped %q:\n%q", want, got)
+		}
+	}
+	// A cut through a rune drops only that rune's remaining bytes.
+	if got := tailBytes("aaaa\u00e9bc", 3); got != "[earlier lines omitted]\nbc" {
+		t.Fatalf("tailBytes = %q", got)
+	}
+}

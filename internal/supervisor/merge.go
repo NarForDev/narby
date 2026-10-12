@@ -152,6 +152,8 @@ func (s *supervisor) mergeTask(p mergeParams) (any, error) {
 	case p.ExpectBase != "" && p.ExpectBase != m.BaseRefName:
 		return nil, ipc.Errorf("conflict", "pull request #%d's base is now %s, not %s as previewed; run the merge again",
 			m.Number, transcript.Clean(m.BaseRefName), transcript.Clean(p.ExpectBase))
+	case m.HeadRefOid == "": // --match-head-commit needs it
+		return nil, ipc.Errorf("github", "GitHub did not report pull request #%d's head commit; run the merge again", m.Number)
 	case p.ExpectHead != "" && p.ExpectHead != m.HeadRefOid:
 		return nil, ipc.Errorf("conflict", "pull request #%d's head moved to %s since the preview; run the merge again", m.Number, short(m.HeadRefOid))
 	}

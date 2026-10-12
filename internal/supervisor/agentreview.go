@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/NarForDev/suki/internal/agent"
 	"github.com/NarForDev/suki/internal/git"
@@ -145,7 +146,11 @@ func (s *supervisor) reviewSnapshot(w store.Workspace) (store.AgentReview, strin
 		for _, f := range d.Files {
 			files = append(files, f.Path)
 		}
-		patch = patch[:min(len(patch), maxReviewPatch)] +
+		n := min(len(patch), maxReviewPatch)
+		for n > 0 && n < len(patch) && !utf8.RuneStart(patch[n]) {
+			n-- // do not split a character
+		}
+		patch = patch[:n] +
 			"\n[The diff was cut here. Every changed file: " + strings.Join(files, ", ") + "]\n"
 	}
 	return rec, patch, nil

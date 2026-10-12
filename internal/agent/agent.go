@@ -49,8 +49,9 @@ type Config struct {
 	// Track counts a running turn as an operation in progress.
 	Track func() (release func())
 	// Ended, if set, is called after each turn ends and is torn down, with
-	// how it ended. The supervisor starts queued messages from it.
-	Ended func(taskID int64, state string)
+	// the turn's id and how it ended. The supervisor starts queued messages
+	// from it.
+	Ended func(taskID, turnID int64, state string)
 }
 
 // Manager owns every task's sessions (its chats). A task's chats share its
@@ -495,7 +496,7 @@ func (s *session) finish(t *turn, state, message string) {
 	t.release()
 	close(t.done) // after teardown: Stop returns once the turn is over
 	if s.m.cfg.Ended != nil {
-		s.m.cfg.Ended(s.taskID, state)
+		s.m.cfg.Ended(s.taskID, t.id, state)
 	}
 	s.m.wg.Done()
 }

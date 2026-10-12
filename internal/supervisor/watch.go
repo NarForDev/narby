@@ -185,6 +185,10 @@ func (s *supervisor) startWatch(w store.GitHubWatch) {
 	if s.watch.loops == nil {
 		s.watch.loops = map[int64]*watchLoop{}
 	}
+	// Replacing under the same lock: two starts at once leave one loop.
+	if old := s.watch.loops[w.ProjectID]; old != nil {
+		old.cancel()
+	}
 	s.watch.loops[w.ProjectID] = loop
 	s.watch.wg.Add(1)
 	s.watch.mu.Unlock()
@@ -220,8 +224,13 @@ func (s *supervisor) runWatch(ctx context.Context, loop *watchLoop, w store.GitH
 		if ctx.Err() != nil {
 			return
 		}
-		if errors.Is(err, store.ErrNotFound) {
-			return // the repository was removed
+		if errors.Is(err, store.ErrNotFound) { // the repository was removed
+			s.watch.mu.Lock()
+			if s.watch.loops[w.ProjectID] == loop {
+				delete(s.watch.loops, w.ProjectID)
+			}
+			s.watch.mu.Unlock()
+			return
 		}
 		now := time.Now()
 		if err != nil {

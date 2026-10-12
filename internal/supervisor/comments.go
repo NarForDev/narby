@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -251,6 +252,9 @@ func (s *supervisor) sendComments(p commentSendParams) (any, error) {
 			c, ok := byID[id]
 			if !ok {
 				return nil, ipc.Errorf("not_found", "task %d has no unsent comment %d", p.Task, id)
+			}
+			if slices.ContainsFunc(chosen, func(o store.Comment) bool { return o.ID == id }) {
+				continue // named twice: sent once
 			}
 			chosen = append(chosen, c)
 		}

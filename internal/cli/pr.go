@@ -49,7 +49,7 @@ func prCreateCommand(version string) *cobra.Command {
 				if err := callSupervisor(cmd, version, quickTimeout, "git.push", pushParams, &plan); err != nil {
 					return err
 				}
-				if plan.Ahead > 0 || plan.RemoteHead == "" {
+				if plan.RemoteHead != plan.Head {
 					if !asJSON {
 						printPushPlan(out, plan, false)
 					}

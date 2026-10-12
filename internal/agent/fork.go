@@ -2,6 +2,7 @@ package agent
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -54,13 +55,42 @@ func (m *Manager) Fork(taskID, from, at int64) (store.Session, error) {
 	if f, ok := parent.agent.(Forker); ok && f.NativeFork() && at == last && thread != "" {
 		fork.Native, fork.Thread = true, thread
 	} else {
-		earlier := ""
-		if !parent.fork.Native {
-			earlier = parent.fork.Replay // the conversation it was given
+		earlier, err := m.inherited(taskID, parent.fork)
+		if err != nil {
+			return store.Session{}, err
 		}
 		fork.Replay = replay(earlier, events)
 	}
 	return m.cfg.Store.AddChat(taskID, parent.agent.Name(), settings, fork, time.Now())
+}
+
+// inherited is the conversation a chat forked as f held before its own
+// events, as replay text: the replay it was given, or for a native fork
+// the conversation of the chat it copied, up to the event it copied. A
+// copied chat that is gone leaves nothing to replay.
+func (m *Manager) inherited(taskID int64, f store.Fork) (string, error) {
+	if !f.Native {
+		return f.Replay, nil
+	}
+	if f.From == 0 {
+		return "", nil
+	}
+	src, err := m.cfg.Store.Chat(taskID, f.From)
+	if errors.Is(err, store.ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	earlier, err := m.inherited(taskID, src.Fork)
+	if err != nil {
+		return "", err
+	}
+	events, err := m.cfg.Store.EventsThrough(src.ID, f.Seq)
+	if err != nil {
+		return "", err
+	}
+	return replay(earlier, events), nil
 }
 
 // replayed is one message of a replayed conversation. Each is written as

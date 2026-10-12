@@ -132,6 +132,11 @@ type supervisor struct {
 	queueMu sync.Mutex
 
 	watch watcher // GitHub polling loops
+
+	// planMu guards planTurns: the turn given each task's approved plan
+	// (task id → turn id), until it ends.
+	planMu    sync.Mutex
+	planTurns map[int64]int64
 }
 
 // Run serves until ctx is cancelled, a client requests shutdown, or no client
@@ -177,7 +182,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	} else if n > 0 {
 		log.Printf("marked %d interrupted turn(s) as lost", n)
 	}
-	s := &supervisor{cfg: cfg, store: db, ws: ws, startedAt: time.Now(), stop: make(chan struct{}), ops: ops}
+	s := &supervisor{cfg: cfg, store: db, ws: ws, startedAt: time.Now(), stop: make(chan struct{}), ops: ops, planTurns: map[int64]int64{}}
 	s.agents = agent.New(agent.Config{Store: db, Providers: providers(cfg), Ops: ops, Track: s.track, Ended: s.turnEnded})
 	s.handlers = s.taskHandlers()
 	maps.Copy(s.handlers, s.codexHandlers())

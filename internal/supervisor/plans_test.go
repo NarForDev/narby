@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/NarForDev/suki/internal/codex/codextest"
 	"github.com/NarForDev/suki/internal/git"
@@ -102,19 +103,29 @@ func TestPlanModeProposesThenApprovedPlanIsCarriedOut(t *testing.T) {
 	if plan.State != "approved" || plan.ApprovedAt == nil || plan.Text != "Hello from fake codex." {
 		t.Fatalf("approved: %+v", plan)
 	}
-	must(t, call(t, dir, "turn.start", turnStartParams{Task: id, Text: "go ahead"}, nil))
-	if out := latestTurn(t, dir, id); !strings.Contains(out, "turn.completed") {
-		t.Fatalf("work turn: %s", out)
+	workTurn := func(text string) {
+		t.Helper()
+		must(t, call(t, dir, "turn.start", turnStartParams{Task: id, Text: text}, nil))
+		if out := latestTurn(t, dir, id); !strings.Contains(out, "turn.completed") {
+			t.Fatalf("work turn: %s", out)
+		}
+		asked := lastTurnStart(t, log)
+		got := asked["input"].([]any)[0].(map[string]any)["text"].(string)
+		if asked["approvalPolicy"] != "on-request" || !strings.Contains(got, "approved this plan") ||
+			!strings.Contains(got, "Hello from fake codex.") || !strings.HasSuffix(got, text) {
+			t.Fatalf("work turn/start: %v", asked)
+		}
 	}
-	asked := lastTurnStart(t, log)
-	text := asked["input"].([]any)[0].(map[string]any)["text"].(string)
-	if asked["approvalPolicy"] != "on-request" || !strings.Contains(text, "approved this plan") ||
-		!strings.Contains(text, "Hello from fake codex.") || !strings.HasSuffix(text, "go ahead") {
-		t.Fatalf("work turn/start: %v", asked)
-	}
-	must(t, call(t, dir, "plan.show", taskParams{Task: id}, &plan))
-	if plan.State != "done" {
-		t.Fatalf("after the work turn: %+v", plan)
+	// A work turn that fails leaves the plan approved, so the next is given it too.
+	workTurn("go ahead, but fail")
+	workTurn("go ahead")
+	// The plan is recorded as given once the turn has ended and been torn down.
+	deadline := time.Now().Add(5 * time.Second)
+	for must(t, call(t, dir, "plan.show", taskParams{Task: id}, &plan)); plan.State != "done"; must(t, call(t, dir, "plan.show", taskParams{Task: id}, &plan)) {
+		if time.Now().After(deadline) {
+			t.Fatalf("after the work turn: %+v", plan)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 	if err := approve(read, nil); errCode(err) != "conflict" {
 		t.Fatalf("approved twice: %v", err)

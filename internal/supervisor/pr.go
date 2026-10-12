@@ -312,21 +312,26 @@ func prBody(plan *PRPlan, commits []git.LogEntry, files []git.FileStat, checks [
 	return b.String()
 }
 
-// taskPullRequest is the pull request for the task: the one recorded when
-// Suki created it, else the latest one for its branch (which is then
-// recorded), else the one the task started from.
+// taskPullRequest is the pull request for the task: the latest one for its
+// branch if it is newer than the one recorded (it is then recorded), else
+// the recorded one, else the one the task started from.
 func (s *supervisor) taskPullRequest(task store.Task, w store.Workspace, repo github.Repo) (int, error) {
-	if pr, ok, err := s.store.TaskPull(task.ID); err != nil || ok {
-		return pr.Number, err
+	recorded, haveRecorded, err := s.store.TaskPull(task.ID)
+	if err != nil {
+		return 0, err
 	}
 	pr, found, err := s.gh().PullRequestForBranch(s.ops, repo, w.Branch)
 	if err != nil {
 		return 0, githubError(err)
 	}
 	// A fork can open a pull request from a branch of the same name: only
-	// one from the repository itself is the task's.
-	if found && !pr.IsCrossRepository {
+	// one from the repository itself is the task's. A pull request opened
+	// after the recorded one (which was closed) replaces it.
+	if found && !pr.IsCrossRepository && (!haveRecorded || pr.Number > recorded.Number) {
 		return pr.Number, s.store.SetTaskPull(task.ID, store.TaskPull{Number: pr.Number, URL: pr.URL, CreatedAt: time.Now()})
+	}
+	if haveRecorded {
+		return recorded.Number, nil
 	}
 	if src, ok, err := s.store.TaskSource(task.ID); err != nil {
 		return 0, err
@@ -581,7 +586,9 @@ func tailBytes(s string, n int) string {
 	if i := strings.IndexByte(s, '\n'); i >= 0 && i < len(s)-1 {
 		s = s[i+1:]
 	}
-	for !utf8.ValidString(s) && s != "" {
+	// Drop only a rune split by the cut: invalid bytes later in a log are
+	// not a reason to drop the lines before them.
+	for s != "" && !utf8.RuneStart(s[0]) {
 		s = s[1:]
 	}
 	return "[earlier lines omitted]\n" + s

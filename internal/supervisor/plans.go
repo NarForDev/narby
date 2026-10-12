@@ -122,11 +122,31 @@ func (s *supervisor) startAgentTurn(taskID, chatID int64, cwd, base, text string
 	if (opts.Plan || opts.Personality != "") && !agent.TakesTurnOptions(provider) {
 		return agent.Started{}, ipc.Errorf("conflict", "%s cannot run plan mode or personality profiles", provider.Name())
 	}
+	// Held across the start, so the turn is recorded before planGiven can
+	// see it end.
+	s.planMu.Lock()
+	defer s.planMu.Unlock()
 	started, err := s.agents.StartChatWith(taskID, chatID, cwd, prompt, opts)
 	if err == nil && plan.State == "approved" {
-		if err := s.store.FinishPlan(taskID); err != nil {
-			log.Printf("task %d: record the plan given: %v", taskID, err)
-		}
+		s.planTurns[taskID] = started.TurnID
 	}
 	return started, err
+}
+
+// planGiven records that the task's approved plan was carried out once the
+// turn given it completes. A turn that fails, is stopped or is lost leaves
+// the plan approved, so the next turn is given it again.
+func (s *supervisor) planGiven(taskID, turnID int64, state string) {
+	s.planMu.Lock()
+	given, ok := s.planTurns[taskID]
+	if ok && given == turnID {
+		delete(s.planTurns, taskID)
+	}
+	s.planMu.Unlock()
+	if !ok || given != turnID || state != "completed" {
+		return
+	}
+	if err := s.store.FinishPlan(taskID); err != nil {
+		log.Printf("task %d: record the plan given: %v", taskID, err)
+	}
 }

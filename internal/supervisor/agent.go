@@ -213,7 +213,8 @@ func (s *supervisor) sendQueue(p taskParams) (any, error) {
 // turnEnded starts the next queued message after a completed turn. After
 // any other ending the queue waits: a stopped or failing agent is not handed
 // more work until the user sends a message or `queue send`.
-func (s *supervisor) turnEnded(taskID int64, state string) {
+func (s *supervisor) turnEnded(taskID, turnID int64, state string) {
+	s.planGiven(taskID, turnID, state)
 	if state != "completed" || s.ops.Err() != nil {
 		return
 	}

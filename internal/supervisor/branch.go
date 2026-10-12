@@ -202,7 +202,10 @@ func (s *supervisor) pushTask(p pushParams) (any, error) {
 	switch {
 	case p.ExpectHead != "" && p.ExpectHead != plan.Head:
 		return nil, ipc.Errorf("conflict", "%s moved to %s since the preview; run the push again", plan.Branch, short(plan.Head))
-	case plan.Ahead == 0 && plan.Behind == 0 && plan.RemoteHead != "":
+	// Ahead counts commits on no remote branch, so it is 0 when the branch
+	// moved onto commits pushed elsewhere (a restack fast-forward): only the
+	// remote branch being at the head means there is nothing to push.
+	case plan.RemoteHead != "" && plan.RemoteHead == plan.Head:
 		return nil, ipc.Errorf("conflict", "%s on %s is already up to date", plan.Branch, plan.Remote)
 	case plan.Behind > 0 && !p.Force:
 		return nil, ipc.Errorf("conflict", "%s on %s has %d commit(s) the task branch lacks (as of the last fetch); run `suki update %d` or push with --force (with a lease)",
