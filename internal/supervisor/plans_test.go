@@ -15,7 +15,7 @@ import (
 
 // startedTask serves a fake Codex logging to log and returns an active task
 // in a repository whose AGENTS.md says agentsMD ("" for none).
-func startedTask(t *testing.T, dir, log, agentsMD string) int64 {
+func plannedTask(t *testing.T, dir, log, agentsMD string) int64 {
 	t.Helper()
 	serveWithCodex(t, dir, codextest.Command(t, codextest.Options{LogFile: log}))
 	repo := newRepo(t, "")
@@ -50,7 +50,7 @@ func lastTurnStart(t *testing.T, log string) map[string]any {
 func TestPlanModeProposesThenApprovedPlanIsCarriedOut(t *testing.T) {
 	dir := stateDir(t)
 	log := filepath.Join(t.TempDir(), "codex.log")
-	id := startedTask(t, dir, log, "")
+	id := plannedTask(t, dir, log, "")
 
 	if err := call(t, dir, "plan.show", taskParams{Task: id}, nil); errCode(err) != "not_found" {
 		t.Fatalf("show with no plan: %v", err)
@@ -128,7 +128,7 @@ func TestPlanModeProposesThenApprovedPlanIsCarriedOut(t *testing.T) {
 func TestPersonalityProfilesReachCodex(t *testing.T) {
 	dir := stateDir(t)
 	log := filepath.Join(t.TempDir(), "codex.log")
-	id := startedTask(t, dir, log, "")
+	id := plannedTask(t, dir, log, "")
 
 	for name, want := range map[string]string{"Terse": "bad_request", "a b": "bad_request", "x&calc": "bad_request", "": "bad_request"} {
 		if err := call(t, dir, "personality.add", personalityParams{Name: name, Instructions: "x"}, nil); errCode(err) != want {
@@ -201,7 +201,7 @@ func TestPersonalityProfilesReachCodex(t *testing.T) {
 func TestTaskInstructionsReportsAgentsMD(t *testing.T) {
 	dir := stateDir(t)
 	log := filepath.Join(t.TempDir(), "codex.log")
-	id := startedTask(t, dir, log, "Run go test.") // no newline, which git may convert
+	id := plannedTask(t, dir, log, "Run go test.") // no newline, which git may convert
 	var got TaskInstructions
 	must(t, call(t, dir, "task.instructions", taskParams{Task: id}, &got))
 	if got.Provider != "codex" || len(got.Files) != 1 || got.Files[0].Path != "AGENTS.md" || got.Files[0].LoadedBy != "codex" ||

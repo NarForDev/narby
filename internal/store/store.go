@@ -265,6 +265,19 @@ var migrations = []string{
 	ALTER TABLE sessions_new RENAME TO sessions;
 	CREATE INDEX sessions_by_task ON sessions(task_id, id);
 	CREATE UNIQUE INDEX one_current_chat ON sessions(task_id) WHERE selected;`,
+	`CREATE TABLE task_sources (
+		task_id      INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+		kind         TEXT    NOT NULL DEFAULT '', -- 'branch', 'pr', 'issue', or '' for none
+		number       INTEGER NOT NULL DEFAULT 0,  -- the pull request or issue
+		url          TEXT    NOT NULL DEFAULT '',
+		title        TEXT    NOT NULL DEFAULT '', -- from GitHub: untrusted
+		body         TEXT    NOT NULL DEFAULT '', -- from GitHub: untrusted
+		head_ref     TEXT    NOT NULL DEFAULT '', -- the branch, or the pull request's head branch
+		start_ref    TEXT    NOT NULL DEFAULT '', -- what task start uses without --base
+		base_ref     TEXT    NOT NULL DEFAULT '', -- the branch suki update merges from
+		context_sent INTEGER NOT NULL DEFAULT 0   -- the title and body went to the agent
+	);`,
+	`ALTER TABLE task_sources ADD COLUMN from_fork INTEGER NOT NULL DEFAULT 0; -- the pull request's head is in a fork`,
 }
 
 type Store struct {

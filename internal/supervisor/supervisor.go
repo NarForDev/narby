@@ -48,6 +48,8 @@ type Config struct {
 	// Ollama is the Ollama server's URL; "" means OLLAMA_HOST or
 	// ollama.DefaultHost. Tests substitute a fake.
 	Ollama string
+	// GH is the GitHub CLI executable; "" means gh on PATH.
+	GH string
 	// Providers, if not nil, replaces Codex, Claude and Ollama; the first is
 	// the default. Tests substitute fakes.
 	Providers []agent.Provider
@@ -198,6 +200,8 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	maps.Copy(s.handlers, s.personalityHandlers())
 	maps.Copy(s.handlers, s.instructionHandlers())
 	maps.Copy(s.handlers, s.chatHandlers())
+	maps.Copy(s.handlers, s.branchHandlers())
+	maps.Copy(s.handlers, s.githubHandlers())
 	runID, err := db.StartRun(os.Getpid(), cfg.Version, s.startedAt)
 	if err != nil {
 		return err

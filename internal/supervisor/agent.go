@@ -141,7 +141,19 @@ func (s *supervisor) beginChatTurn(taskID, chatID int64, text string) (agent.Sta
 	} else if !exists {
 		return agent.Started{}, ipc.Errorf("conflict", "task %d's worktree %s is missing", task.ID, w.Path)
 	}
-	return s.startAgentTurn(task.ID, chatID, w.Path, w.BaseCommit, text)
+	// A task from a pull request or issue tells its agent about it once,
+	// labelled as untrusted.
+	text, withSource, err := s.withSource(task.ID, text)
+	if err != nil {
+		return agent.Started{}, err
+	}
+	started, err := s.startAgentTurn(task.ID, chatID, w.Path, w.BaseCommit, text)
+	if err == nil && withSource {
+		if markErr := s.store.MarkSourceSent(task.ID); markErr != nil {
+			log.Printf("task %d: record that its source was sent: %v", task.ID, markErr) // it is sent again next turn
+		}
+	}
+	return started, err
 }
 
 func (s *supervisor) stopTurn(p taskParams) (any, error) {

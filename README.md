@@ -275,6 +275,51 @@ your privileges, plus the configured env and `SUKI_TASK`, `SUKI_REPO`,
 run until you trust them, and any change to them or the shared env needs
 trusting again.
 
+```sh
+suki commit 1                         # what is staged, modified and untracked in task 1's worktree
+suki commit 1 -m "Fix login" --all    # stage every change and commit; without --all, only what is staged
+suki push 1 --dry-run                 # remote, branch and the commits origin lacks (as of the last fetch)
+suki push 1                           # show that, then push to the branch of the same name on origin
+suki push 1 --force                   # replace a diverged remote branch, only with --force-with-lease
+suki update 1                         # merge the task's base branch into its branch; --base to choose
+```
+
+These run only when you ask, never during the task's agent turn, and only with
+the worktree on the task's branch. Repository hooks run as for plain git. An
+empty commit is refused. `update` merges rather than rebases, so a pushed task
+branch keeps its commits and the next push needs no force; it needs a clean
+worktree, and a conflicting merge is aborted, leaving the worktree as it was,
+with the conflicting files listed. A task's base is the branch it started from
+(`task start` from `HEAD` records the branch your checkout is on); a task
+started from a commit ID has none, so give `--base`.
+
+GitHub features use the GitHub CLI (`gh`) with your own sign-in; Suki stores
+no GitHub credentials and never reads gh's. The repository is the `origin`
+remote's, and every gh command names it explicitly.
+
+```sh
+suki github status --repo 1           # is gh installed, and (separately) signed in?
+suki task new 1 --from-pr 42          # start at pull request 42's head; title from the PR unless given
+suki task new 1 "Fix" --from-issue 7 --base main   # the issue is context; you choose the base branch
+suki task new 1 "Hotfix" --from-branch release     # start from, and update from, a branch
+suki ci 1                             # the checks on task 1's branch: pass, fail, pending or unknown
+```
+
+`--from-pr` reads the pull request with `gh pr view` and fetches its head from
+origin into `refs/suki/pr/<n>` and its base into `origin/<base>`, which the
+task is then updated from. The task works on its own branch: `suki push`
+publishes that branch, not the pull request's. A pull request's or issue's title and body are written by
+whoever opened it, so they go to the agent once, with the first message,
+between random markers as untrusted data rather than instructions (the body is
+cut at 8 KiB); titles lose terminal escapes and control characters. A task
+from a fork's pull request says so when it is created and shown, on `commit`
+and on `check run`: checks, scripts and commit hooks run its code with your
+privileges.
+`suki ci` shows the checks of the branch's pull request (`gh pr checks`), or
+else the workflow runs on its head commit (`gh run list`); it says `unknown`,
+and why, when gh is missing or signed out, origin is not on GitHub, or nothing
+is found.
+
 Worktrees live under `%LOCALAPPDATA%\suki\wt`. Your main checkout is never
 modified. Repository git hooks run as they would for plain git.
 

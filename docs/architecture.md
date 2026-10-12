@@ -42,6 +42,13 @@ support for the full application. Current CI checks the scaffold on all three OS
 | Persistence | SQLite records, migrations, bounded artifacts, consistent backups |
 | Integrations | User's GitHub, MCP servers, optional local companions |
 
+`internal/github` wraps the `gh` CLI: `Client.Find` (installed) and
+`Client.AuthStatus` (signed in) are separate; `Client.Run`/`RunJSON` run one
+command against an explicit `Repo` with bounded time and output. Tests use
+`internal/github/ghtest`, a scripted fake `gh` put first on PATH. Branch
+actions (commit, push, update) live in `internal/git/branch.go` and run in the
+supervisor under the same per-task hold as checks, so never during a turn.
+
 Introduce packages when there is implemented ownership, not by generating the
 entire proposed package tree now.
 
