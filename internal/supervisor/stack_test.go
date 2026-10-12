@@ -126,18 +126,23 @@ func TestRetargetWaitsForTheParentToMergeAndOnlyEditsTheBase(t *testing.T) {
 		}
 	}
 	fake := ghtest.Install(t, script("OPEN")...)
-	err := call(t, dir, "stack.retarget", retargetParams{Task: child.ID}, nil)
+	err := call(t, dir, "stack.retarget", retargetParams{Task: child.ID, Confirm: true}, nil)
 	if errCode(err) != "conflict" || !strings.Contains(err.Error(), "only after it merges") {
 		t.Fatalf("retarget before the parent merged: %v", err)
 	}
 
 	fake.Script(t, script("MERGED")...)
 	var plan RetargetPlan
-	must(t, call(t, dir, "stack.retarget", retargetParams{Task: child.ID, DryRun: true}, &plan))
-	if plan.PR != 11 || plan.PRBase != parent.Workspace.Branch || plan.NewBase != "main" || plan.Retargeted {
-		t.Fatalf("dry run: %+v", plan)
-	}
 	must(t, call(t, dir, "stack.retarget", retargetParams{Task: child.ID}, &plan))
+	if plan.PR != 11 || plan.PRBase != parent.Workspace.Branch || plan.NewBase != "main" || plan.Retargeted {
+		t.Fatalf("preview: %+v", plan)
+	}
+	for _, args := range fake.Calls(t) {
+		if slices.Contains(args, "edit") {
+			t.Fatalf("a preview without confirm edited the pull request: %v", args)
+		}
+	}
+	must(t, call(t, dir, "stack.retarget", retargetParams{Task: child.ID, Confirm: true}, &plan))
 	if !plan.Retargeted || !plan.EditedPRBase {
 		t.Fatalf("retarget: %+v", plan)
 	}

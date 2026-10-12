@@ -15,8 +15,8 @@ type stackSetParams struct {
 }
 
 type retargetParams struct {
-	Task   int64 `json:"task"`
-	DryRun bool  `json:"dry_run"`
+	Task    int64 `json:"task"`
+	Confirm bool  `json:"confirm"` // without it, only preview
 }
 
 // StackView is the stack a task belongs to, from its root task up, parents
@@ -307,7 +307,7 @@ func (s *supervisor) retarget(p retargetParams) (any, error) {
 			pr, plan.PR, plan.PRBase = own.Number, own.Number, own.BaseRefName
 		}
 	}
-	if p.DryRun {
+	if !p.Confirm {
 		return plan, nil
 	}
 	defer s.track()()

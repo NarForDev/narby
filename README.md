@@ -263,7 +263,7 @@ suki pr merge 1 --squash --yes        # ask GitHub to merge it; --merge/--rebase
 suki task stack 2 --on 1              # task 2 builds on task 1's branch; --off to unstack
 suki stack show 2                     # the stack, and which tasks are behind their parent
 suki stack restack 1                  # merge each parent into the tasks above it, in order
-suki stack retarget 2                 # after task 1's PR merged: move task 2's PR to its base
+suki stack retarget 2 --yes           # after task 1's PR merged: move task 2's PR to its base (preview without --yes)
 suki github watch 1 --interval 5m     # poll repository 1's task pull requests for changes
 suki github events 2                  # what polling recorded for task 2
 ```
@@ -285,7 +285,7 @@ from it. `stack restack` updates the task (if stacked) and then each task above
 it, parents first, by merging, and stops at the first that conflicts, has
 uncommitted changes or is running a turn, leaving it and the rest untouched.
 Nothing is rebased or force-pushed. Once GitHub has merged the parent's pull
-request, `stack retarget` changes the child's pull request base with
+request, `stack retarget --yes` changes the child's pull request base with
 `gh pr edit --base` and makes that base what the child updates from; it does
 nothing while the parent is unmerged.
 

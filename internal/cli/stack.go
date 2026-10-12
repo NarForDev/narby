@@ -116,7 +116,7 @@ func stackCommand(version string) *cobra.Command {
 	restack.Flags().BoolVar(&asJSON, "json", false, "Write structured JSON")
 	stack.AddCommand(restack)
 
-	var dryRun bool
+	var yes bool
 	stack.AddCommand(command{
 		use: "retarget <task-id>", short: "After the parent's pull request merged, move the task's pull request to the parent's base",
 		args: cobra.ExactArgs(1), timeout: 4 * quickTimeout, method: "stack.retarget",
@@ -124,12 +124,13 @@ func stackCommand(version string) *cobra.Command {
 		flags: func(cmd *cobra.Command) {
 			cmd.Long = "Only once GitHub has merged the parent's pull request: changes the task's open\n" +
 				"pull request's base to the parent's base with `gh pr edit --base`, and makes that\n" +
-				"base the branch the task updates from. Run `suki update` afterwards to merge it."
-			cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Only show what would change")
+				"base the branch the task updates from, only with --yes; without it, only\n" +
+				"previews. Run `suki update` afterwards to merge the new base."
+			cmd.Flags().BoolVar(&yes, "yes", false, "Change the pull request base; without it, only preview")
 		},
 		params: func(args []string) (any, error) {
 			id, err := parseID("task", args[0])
-			return map[string]any{"task": id, "dry_run": dryRun}, err
+			return map[string]any{"task": id, "confirm": yes}, err
 		},
 		print: func(w io.Writer, r any) error {
 			p := r.(*supervisor.RetargetPlan)
@@ -144,10 +145,12 @@ func stackCommand(version string) *cobra.Command {
 			default:
 				fmt.Fprintf(w, "Pull request #%d would target %s (now %s).\n", p.PR, transcript.Clean(p.NewBase), transcript.Clean(p.PRBase))
 			}
-			if p.Retargeted {
-				fmt.Fprintf(w, "Task %d now updates from %s; run `suki update %d`.\n", p.Task, transcript.Clean(p.NewBase), p.Task)
+			if !p.Retargeted {
+				_, err := fmt.Fprintf(w, "Retarget with: suki stack retarget %d --yes\n", p.Task)
+				return err
 			}
-			return nil
+			_, err := fmt.Fprintf(w, "Task %d now updates from %s; run `suki update %d`.\n", p.Task, transcript.Clean(p.NewBase), p.Task)
+			return err
 		},
 	}.build(version))
 	return stack

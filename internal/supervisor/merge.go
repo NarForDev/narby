@@ -20,9 +20,12 @@ type mergeParams struct {
 	Auto         bool   `json:"auto"`   // let GitHub merge once its requirements are met
 	DeleteBranch bool   `json:"delete_branch"`
 	DryRun       bool   `json:"dry_run"`
-	// ExpectHead, if set, is the pull request head the preview showed; the
-	// merge is refused if it has moved since.
-	ExpectHead string `json:"expect_head"`
+	// ExpectHead, ExpectNumber and ExpectBase, if set, are the pull request
+	// head, number and base the preview showed; the merge is refused if the
+	// pull request found now differs.
+	ExpectHead   string `json:"expect_head"`
+	ExpectNumber int    `json:"expect_number"`
+	ExpectBase   string `json:"expect_base"`
 }
 
 // MergePlan is what a merge of a task's pull request would do, and whether
@@ -144,6 +147,11 @@ func (s *supervisor) mergeTask(p mergeParams) (any, error) {
 		return nil, badRequest("choose how to merge: --merge, --squash or --rebase")
 	case len(plan.Refusals) > 0:
 		return nil, ipc.Errorf("conflict", "Suki will not merge pull request #%d: %s", m.Number, strings.Join(plan.Refusals, "; "))
+	case p.ExpectNumber != 0 && p.ExpectNumber != m.Number:
+		return nil, ipc.Errorf("conflict", "%s's pull request is now #%d, not #%d as previewed; run the merge again", w.Branch, m.Number, p.ExpectNumber)
+	case p.ExpectBase != "" && p.ExpectBase != m.BaseRefName:
+		return nil, ipc.Errorf("conflict", "pull request #%d's base is now %s, not %s as previewed; run the merge again",
+			m.Number, transcript.Clean(m.BaseRefName), transcript.Clean(p.ExpectBase))
 	case p.ExpectHead != "" && p.ExpectHead != m.HeadRefOid:
 		return nil, ipc.Errorf("conflict", "pull request #%d's head moved to %s since the preview; run the merge again", m.Number, short(m.HeadRefOid))
 	}

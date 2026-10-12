@@ -74,7 +74,15 @@ func TestMergeRefusesOpenTodosAndAsksGitHubWithoutAdmin(t *testing.T) {
 	if errCode(err) != "conflict" || !strings.Contains(err.Error(), "moved") {
 		t.Fatalf("merge after the head moved: %v", err)
 	}
-	must(t, call(t, dir, "github.merge", mergeParams{Task: task.ID, Method: "squash", Auto: true, DeleteBranch: true, ExpectHead: head}, &plan))
+	err = call(t, dir, "github.merge", mergeParams{Task: task.ID, Method: "squash", ExpectHead: head, ExpectNumber: 4}, nil)
+	if errCode(err) != "conflict" || !strings.Contains(err.Error(), "not #4 as previewed") {
+		t.Fatalf("merge of another pull request than previewed: %v", err)
+	}
+	err = call(t, dir, "github.merge", mergeParams{Task: task.ID, Method: "squash", ExpectHead: head, ExpectNumber: 5, ExpectBase: "release"}, nil)
+	if errCode(err) != "conflict" || !strings.Contains(err.Error(), "not release as previewed") {
+		t.Fatalf("merge after the base changed: %v", err)
+	}
+	must(t, call(t, dir, "github.merge", mergeParams{Task: task.ID, Method: "squash", Auto: true, DeleteBranch: true, ExpectHead: head, ExpectNumber: 5, ExpectBase: "main"}, &plan))
 	if !plan.Requested {
 		t.Fatalf("merge: %+v", plan)
 	}

@@ -61,6 +61,7 @@ func prMergeCommand(version string) *cobra.Command {
 				return err
 			}
 			params["dry_run"], params["expect_head"] = false, plan.PR.Head
+			params["expect_number"], params["expect_base"] = plan.PR.Number, plan.PR.Base
 			plan = supervisor.MergePlan{}
 			if err := callSupervisor(cmd, version, 6*quickTimeout, "github.merge", params, &plan); err != nil {
 				return err
@@ -95,18 +96,18 @@ func printMergePlan(w io.Writer, p supervisor.MergePlan) {
 	if pr.Draft {
 		draft = ", draft"
 	}
-	fmt.Fprintf(w, "Pull request #%d (%s%s): %s\n", pr.Number, strings.ToLower(pr.State), draft, transcript.Clean(pr.URL))
+	fmt.Fprintf(w, "Pull request #%d (%s%s): %s\n", pr.Number, transcript.Clean(strings.ToLower(pr.State)), draft, transcript.Clean(pr.URL))
 	fmt.Fprintf(w, "  %s into %s at %s\n", transcript.Clean(p.Branch), transcript.Clean(pr.Base), short(pr.Head))
 	fmt.Fprintf(w, "  Mergeable: %s (%s)\n", lower(pr.Mergeable, "unknown"), lower(pr.MergeState, "unknown"))
 	fmt.Fprintf(w, "  Review:    %s\n", lower(strings.ReplaceAll(pr.ReviewDecision, "_", " "), "none required"))
-	fmt.Fprintf(w, "  CI:        %s", p.CI.State)
+	fmt.Fprintf(w, "  CI:        %s", transcript.Clean(p.CI.State))
 	if p.CI.Reason != "" {
 		fmt.Fprintf(w, " (%s)", transcript.Clean(p.CI.Reason))
 	}
 	fmt.Fprintln(w)
 	for _, c := range p.CI.Checks {
 		if c.State != "pass" && c.State != "skipping" {
-			fmt.Fprintf(w, "    %s %s\n", c.State, transcript.Clean(c.Name))
+			fmt.Fprintf(w, "    %s %s\n", transcript.Clean(c.State), transcript.Clean(c.Name))
 		}
 	}
 	if len(p.Todos) == 0 {
@@ -129,5 +130,5 @@ func lower(s, empty string) string {
 	if s == "" {
 		return empty
 	}
-	return strings.ToLower(s)
+	return transcript.Clean(strings.ToLower(s))
 }
