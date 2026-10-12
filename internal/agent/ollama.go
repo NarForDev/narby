@@ -131,8 +131,8 @@ var ollamaInstructionFiles = codexInstructionFiles
 
 // Instructions reports the instruction files Suki adds to an Ollama
 // model's system prompt in cwd.
-func (ollamaProvider) Instructions(cwd string) (Instructions, error) {
-	files, _, err := findInstructions(cwd, ollamaInstructionFiles, "suki", false)
+func (ollamaProvider) Instructions(cwd, base string) (Instructions, error) {
+	files, _, err := findInstructions(cwd, base, ollamaInstructionFiles, "suki", false)
 	return Instructions{Provider: "ollama", Files: files, Notes: []string{
 		"Ollama loads no instruction files; Suki adds AGENTS.override.md, or else AGENTS.md, " +
 			"from the worktree's root to the model's system prompt (32 KiB at most).",
@@ -179,7 +179,7 @@ func (r *ollamaRun) Begin(ctx context.Context, thread, prompt string, settings S
 		return "", fmt.Errorf("Ollama at %s has no model %q; install it with `ollama pull %s`, or choose an installed one: %s",
 			r.client.Base(), settings.Model, settings.Model, strings.Join(names, ", "))
 	}
-	files, texts, err := findInstructions(r.cwd, ollamaInstructionFiles, "suki", true)
+	files, texts, err := findInstructions(r.cwd, r.opts.Base, ollamaInstructionFiles, "suki", true)
 	if err != nil {
 		return "", fmt.Errorf("read the repository's instructions: %w", err)
 	}

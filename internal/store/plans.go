@@ -1,7 +1,9 @@
 package store
 
 import (
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"time"
 )
@@ -16,7 +18,9 @@ type Plan struct {
 	State string `json:"state"`
 	// Text is the plan: while planning, what the latest completed plan-mode
 	// turn proposed ("" if none has); once approved, the plan approved.
-	Text       string     `json:"text"`
+	Text string `json:"text"`
+	// ID identifies Text (see PlanID): approving names the plan the user read.
+	ID         string     `json:"id"`
 	StartedAt  time.Time  `json:"started_at"`
 	ApprovedAt *time.Time `json:"approved_at"`
 }
@@ -64,6 +68,7 @@ func (s *Store) Plan(taskID int64) (Plan, error) {
 	if p.State == "planning" {
 		p.Text, err = s.proposedPlan(taskID, started)
 	}
+	p.ID = PlanID(p.Text)
 	return p, err
 }
 
@@ -85,14 +90,26 @@ func (s *Store) proposedPlan(taskID, started int64) (string, error) {
 	return text, err
 }
 
+// PlanID identifies a plan's text: "p" and the start of its SHA-256, or ""
+// for no text. The prefix keeps it from reading as a task id.
+func PlanID(text string) string {
+	if text == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(text))
+	return "p" + hex.EncodeToString(sum[:6])
+}
+
 // ApprovePlan approves the plan the task proposed in plan mode, which ends
-// plan mode; ErrConflict unless it is in plan mode with a plan proposed.
-func (s *Store) ApprovePlan(taskID int64, now time.Time) (Plan, error) {
+// plan mode. id must be the PlanID of that plan, as the user saw it:
+// ErrConflict if it differs (a newer plan was proposed), or the task is not
+// in plan mode with a plan proposed.
+func (s *Store) ApprovePlan(taskID int64, id string, now time.Time) (Plan, error) {
 	p, err := s.Plan(taskID)
 	if err != nil {
 		return p, err
 	}
-	if p.State != "planning" || p.Text == "" {
+	if p.State != "planning" || p.Text == "" || p.ID != id {
 		return p, ErrConflict
 	}
 	result, err := s.db.Exec(`UPDATE plans SET state = 'approved', text = ?, approved_at = ?

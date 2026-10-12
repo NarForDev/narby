@@ -259,7 +259,7 @@ func (s *session) run(t *turn, cwd, threadID, prompt string, settings Settings, 
 	}
 	if o, ok := run.(optionsRun); ok {
 		o.setOptions(opts)
-	} else if opts != (TurnOptions{}) {
+	} else if opts.needsOptions() {
 		run.Close()
 		s.finish(t, "failed", fmt.Sprintf("%s cannot run plan mode or personality profiles", s.agent.Name()))
 		return

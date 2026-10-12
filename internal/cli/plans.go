@@ -32,7 +32,7 @@ func planCommand(version string) *cobra.Command {
 			use: "start <task-id>", short: "Put a task in plan mode: its turns are read-only and propose a plan", args: cobra.ExactArgs(1),
 			timeout: quickTimeout, method: "plan.start", result: newPlan, params: taskIDParams,
 			print: printLine("Task %[1]d is in plan mode: its turns are read-only until you approve a plan.\n"+
-				"Ask for one with `suki chat %[1]d \"...\"`, then `suki plan show %[1]d` and `suki plan approve %[1]d`.",
+				"Ask for one with `suki chat %[1]d \"...\"`, then read it with `suki plan show %[1]d`, which says how to approve it.",
 				func(r any) []any { return []any{r.(*store.Plan).TaskID} }),
 		}.build(version),
 		command{
@@ -41,8 +41,12 @@ func planCommand(version string) *cobra.Command {
 			print: func(w io.Writer, r any) error { return printPlan(w, r.(*store.Plan)) },
 		}.build(version),
 		command{
-			use: "approve <task-id>", short: "Approve the proposed plan; the next turn carries it out", args: cobra.ExactArgs(1),
-			timeout: quickTimeout, method: "plan.approve", result: newPlan, params: taskIDParams,
+			use: "approve <task-id> <plan-id>", short: "Approve the plan `plan show` showed, by its id; the next turn carries it out",
+			args: cobra.ExactArgs(2), timeout: quickTimeout, method: "plan.approve", result: newPlan,
+			params: func(args []string) (any, error) {
+				id, err := parseID("task", args[0])
+				return map[string]any{"task": id, "id": args[1]}, err
+			},
 			print: printLine("Approved the plan for task %[1]d; plan mode is over. Your next message starts the work: `suki chat %[1]d \"go ahead\"`.",
 				func(r any) []any { return []any{r.(*store.Plan).TaskID} }),
 		}.build(version),
@@ -75,6 +79,13 @@ func printPlan(w io.Writer, p *store.Plan) error {
 		_, err := fmt.Fprintf(w, "No plan proposed yet. Ask for one with `suki chat %d \"...\"`.\n", p.TaskID)
 		return err
 	}
-	_, err := fmt.Fprintf(w, "\n%s\n", strings.TrimRight(transcript.Clean(p.Text), "\n"))
+	if _, err := fmt.Fprintf(w, "\n%s\n", strings.TrimRight(transcript.Clean(p.Text), "\n")); err != nil {
+		return err
+	}
+	if p.State == "planning" {
+		_, err := fmt.Fprintf(w, "\nPlan %s. Approve it with `suki plan approve %d %s`.\n", p.ID, p.TaskID, p.ID)
+		return err
+	}
+	_, err := fmt.Fprintf(w, "\nPlan %s.\n", p.ID)
 	return err
 }

@@ -42,6 +42,9 @@ func printInstructions(w io.Writer, in *supervisor.TaskInstructions) error {
 			if f.Truncated {
 				by += ", cut to the 32 KiB limit"
 			}
+			if f.Changed {
+				by += ", changed in this task"
+			}
 			fmt.Fprintf(t, "%s\t%d\t%s\n", transcript.Clean(f.Path), f.Bytes, by)
 		}
 		if err := t.Flush(); err != nil {

@@ -151,19 +151,20 @@ contents and command output to ollama.com.
 ```sh
 suki plan start 1                     # task 1's turns are read-only and propose a plan
 suki chat 1 "how would you fix the login timeout?"
-suki plan show 1                      # the plan the latest plan-mode turn proposed
-suki plan approve 1                   # plan mode ends; the next turn is given the plan
+suki plan show 1                      # the plan the latest plan-mode turn proposed, and its id
+suki plan approve 1 p3fa2c1d9e0b4     # approve that plan (by the id shown); the next turn is given it
 suki chat 1 "go ahead"                # or: suki plan cancel 1
 ```
 
 In plan mode, read-only access is enforced with each provider's own controls:
-Codex runs in its read-only sandbox with the `never` approval policy, so nothing
-can ask to leave it (if Codex's Windows sandbox is not ready, Suki declines every
-request instead); Claude Code runs with `--permission-mode plan`, and Suki
+Codex runs in its read-only sandbox with the `untrusted` approval policy, and
+Suki declines every request it makes; Claude Code runs with `--permission-mode plan`, and Suki
 declines its requests to run commands and records the plan it offers with
 `ExitPlanMode`; Ollama models get only `read_file` and `list_dir`. The proposed
 plan is the latest completed plan-mode turn's plan, or else its last message.
-Approving it ends plan mode, and the next message starts with the plan.
+`plan show` prints the plan's id; `plan approve` needs it and refuses if a newer
+plan was proposed since. Approving ends plan mode, and the next message starts
+with the plan.
 
 ```sh
 suki personality add terse "Answer in one or two sentences."   # or - to read standard input
@@ -187,7 +188,8 @@ servers cannot run, which also stops it loading the worktree's `CLAUDE.md` and
 Suki adds `AGENTS.override.md` or `AGENTS.md` to the system prompt. Files Suki
 adds are read through the worktree's root (links leading outside are not
 followed) and cut to 32 KiB in all. Each turn starts with a notice naming the
-files used.
+files used; a file that differs from the task's base commit is marked "changed
+in this task", since the agent may have written it.
 
 ```sh
 suki preset add deep --provider codex --model gpt-5 --effort high --description "hard bugs"

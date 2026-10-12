@@ -41,7 +41,7 @@ func TestPlanLifecycle(t *testing.T) {
 	if err != nil || p.State != "planning" || p.Text != "" {
 		t.Fatalf("started: %+v %v", p, err)
 	}
-	if _, err := s.ApprovePlan(taskID, later); !errors.Is(err, ErrConflict) {
+	if _, err := s.ApprovePlan(taskID, "", later); !errors.Is(err, ErrConflict) {
 		t.Fatalf("approved with nothing proposed: %v", err)
 	}
 
@@ -50,12 +50,18 @@ func TestPlanLifecycle(t *testing.T) {
 	turn(later, true, "completed", [2]string{"message", "thinking"}, [2]string{"plan", "the plan"}, [2]string{"message", "stopping"})
 	turn(later, true, "failed", [2]string{"message", "half a plan"})
 	turn(later, false, "completed", [2]string{"message", "not a plan"})
-	if p, err := s.Plan(taskID); err != nil || p.Text != "the plan" {
-		t.Fatalf("proposed: %+v %v", p, err)
+	read, err := s.Plan(taskID)
+	if err != nil || read.Text != "the plan" || read.ID != PlanID("the plan") || len(read.ID) != 13 {
+		t.Fatalf("proposed: %+v %v", read, err)
 	}
-	turn(later, true, "completed", [2]string{"message", "a better plan"})
 
-	p, err = s.ApprovePlan(taskID, later)
+	// A plan proposed after the user read one is not approved by the
+	// earlier plan's id.
+	turn(later, true, "completed", [2]string{"message", "a better plan"})
+	if _, err := s.ApprovePlan(taskID, read.ID, later); !errors.Is(err, ErrConflict) {
+		t.Fatalf("approved a plan the user did not read: %v", err)
+	}
+	p, err = s.ApprovePlan(taskID, PlanID("a better plan"), later)
 	if err != nil || p.State != "approved" || p.Text != "a better plan" || p.ApprovedAt == nil {
 		t.Fatalf("approved: %+v %v", p, err)
 	}

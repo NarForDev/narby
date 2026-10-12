@@ -107,8 +107,8 @@ var codexInstructionFiles = [][]string{{"AGENTS.override.md", "AGENTS.md"}}
 
 // Instructions reports the instruction files Codex loads itself in cwd,
 // assuming Codex's default file names and size limit.
-func (codexProvider) Instructions(cwd string) (Instructions, error) {
-	files, _, err := findInstructions(cwd, codexInstructionFiles, "codex", false)
+func (codexProvider) Instructions(cwd, base string) (Instructions, error) {
+	files, _, err := findInstructions(cwd, base, codexInstructionFiles, "codex", false)
 	return Instructions{Provider: "codex", Files: files, Notes: []string{
 		"Codex reads these files itself; Suki adds nothing.",
 		"Codex also loads AGENTS.md from its own home directory (~/.codex) if you have one.",
@@ -125,8 +125,10 @@ func (r *codexRun) Begin(ctx context.Context, thread, prompt string, settings Se
 	}
 	policy := codex.Policy{Sandbox: "workspace-write", Approval: "on-request"}
 	if r.opts.Plan {
-		// Read-only, and nothing may ask to leave the sandbox.
-		policy = codex.Policy{Sandbox: "read-only", Approval: "never"}
+		// Read-only, asking before almost everything; request declines
+		// each ask. Not "never", which could let configured MCP tools run
+		// without asking.
+		policy = codex.Policy{Sandbox: "read-only", Approval: "untrusted"}
 	}
 	if runtime.GOOS == "windows" {
 		status, err := r.srv.SandboxReadiness(ctx)
@@ -140,7 +142,7 @@ func (r *codexRun) Begin(ctx context.Context, thread, prompt string, settings Se
 		}
 	}
 	policy.Developer = r.developerInstructions()
-	if files, _, err := findInstructions(r.cwd, codexInstructionFiles, "codex", false); err == nil {
+	if files, _, err := findInstructions(r.cwd, r.opts.Base, codexInstructionFiles, "codex", false); err == nil {
 		noticeInstructions(r.h, files)
 	}
 	if thread != "" {
@@ -393,8 +395,7 @@ func (r *codexRun) request(req codex.Request) bool {
 	plan := r.opts.Plan
 	r.mu.Unlock()
 	if plan {
-		// Only if Codex's Windows sandbox was not ready: a plan turn
-		// otherwise never asks.
+		// A plan turn is read-only: whatever Codex asks to do is declined.
 		r.h.Event("notice", map[string]string{"text": "Plan mode: Suki declined Codex's request to run a command or change files; " +
 			"this turn cannot change anything."})
 		return false

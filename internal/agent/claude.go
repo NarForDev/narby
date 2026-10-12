@@ -102,8 +102,8 @@ var claudeNotes = []string{
 
 // Instructions reports the project instruction files Suki adds to Claude
 // Code's system prompt in cwd.
-func (claudeProvider) Instructions(cwd string) (Instructions, error) {
-	files, _, err := findInstructions(cwd, claudeInstructionFiles, "suki", false)
+func (claudeProvider) Instructions(cwd, base string) (Instructions, error) {
+	files, _, err := findInstructions(cwd, base, claudeInstructionFiles, "suki", false)
 	return Instructions{Provider: "claude", Files: files, Notes: claudeNotes}, err
 }
 
@@ -118,7 +118,7 @@ func (r *claudeRun) Begin(_ context.Context, thread, prompt string, settings Set
 	if err := checkClaudeSettings(native); err != nil {
 		return "", err
 	}
-	files, texts, err := findInstructions(r.cwd, claudeInstructionFiles, "suki", true)
+	files, texts, err := findInstructions(r.cwd, opts.Base, claudeInstructionFiles, "suki", true)
 	if err != nil {
 		return "", fmt.Errorf("read the repository's instructions: %w", err)
 	}

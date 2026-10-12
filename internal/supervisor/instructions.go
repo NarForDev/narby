@@ -47,7 +47,7 @@ func (s *supervisor) taskInstructions(p taskParams) (any, error) {
 	if !ok {
 		return nil, ipc.Errorf("conflict", "%s cannot report which instruction files it loads", provider.Name())
 	}
-	found, err := r.Instructions(w.Path)
+	found, err := r.Instructions(w.Path, w.BaseCommit)
 	if err != nil {
 		return nil, fmt.Errorf("read task %d's instruction files: %w", p.Task, err)
 	}

@@ -9,9 +9,8 @@ import (
 type Policy struct {
 	// Sandbox is "workspace-write" (edit inside Cwd) or "read-only".
 	Sandbox string
-	// Approval is "on-request" (the agent asks to leave the sandbox),
-	// "untrusted" (asks before almost every command) or, only with the
-	// read-only sandbox, "never" (nothing leaves the sandbox).
+	// Approval is "on-request" (the agent asks to leave the sandbox) or
+	// "untrusted" (asks before almost every command).
 	Approval string
 	// Developer is added to Codex's developer instructions; "" adds none.
 	// It is always sent, so a resumed thread keeps no earlier turn's.

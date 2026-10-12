@@ -3,6 +3,8 @@ package cli
 import (
 	"strings"
 	"testing"
+
+	"github.com/NarForDev/suki/internal/store"
 )
 
 func TestPlanCommands(t *testing.T) {
@@ -22,10 +24,15 @@ func TestPlanCommands(t *testing.T) {
 		t.Fatalf("plan turn: %v\n%s", err, out)
 	}
 	out, _, err = execute("plan", "show", "1")
-	if err != nil || out != "Task 1 plan: plan mode (read-only turns); not approved\n\nHello from fake codex.\n" {
+	planID := store.PlanID("Hello from fake codex.")
+	if err != nil || out != "Task 1 plan: plan mode (read-only turns); not approved\n\nHello from fake codex.\n\n"+
+		"Plan "+planID+". Approve it with `suki plan approve 1 "+planID+"`.\n" {
 		t.Fatalf("show: %v %q", err, out)
 	}
-	if out, _, err := execute("plan", "approve", "1"); err != nil || !strings.HasPrefix(out, "Approved the plan for task 1") {
+	if _, _, err := execute("plan", "approve", "1", "p000000000000"); err == nil || !strings.Contains(err.Error(), "read it with `suki plan show 1`") {
+		t.Fatalf("approve another plan: %v", err)
+	}
+	if out, _, err := execute("plan", "approve", "1", planID); err != nil || !strings.HasPrefix(out, "Approved the plan for task 1") {
 		t.Fatalf("approve: %v %q", err, out)
 	}
 	out, _, err = execute("chat", "1", "go ahead")

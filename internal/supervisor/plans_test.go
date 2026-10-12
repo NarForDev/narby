@@ -55,7 +55,10 @@ func TestPlanModeProposesThenApprovedPlanIsCarriedOut(t *testing.T) {
 	if err := call(t, dir, "plan.show", taskParams{Task: id}, nil); errCode(err) != "not_found" {
 		t.Fatalf("show with no plan: %v", err)
 	}
-	if err := call(t, dir, "plan.approve", taskParams{Task: id}, nil); errCode(err) != "not_found" {
+	approve := func(planID string, out any) error {
+		return call(t, dir, "plan.approve", planApproveParams{Task: id, ID: planID}, out)
+	}
+	if err := approve("p0", nil); errCode(err) != "not_found" {
 		t.Fatalf("approve with no plan: %v", err)
 	}
 	var plan store.Plan
@@ -63,23 +66,39 @@ func TestPlanModeProposesThenApprovedPlanIsCarriedOut(t *testing.T) {
 	if plan.State != "planning" || plan.Text != "" {
 		t.Fatalf("started: %+v", plan)
 	}
-	if err := call(t, dir, "plan.approve", taskParams{Task: id}, nil); errCode(err) != "conflict" || !strings.Contains(err.Error(), "no proposed plan") {
+	if err := approve("p0", nil); errCode(err) != "conflict" || !strings.Contains(err.Error(), "no proposed plan") {
 		t.Fatalf("approve before a proposal: %v", err)
 	}
 
-	must(t, call(t, dir, "turn.start", turnStartParams{Task: id, Text: "how would you fix it?"}, nil))
-	if out := latestTurn(t, dir, id); !strings.Contains(out, "turn.completed") {
-		t.Fatalf("plan turn: %s", out)
+	planTurn := func(text string) {
+		t.Helper()
+		must(t, call(t, dir, "turn.start", turnStartParams{Task: id, Text: text}, nil))
+		if out := latestTurn(t, dir, id); !strings.Contains(out, "turn.completed") {
+			t.Fatalf("plan turn: %s", out)
+		}
 	}
-	if asked := lastTurnStart(t, log); asked["approvalPolicy"] != "never" || asked["sandboxPolicy"].(map[string]any)["type"] != "readOnly" {
+	planTurn("how would you fix it?")
+	if asked := lastTurnStart(t, log); asked["approvalPolicy"] != "untrusted" || asked["sandboxPolicy"].(map[string]any)["type"] != "readOnly" {
 		t.Fatalf("plan turn/start: %v", asked)
 	}
 	must(t, call(t, dir, "plan.show", taskParams{Task: id}, &plan))
-	if plan.State != "planning" || plan.Text != "Hello from fake codex." {
+	if plan.State != "planning" || plan.Text != "Hello from fake codex." || plan.ID != store.PlanID(plan.Text) {
 		t.Fatalf("proposed: %+v", plan)
 	}
 
-	must(t, call(t, dir, "plan.approve", taskParams{Task: id}, &plan))
+	// Another plan turn proposes a different plan after the user read the
+	// first: approving the plan they read is refused.
+	read := plan.ID
+	planTurn("run the tests")
+	if err := approve("", nil); errCode(err) != "bad_request" {
+		t.Fatalf("approve without an id: %v", err)
+	}
+	if err := approve(read, nil); errCode(err) != "conflict" || !strings.Contains(err.Error(), store.PlanID("Skipped the tests.")) {
+		t.Fatalf("approved a plan that was replaced: %v", err)
+	}
+	planTurn("how would you fix it?")
+
+	must(t, approve(read, &plan))
 	if plan.State != "approved" || plan.ApprovedAt == nil || plan.Text != "Hello from fake codex." {
 		t.Fatalf("approved: %+v", plan)
 	}
@@ -97,7 +116,7 @@ func TestPlanModeProposesThenApprovedPlanIsCarriedOut(t *testing.T) {
 	if plan.State != "done" {
 		t.Fatalf("after the work turn: %+v", plan)
 	}
-	if err := call(t, dir, "plan.approve", taskParams{Task: id}, nil); errCode(err) != "conflict" {
+	if err := approve(read, nil); errCode(err) != "conflict" {
 		t.Fatalf("approved twice: %v", err)
 	}
 	must(t, call(t, dir, "plan.cancel", taskParams{Task: id}, nil))
