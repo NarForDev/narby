@@ -207,6 +207,7 @@ var migrations = []string{
 		base_ref     TEXT    NOT NULL DEFAULT '', -- the branch suki update merges from
 		context_sent INTEGER NOT NULL DEFAULT 0   -- the title and body went to the agent
 	);`,
+	`ALTER TABLE task_sources ADD COLUMN from_fork INTEGER NOT NULL DEFAULT 0; -- the pull request's head is in a fork`,
 }
 
 type Store struct {

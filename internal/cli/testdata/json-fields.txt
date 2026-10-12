@@ -14,7 +14,7 @@ supervisor.CheckStatus: id repo_id name argv timeout_ms run run.id run.check_id 
 supervisor.ClaudeStatus: anthropic_api_key_set anthropic_auth_token_set cloud_provider_set
 supervisor.CodexLoginStart: status status.version status.signed_in status.account status.account.type status.account.email status.account.plan status.rate_limits status.rate_limits.id status.rate_limits.name status.rate_limits.windows status.rate_limits.windows.used_percent status.rate_limits.windows.window_minutes status.rate_limits.windows.resets_at status.rate_limits_error login login.id login.auth_url login.verification_url login.user_code
 supervisor.CodexStatus: version signed_in account account.type account.email account.plan rate_limits rate_limits.id rate_limits.name rate_limits.windows rate_limits.windows.used_percent rate_limits.windows.window_minutes rate_limits.windows.resets_at rate_limits_error
-supervisor.CommitResult: task branch commit files files.path files.status
+supervisor.CommitResult: task branch commit files files.path files.status notice
 supervisor.GitHubStatus: installed path repo auth auth.host auth.signed_in auth.login auth.detail detail
 supervisor.ProjectView: id name root created_at missing
 supervisor.ProviderModels: provider listed models models.id models.name models.default models.efforts models.default_effort models.personalities error
@@ -24,6 +24,6 @@ supervisor.Status: pid version protocol started_at uptime_seconds state_dir goro
 supervisor.Stopped: task state
 supervisor.TaskDiff: task branch base from to files files.path files.added files.deleted files.binary patch truncated
 supervisor.TaskSettings: task provider model effort personality
-supervisor.TaskView: id project_id project_name project_root title slug state created_at updated_at archived_at description priority labels depends_on workspace workspace.id workspace.task_id workspace.path workspace.branch workspace.base_commit workspace.state workspace.error workspace_missing goal goal.objective goal.criteria goal.criteria.text goal.criteria.met progress progress.at progress.note running queued blockers settings settings.task settings.provider settings.model settings.effort settings.personality source source.kind source.number source.url source.title source.body source.head_ref source.start_ref source.base_ref source.context_sent
+supervisor.TaskView: id project_id project_name project_root title slug state created_at updated_at archived_at description priority labels depends_on workspace workspace.id workspace.task_id workspace.path workspace.branch workspace.base_commit workspace.state workspace.error workspace_missing goal goal.objective goal.criteria goal.criteria.text goal.criteria.met progress progress.at progress.note running queued blockers settings settings.task settings.provider settings.model settings.effort settings.personality source source.kind source.number source.url source.title source.body source.head_ref source.start_ref source.base_ref source.context_sent source.from_fork
 supervisor.TurnStart: turn_id after queued queued.id queued.task_id queued.text
 supervisor.UpdateResult: task branch base base_commit before after result

@@ -167,10 +167,11 @@ func taskCommand(version string) *cobra.Command {
 					"preset": preset, "model": settings.model, "effort": settings.effort, "personality": settings.personality,
 					"from_branch": fromBranch, "from_pr": fromPR, "from_issue": fromIssue, "base": issueBase}, err
 			},
-			print: printLine("Created task %d in the backlog: %s", func(r any) []any {
+			print: func(w io.Writer, r any) error {
 				t := r.(*supervisor.TaskView)
-				return []any{t.ID, t.Title}
-			}),
+				fmt.Fprintf(w, "Created task %d in the backlog: %s\n", t.ID, transcript.Clean(t.Title))
+				return printForkNotice(w, t.Source)
+			},
 		}.build(version),
 		command{
 			use: "list", short: "Show every task and its workspace", args: cobra.NoArgs,
@@ -276,7 +277,8 @@ func workspaceLabel(t supervisor.TaskView) string {
 }
 
 func printTask(w io.Writer, t *supervisor.TaskView) error {
-	fmt.Fprintf(w, "Task %d: %s\n", t.ID, t.Title)
+	fmt.Fprintf(w, "Task %d: %s\n", t.ID, transcript.Clean(t.Title))
+	printForkNotice(w, t.Source)
 	fmt.Fprintf(w, "Repo:      %s (%s)\n", t.ProjectName, t.ProjectRoot)
 	fmt.Fprintf(w, "State:     %s\n", t.State)
 	if t.ArchivedAt != nil {

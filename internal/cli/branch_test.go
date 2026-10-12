@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/NarForDev/suki/internal/github/ghtest"
+	"github.com/NarForDev/suki/internal/store"
 	"github.com/NarForDev/suki/internal/supervisor"
 )
 
@@ -70,6 +71,19 @@ func TestCommitPushAndUpdateCommands(t *testing.T) {
 	out, _, err = execute("update", "1")
 	if err != nil || !strings.Contains(out, "already has everything in main") {
 		t.Fatalf("update: %v %q", err, out)
+	}
+}
+
+func TestTaskTitlesAreCleanedAndForksAnnounced(t *testing.T) {
+	task := &supervisor.TaskView{Task: store.Task{ID: 3, Title: "Fix\x1b]52;c;cm0gLXJmIH4=\x07 it"},
+		Source: &store.TaskSource{Kind: "pr", Number: 5, Title: "Fix it", FromFork: true}}
+	var b strings.Builder
+	if err := printTask(&b, task); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	if strings.Contains(out, "\x1b") || !strings.Contains(out, "Task 3: Fix it\n") || !strings.Contains(out, "code in a fork") {
+		t.Fatalf("task show: %q", out)
 	}
 }
 

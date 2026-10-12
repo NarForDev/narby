@@ -62,6 +62,9 @@ func commitCommand(version string) *cobra.Command {
 				return writeJSON(cmd.OutOrStdout(), result)
 			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Committed %s on %s: %d file(s)\n", short(result.Commit), result.Branch, len(result.Files))
+			if err == nil && result.Notice != "" {
+				_, err = fmt.Fprintln(cmd.OutOrStdout(), forkWarning)
+			}
 			return err
 		},
 	}

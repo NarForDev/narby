@@ -129,6 +129,7 @@ func checkRunCommand(version string) *cobra.Command {
 				return err
 			}
 			out := cmd.OutOrStdout()
+			warnIfFork(cmd, version, task)
 			if !asJSON {
 				which := "every check"
 				if len(args) > 1 {

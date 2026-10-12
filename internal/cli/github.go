@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/NarForDev/suki/internal/store"
 	"github.com/NarForDev/suki/internal/supervisor"
 	"github.com/NarForDev/suki/internal/transcript"
 )
@@ -27,6 +28,27 @@ func ciCommand(version string) *cobra.Command {
 		},
 		print: func(w io.Writer, r any) error { return printCI(w, r.(*supervisor.CIStatus)) },
 	}.build(version)
+}
+
+// forkWarning is shown wherever a task's fork code may run with the user's privileges.
+const forkWarning = "Notice: this task starts from code in a fork: checks, scripts and commit hooks run it with your privileges."
+
+// printForkNotice warns if a task's source is a pull request from a fork.
+func printForkNotice(w io.Writer, src *store.TaskSource) error {
+	if src == nil || !src.FromFork {
+		return nil
+	}
+	_, err := fmt.Fprintln(w, forkWarning)
+	return err
+}
+
+// warnIfFork writes the fork notice to stderr before running task's code;
+// a failure to look the task up is left to the command itself.
+func warnIfFork(cmd *cobra.Command, version string, task int64) {
+	var t supervisor.TaskView
+	if callSupervisor(cmd, version, quickTimeout, "task.show", map[string]int64{"id": task}, &t) == nil {
+		printForkNotice(cmd.ErrOrStderr(), t.Source)
+	}
 }
 
 func printCI(w io.Writer, ci *supervisor.CIStatus) error {

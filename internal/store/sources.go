@@ -17,24 +17,26 @@ type TaskSource struct {
 	StartRef    string `json:"start_ref,omitempty"` // what task start uses without --base
 	BaseRef     string `json:"base_ref,omitempty"`  // the branch suki update merges from
 	ContextSent bool   `json:"context_sent"`        // the title and body went to the agent
+	FromFork    bool   `json:"from_fork,omitempty"` // the pull request's head is in a fork
 }
 
 // SetTaskSource records where a task came from, replacing any earlier record.
 func (s *Store) SetTaskSource(taskID int64, src TaskSource) error {
-	_, err := s.db.Exec(`INSERT INTO task_sources (task_id, kind, number, url, title, body, head_ref, start_ref, base_ref, context_sent)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	_, err := s.db.Exec(`INSERT INTO task_sources (task_id, kind, number, url, title, body, head_ref, start_ref, base_ref, context_sent, from_fork)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (task_id) DO UPDATE SET kind = excluded.kind, number = excluded.number, url = excluded.url,
 			title = excluded.title, body = excluded.body, head_ref = excluded.head_ref, start_ref = excluded.start_ref,
-			base_ref = excluded.base_ref, context_sent = excluded.context_sent`,
-		taskID, src.Kind, src.Number, src.URL, src.Title, src.Body, src.HeadRef, src.StartRef, src.BaseRef, src.ContextSent)
+			base_ref = excluded.base_ref, context_sent = excluded.context_sent,
+			from_fork = excluded.from_fork`,
+		taskID, src.Kind, src.Number, src.URL, src.Title, src.Body, src.HeadRef, src.StartRef, src.BaseRef, src.ContextSent, src.FromFork)
 	return err
 }
 
 // TaskSource returns where a task came from; ok is false if nothing is recorded.
 func (s *Store) TaskSource(taskID int64) (src TaskSource, ok bool, err error) {
-	err = s.db.QueryRow(`SELECT kind, number, url, title, body, head_ref, start_ref, base_ref, context_sent
+	err = s.db.QueryRow(`SELECT kind, number, url, title, body, head_ref, start_ref, base_ref, context_sent, from_fork
 		FROM task_sources WHERE task_id = ?`, taskID).
-		Scan(&src.Kind, &src.Number, &src.URL, &src.Title, &src.Body, &src.HeadRef, &src.StartRef, &src.BaseRef, &src.ContextSent)
+		Scan(&src.Kind, &src.Number, &src.URL, &src.Title, &src.Body, &src.HeadRef, &src.StartRef, &src.BaseRef, &src.ContextSent, &src.FromFork)
 	if errors.Is(err, sql.ErrNoRows) {
 		return TaskSource{}, false, nil
 	}

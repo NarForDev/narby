@@ -53,6 +53,7 @@ type CommitResult struct {
 	Branch string       `json:"branch"`
 	Commit string       `json:"commit"`
 	Files  []git.Change `json:"files"` // what was staged; untracked files have status "?"
+	Notice string       `json:"notice,omitempty"`
 }
 
 // PushPlan is what a push sends: the commits on Branch that Remote does not
@@ -168,7 +169,11 @@ func (s *supervisor) commitTask(p commitParams) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return CommitResult{Task: p.Task, Branch: w.Branch, Commit: commit, Files: files}, nil
+	result := CommitResult{Task: p.Task, Branch: w.Branch, Commit: commit, Files: files}
+	if src, _, err := s.store.TaskSource(p.Task); err == nil && src.FromFork {
+		result.Notice = forkNotice // commit hooks just ran on it
+	}
+	return result, nil
 }
 
 // pushTask pushes the task's branch to the branch of the same name on a

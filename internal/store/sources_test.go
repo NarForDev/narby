@@ -20,7 +20,7 @@ func TestTaskSources(t *testing.T) {
 	}
 
 	issue := TaskSource{Kind: "issue", Number: 12, URL: "https://github.com/a/b/issues/12", Title: "Bug", Body: "steps",
-		StartRef: "dev", BaseRef: "dev"}
+		StartRef: "dev", BaseRef: "dev", FromFork: true}
 	must(t, s.SetTaskSource(taskID, issue))
 	must(t, s.MarkSourceSent(taskID))
 	issue.ContextSent = true

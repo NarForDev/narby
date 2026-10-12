@@ -245,7 +245,11 @@ origin into `refs/suki/pr/<n>` and its base into `origin/<base>`, which the
 task is then updated from. The task works on its own branch: `suki push`
 publishes that branch, not the pull request's. A pull request's or issue's title and body are written by
 whoever opened it, so they go to the agent once, with the first message,
-marked as untrusted data rather than instructions (the body is cut at 8 KiB).
+between random markers as untrusted data rather than instructions (the body is
+cut at 8 KiB); titles lose terminal escapes and control characters. A task
+from a fork's pull request says so when it is created and shown, on `commit`
+and on `check run`: checks, scripts and commit hooks run its code with your
+privileges.
 `suki ci` shows the checks of the branch's pull request (`gh pr checks`), or
 else the workflow runs on its head commit (`gh run list`); it says `unknown`,
 and why, when gh is missing or signed out, origin is not on GitHub, or nothing
