@@ -20,8 +20,9 @@ const maxReply = 64 << 10
 const prTimeout = 8 * quickTimeout
 
 func prCommand(version string) *cobra.Command {
-	pr := &cobra.Command{Use: "pr", Short: "Open a task's pull request and work with its feedback, through your gh sign-in", Args: cobra.NoArgs}
-	pr.AddCommand(prCreateCommand(version), prCommentsCommand(version), prReplyCommand(version), prFixCommand(version))
+	pr := &cobra.Command{Use: "pr", Short: "Open, follow up on and merge a task's pull request, through your gh sign-in", Args: cobra.NoArgs}
+	pr.AddCommand(prCreateCommand(version), prCommentsCommand(version), prReplyCommand(version), prFixCommand(version),
+		prMergeCommand(version))
 	return pr
 }
 

@@ -284,6 +284,37 @@ var migrations = []string{
 		url        TEXT    NOT NULL DEFAULT '',
 		created_at INTEGER NOT NULL
 	);`,
+	`CREATE TABLE task_todos (
+		id         INTEGER PRIMARY KEY,
+		task_id    INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+		text       TEXT    NOT NULL,
+		blocking   INTEGER NOT NULL DEFAULT 1, -- an open blocking todo stops Suki's merge
+		done_at    INTEGER,                    -- NULL while open
+		created_at INTEGER NOT NULL
+	);
+	CREATE TABLE task_stacks (
+		task_id   INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+		parent_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE -- the task whose branch this one builds on
+	);
+	CREATE TABLE github_watches (
+		project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+		interval_s INTEGER NOT NULL
+	);
+	CREATE TABLE github_seen (
+		task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+		key     TEXT    NOT NULL, -- 'pr', 'state', 'review', 'checks', or 'item:<GitHub id>' for a comment or review
+		value   TEXT    NOT NULL,
+		PRIMARY KEY (task_id, key)
+	);
+	CREATE TABLE github_events (
+		id      INTEGER PRIMARY KEY,
+		task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+		kind    TEXT    NOT NULL, -- 'pr', 'state', 'review', 'checks', 'comment'
+		summary TEXT    NOT NULL, -- written by Suki; no GitHub-authored text except logins
+		url     TEXT    NOT NULL DEFAULT '',
+		at      INTEGER NOT NULL,
+		seen    INTEGER NOT NULL DEFAULT 0
+	);`,
 }
 
 type Store struct {

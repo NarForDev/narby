@@ -262,6 +262,11 @@ func (s *supervisor) updateTask(p updateParams) (any, error) {
 	}
 	base := p.Base
 	if base == "" {
+		if base, _, err = s.stackBase(p.Task); err != nil { // a stacked task updates from its parent
+			return nil, err
+		}
+	}
+	if base == "" {
 		src, _, err := s.store.TaskSource(p.Task)
 		if err != nil {
 			return nil, err
