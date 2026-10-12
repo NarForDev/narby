@@ -18,7 +18,8 @@ type Exec func(ctx context.Context, args []string, out io.Writer) error
 
 // taskCommands take a task id first; in a chat it is filled in when omitted.
 var taskCommands = [][]string{
-	{"diff"}, {"stop"}, {"steer"}, {"queue"}, {"chat"},
+	{"diff"}, {"stop"}, {"steer"}, {"queue"},
+	{"chat", "new"}, {"chat", "list"}, {"chat", "select"}, {"chat", "fork"}, {"chat"},
 	{"check", "run"}, {"check", "results"},
 	{"review", "mark"}, {"review", "status"},
 	{"task", "show"}, {"task", "set"}, {"task", "note"}, {"task", "goal"}, {"task", "done"}, {"task", "start"},
@@ -27,6 +28,10 @@ var taskCommands = [][]string{
 	{"task", "instructions"},
 	{"plan", "start"}, {"plan", "show"}, {"plan", "approve"}, {"plan", "cancel"},
 }
+
+// chatSubcommands manage a task's chats; "/chat" followed by any other word
+// opens a task's chat.
+var chatSubcommands = map[string]bool{"new": true, "list": true, "select": true, "fork": true}
 
 // unavailable would take over the terminal or never return.
 var unavailable = map[string]string{

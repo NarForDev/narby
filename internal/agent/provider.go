@@ -44,6 +44,20 @@ type Forgetter interface {
 	Forget(thread string) error
 }
 
+// Forker is a provider that copies conversations itself (a native fork):
+// every Run it opens implements ForkRun.
+type Forker interface {
+	NativeFork() bool
+}
+
+// ForkRun is a Run that can begin its turn on a copy of an earlier
+// conversation. BeginFork is Begin on a new thread copied from thread from,
+// which is left unchanged; the copy's id is reported through Handler.Thread.
+// It fails rather than continue without the earlier conversation.
+type ForkRun interface {
+	BeginFork(ctx context.Context, from, prompt string, settings Settings) (turnID string, err error)
+}
+
 var (
 	modelName   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,199}$`)
 	settingName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)

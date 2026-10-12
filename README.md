@@ -87,7 +87,23 @@ suki export 1 -o fix.md              # the conversation as Markdown; --format js
 suki snippet add review "Review {{file}} for bugs"   # also: snippet list [query], show, rm
 suki chat 1 --snippet review --set file=login.go     # text after the snippet is appended
 suki chat 1 "why?" --attach login.go:10-40  # inline worktree files (paths from its root); --attach - for piped input
+suki chat new 1                       # another conversation in task 1's worktree; --provider claude for another agent
+suki chat list 1                      # the task's chats; * marks the current one, which `suki chat 1` uses
+suki chat 1 "..." --chat 2            # send to (or show) chat 2 instead of the current one
+suki chat select 1 2                  # make chat 2 current
+suki chat fork 1                      # copy the current chat (--chat 2 for another) into a new, current chat
+suki chat fork 1 --at 40              # as of event 40: its messages are replayed as text, not copied natively
 ```
+
+A task can have several chats sharing its worktree. Only one runs a turn at a
+time, since any turn may change files: sending to another chat while one is
+running is refused (queued messages start on the current chat). A fork
+copies the conversation natively when it is taken at the chat's latest event:
+Codex's `thread/fork`, Claude Code's `--resume <id> --fork-session`, and for
+Ollama a copy of the history Suki keeps. Forking at an earlier event, or for
+a provider without native forks, starts a new conversation whose first prompt
+carries the earlier user and agent messages as text (not tool calls or command
+output). `chat list` and the fork's first turn say which kind it is.
 
 Codex may edit files inside the task's worktree; network access is off. It asks
 before anything else, such as a command that needs the network. In a terminal,
@@ -96,7 +112,8 @@ not stop the agent; `suki stop` does. The next message continues the same
 conversation.
 
 Tasks use Codex unless created with `--provider claude`
-(`suki task new 1 "Fix login" --provider claude`); a task keeps its agent.
+(`suki task new 1 "Fix login" --provider claude`); a chat keeps its agent, and
+`suki chat new <task> --provider <name>` starts another chat with a different one.
 Claude Code runs as `claude -p` with your own Claude Code sign-in, which Suki
 never reads. It reads freely but asks through Suki's approvals before running
 commands or changing files. Only your user settings load, not hooks or MCP

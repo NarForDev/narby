@@ -61,6 +61,7 @@ type app struct {
 
 	cmdID     int
 	cmdCancel context.CancelFunc // the running "/" command, if any
+	reopen    bool               // the running command changes the open task's current chat
 }
 
 // Run starts the TUI and returns when the user quits.
@@ -137,11 +138,16 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return a, nil
 	case commandDoneMsg:
+		reopen := false
 		if msg.id == a.cmdID {
 			a.cmdCancel = nil
+			reopen, a.reopen = a.reopen && msg.err == nil, false
 			if msg.err != nil {
 				a.top().output(transcript.Line{Kind: transcript.Bad, Text: "✗ " + msg.err.Error()})
 			}
+		}
+		if c, ok := a.top().(*chat); ok && reopen { // its current chat changed: show that one
+			return a, tea.Batch(a.c.refresh, a.openChat(c.id))
 		}
 		if c, ok := a.top().(*chat); ok { // the command may have changed its settings
 			return a, tea.Batch(a.c.refresh, readSettings(a.c, c.id))
@@ -205,6 +211,14 @@ func (a *app) command(line string, task int64) tea.Cmd {
 		a.screens = a.screens[:1]
 		return a.c.refresh
 	case "chat":
+		if len(args) >= 2 && chatSubcommands[args[1]] {
+			// Managing chats is a CLI command; switching reopens this task's chat.
+			a.reopen = task != 0 && args[1] != "list"
+			if args[1] == "select" && task != 0 && len(args) == 3 { // "/chat select <chat>" in a chat
+				args = []string{"chat", "select", strconv.FormatInt(task, 10), args[2]}
+			}
+			break
+		}
 		if task != 0 {
 			args = withTask(args, task)
 		}
@@ -230,6 +244,7 @@ func (a *app) command(line string, task int64) tea.Cmd {
 	case "help":
 		out(transcript.Line{Kind: transcript.Plain, Text: "Type a message to the agent, or / and any suki command: /task list, /diff, /check run …"})
 		out(transcript.Line{Kind: transcript.Plain, Text: "Also /home, /chat <task>, /attention, /quit. Commands in a chat use its task when none is given."})
+		out(transcript.Line{Kind: transcript.Plain, Text: "/chat list, /chat new, /chat select <chat> and /chat fork manage a task's chats; one at a time runs a turn."})
 		out(transcript.Line{Kind: transcript.Plain, Text: "In a chat, /model lists models; /model <id> [effort] and /effort <level> choose them for the next turn."})
 	case "ui":
 		out(transcript.Line{Kind: transcript.Bad, Text: "✗ this is the UI"})

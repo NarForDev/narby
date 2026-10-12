@@ -137,7 +137,9 @@ func TestTurnStreamsStoresAndResumesItsThread(t *testing.T) {
 	if outcome(t, events) != "completed" || e.busy.Load() != 0 {
 		t.Fatalf("outcome %s, busy %d", outcome(t, events), e.busy.Load())
 	}
-	stored, err := e.store.Events(e.m.sessions[e.task].id, 0)
+	session, _, err := e.store.TaskSession(e.task)
+	must(t, err)
+	stored, err := e.store.Events(session.ID, 0)
 	must(t, err)
 	if len(stored) != len(events)-2 {
 		t.Fatalf("stored %s; want all but the deltas", types(stored))

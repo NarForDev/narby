@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -27,6 +28,10 @@ func (claudeProvider) Name() string { return "claude" }
 // account may use, so any model name is passed on as --model for Claude Code
 // to accept or refuse.
 func (claudeProvider) Models(context.Context) ([]Model, error) { return nil, errors.ErrUnsupported }
+
+// claudeSession is a Claude Code session id, a UUID. Only such ids are
+// stored or passed to --resume, since they reach a command line.
+var claudeSession = regexp.MustCompile(`^[0-9a-fA-F-]{36}$`)
 
 // claudeEfforts are the levels Claude Code documents for --effort; which of
 // them a model accepts depends on the model.
@@ -68,6 +73,7 @@ type claudeRun struct {
 	closed    bool
 	prompt    string
 	resume    string                  // the session being continued, if any
+	fork      bool                    // continue a copy of resume in a new session
 	settings  Settings                // the turn's model and effort
 	opts      TurnOptions             // set before Begin
 	system    string                  // added to Claude Code's system prompt
@@ -118,6 +124,9 @@ func (r *claudeRun) Begin(_ context.Context, thread, prompt string, settings Set
 	if err := checkClaudeSettings(native); err != nil {
 		return "", err
 	}
+	if thread != "" && !claudeSession.MatchString(thread) {
+		return "", fmt.Errorf("the stored Claude Code session %q is not a session id; start a new chat with `suki chat new`", thread)
+	}
 	var repo string
 	if !opts.review { // a review does not trust the worktree's instructions
 		files, texts, err := findInstructions(r.cwd, opts.Base, claudeInstructionFiles, "suki", true)
@@ -134,6 +143,21 @@ func (r *claudeRun) Begin(_ context.Context, thread, prompt string, settings Set
 	return "", r.start()
 }
 
+// BeginFork resumes the session from with --fork-session, which continues
+// a copy in a new session that Claude Code reports at its start.
+func (r *claudeRun) BeginFork(ctx context.Context, from, prompt string, settings Settings) (string, error) {
+	if from == "" {
+		return "", errors.New("no conversation to copy")
+	}
+	r.mu.Lock()
+	r.fork = true
+	r.mu.Unlock()
+	return r.Begin(ctx, from, prompt, settings)
+}
+
+// NativeFork reports that Claude Code copies sessions itself.
+func (claudeProvider) NativeFork() bool { return true }
+
 // start runs Claude Code and sends it the prompt.
 func (r *claudeRun) start() error {
 	r.mu.Lock()
@@ -141,7 +165,7 @@ func (r *claudeRun) start() error {
 		r.mu.Unlock()
 		return errors.New("the turn was stopped")
 	}
-	opts := claude.Options{Command: r.command, Cwd: r.cwd, Resume: r.resume,
+	opts := claude.Options{Command: r.command, Cwd: r.cwd, Resume: r.resume, Fork: r.fork,
 		Model: r.settings.Model, Effort: r.settings.Effort, Message: r.onMessage, Approve: r.approve,
 		AppendSystemPrompt: r.system}
 	if r.opts.readOnly() {
@@ -164,13 +188,14 @@ func (r *claudeRun) start() error {
 
 // wait ends the turn when Claude Code exits before reporting a result. If it
 // reported that the earlier conversation no longer exists, it starts a new
-// one instead. Any other early exit, such as a rejected flag, keeps the
-// conversation for the next turn.
+// one instead, unless it was to be copied: a fork fails rather than lose it.
+// Any other early exit, such as a rejected flag, keeps the conversation for
+// the next turn.
 func (r *claudeRun) wait(p *claude.Process) {
 	<-p.Done()
 	r.mu.Lock()
 	lost := p.Err() != nil && strings.Contains(p.Err().Error(), "No conversation found")
-	retry := lost && !r.closed && !r.started && r.resume != "" && r.proc == p
+	retry := lost && !r.closed && !r.started && r.resume != "" && !r.fork && r.proc == p
 	if retry {
 		r.resume = ""
 	}
@@ -193,6 +218,11 @@ func (r *claudeRun) onMessage(m claude.Message) {
 	switch m.Type {
 	case "system":
 		if m.Subtype != "init" {
+			return
+		}
+		if !claudeSession.MatchString(m.SessionID) {
+			// Never stored or passed back to --resume.
+			r.h.Done("failed", "Claude Code reported a session id that is not a UUID")
 			return
 		}
 		r.mu.Lock()

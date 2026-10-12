@@ -35,6 +35,9 @@ type Options struct {
 	Cwd     string
 	// Resume continues the conversation with this session id.
 	Resume string
+	// Fork continues a copy of Resume in a new session (--fork-session),
+	// leaving Resume unchanged.
+	Fork bool
 	// Model and Effort are passed as --model and --effort; "" leaves Claude
 	// Code's own setting.
 	Model, Effort string
@@ -103,6 +106,9 @@ func Start(opts Options) (*Process, error) {
 	}
 	if opts.Resume != "" {
 		args = append(args, "--resume", opts.Resume)
+		if opts.Fork {
+			args = append(args, "--fork-session")
+		}
 	}
 	if opts.Model != "" {
 		args = append(args, "--model", opts.Model)

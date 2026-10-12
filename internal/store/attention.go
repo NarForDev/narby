@@ -48,7 +48,10 @@ func (s *Store) Attention() ([]Attention, error) {
 		if active != 0 {
 			a.ActiveAt = time.UnixMilli(active)
 		}
-		*get(a.TaskID) = a
+		// A task with several chats shows the latest turn of any.
+		if cur := get(a.TaskID); cur.Provider == "" || a.TurnID > cur.TurnID {
+			*cur = a
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -91,10 +91,11 @@ func (s *supervisor) cancelPlan(p taskParams) (any, error) {
 // startAgentTurn starts a turn with what the task's plan and personality
 // profile add to it: a plan-mode turn is read-only, the turn after a plan
 // was approved is given the plan, and a profile's instructions go to the
-// provider's instruction channel.
-func (s *supervisor) startAgentTurn(taskID int64, cwd, base, text string) (agent.Started, error) {
+// provider's instruction channel. They apply to whichever of the task's
+// chats runs the turn: chatID, or its current chat if 0.
+func (s *supervisor) startAgentTurn(taskID, chatID int64, cwd, base, text string) (agent.Started, error) {
 	opts := agent.TurnOptions{Base: base}
-	provider, settings, err := s.agents.Settings(taskID)
+	provider, settings, err := s.agents.ChatSettings(taskID, chatID)
 	if err != nil {
 		return agent.Started{}, err
 	}
@@ -121,7 +122,7 @@ func (s *supervisor) startAgentTurn(taskID int64, cwd, base, text string) (agent
 	if (opts.Plan || opts.Personality != "") && !agent.TakesTurnOptions(provider) {
 		return agent.Started{}, ipc.Errorf("conflict", "%s cannot run plan mode or personality profiles", provider.Name())
 	}
-	started, err := s.agents.StartWith(taskID, cwd, prompt, opts)
+	started, err := s.agents.StartChatWith(taskID, chatID, cwd, prompt, opts)
 	if err == nil && plan.State == "approved" {
 		if err := s.store.FinishPlan(taskID); err != nil {
 			log.Printf("task %d: record the plan given: %v", taskID, err)

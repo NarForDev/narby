@@ -117,6 +117,19 @@ func (codexProvider) Instructions(cwd, base string) (Instructions, error) {
 }
 
 func (r *codexRun) Begin(ctx context.Context, thread, prompt string, settings Settings) (string, error) {
+	return r.begin(ctx, thread, "", prompt, settings)
+}
+
+// BeginFork copies the thread with Codex's thread/fork.
+func (r *codexRun) BeginFork(ctx context.Context, from, prompt string, settings Settings) (string, error) {
+	return r.begin(ctx, "", from, prompt, settings)
+}
+
+// NativeFork reports that Codex copies threads itself.
+func (codexProvider) NativeFork() bool { return true }
+
+// begin continues thread, or a copy of thread from if it is not "".
+func (r *codexRun) begin(ctx context.Context, thread, from, prompt string, settings Settings) (string, error) {
 	if err := CheckNames(settings); err != nil {
 		return "", err
 	}
@@ -144,7 +157,13 @@ func (r *codexRun) Begin(ctx context.Context, thread, prompt string, settings Se
 	if files, _, err := findInstructions(r.cwd, r.opts.Base, codexInstructionFiles, "codex", false); err == nil {
 		noticeInstructions(r.h, files)
 	}
-	if thread != "" {
+	if from != "" {
+		var err error
+		if thread, err = r.srv.ForkThread(ctx, from, r.cwd, policy); err != nil {
+			return "", fmt.Errorf("codex could not copy the conversation: %w", err)
+		}
+		r.h.Thread(thread)
+	} else if thread != "" {
 		if err := r.srv.ResumeThread(ctx, thread, r.cwd, policy); err != nil {
 			r.h.Event("notice", map[string]string{"text": fmt.Sprintf("Could not resume the earlier conversation (%v); starting a new one.", err)})
 			thread = ""

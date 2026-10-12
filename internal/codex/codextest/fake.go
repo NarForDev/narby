@@ -44,7 +44,8 @@ type Options struct {
 	StateFile string
 	// Sandbox is the Windows sandbox readiness reported; "ready" if empty.
 	Sandbox string
-	// ResumeFails makes thread/resume fail, as for a deleted conversation.
+	// ResumeFails makes thread/resume and thread/fork fail, as for a deleted
+	// conversation.
 	ResumeFails bool
 	// ModelCursor, if set, is the nextCursor of every model/list page, so a
 	// client that follows it never reaches the end.
@@ -252,6 +253,17 @@ func (f *fake) handle(m message) {
 			return
 		}
 		f.thread = p.ThreadID
+		f.reply(m.ID, map[string]any{"thread": map[string]any{"id": f.thread}})
+	case "thread/fork":
+		var p struct {
+			ThreadID string `json:"threadId"`
+		}
+		_ = json.Unmarshal(m.Params, &p)
+		if f.opts.ResumeFails {
+			f.send(map[string]any{"id": m.ID, "error": map[string]any{"code": -32600, "message": "no rollout found for thread id " + p.ThreadID}})
+			return
+		}
+		f.thread = fmt.Sprintf("fork-of-%s-%d", p.ThreadID, os.Getpid())
 		f.reply(m.ID, map[string]any{"thread": map[string]any{"id": f.thread}})
 	case "turn/start":
 		var p struct {

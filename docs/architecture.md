@@ -53,6 +53,30 @@ A provider change starts a distinct session with explicit context handoff. Multi
 chats may share a workspace, but initially only one managed mutating turn may run
 there at once. External editors/processes remain outside this coordination.
 
+### Sessions and chats
+
+A session row is one chat: a conversation with one provider and its own
+thread, settings and turns. A task has any number of chats (the `sessions`
+table no longer has `UNIQUE (task_id)`; the migration keeps every id, so an
+existing session became its task's first chat; migrations now run with
+foreign keys off, as SQLite requires to rebuild a referenced table, and are
+checked with `foreign_key_check` before each commits). One chat per task is current
+(`selected`, else the first); APIs and commands that name only a task, such as
+`turn.start`, `session.follow`, `task.settings` and the queue, address it, and
+`chat` parameters address another. `agent.Manager` keeps sessions by chat id
+and enforces the single-writer rule: a task's chats share its worktree, so a
+turn starts only while no chat of the task runs one, and stop, steer, notes
+and approvals act on that one running turn. Read-only turns that could run
+alongside are not distinguished yet.
+
+A fork is a new chat recording its parent chat and event. At the parent's
+latest event, a provider implementing `agent.Forker` copies the thread itself
+at the fork's first turn (`agent.ForkRun.BeginFork`): Codex `thread/fork`,
+Claude Code `--resume --fork-session`, Ollama a copy of Suki's history file.
+Otherwise the parent's user and agent messages up to the event are replayed
+as text before the first prompt. The fork's label and first-turn notice say
+which, and a native fork that fails ends the turn rather than starting over.
+
 ## Provider strategy
 
 `internal/agent` owns sessions, turns, stored events, approvals and followers
