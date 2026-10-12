@@ -164,7 +164,7 @@ func (s *supervisor) createPR(p prCreateParams) (any, error) {
 	}
 	if existing, found, err := s.gh().PullRequestForBranch(s.ops, repo, w.Branch); err != nil {
 		return nil, githubError(err)
-	} else if found && existing.State == "OPEN" {
+	} else if found && existing.State == "OPEN" && !existing.IsCrossRepository {
 		if err := s.store.SetTaskPull(task.ID, store.TaskPull{Number: existing.Number, URL: existing.URL, CreatedAt: time.Now()}); err != nil {
 			return nil, err
 		}
@@ -244,13 +244,33 @@ func (s *supervisor) describePR(plan *PRPlan, task store.Task, w store.Workspace
 
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
+// codeSpan shows agent-written text in a pull request body as a Markdown
+// code span, where GitHub neither links "#12" or "@user" nor acts on
+// closing keywords. The fence is longer than any run of backticks in s.
+func codeSpan(s string) string {
+	longest, run := 0, 0
+	for _, r := range s {
+		if r == '`' {
+			run++
+			longest = max(longest, run)
+		} else {
+			run = 0
+		}
+	}
+	fence := strings.Repeat("`", longest+1)
+	if strings.HasPrefix(s, "`") || strings.HasSuffix(s, "`") {
+		s = " " + s + " "
+	}
+	return fence + s + fence
+}
+
 // prBody is a pull request description made only of facts Suki recorded:
 // the commits, the changed files and the latest result of each check.
 func prBody(plan *PRPlan, commits []git.LogEntry, files []git.FileStat, checks []CheckStatus) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## Commits\n\n")
 	for _, c := range commits {
-		fmt.Fprintf(&b, "- %s %s\n", short(c.Commit), oneLine(c.Subject))
+		fmt.Fprintf(&b, "- %s %s\n", short(c.Commit), codeSpan(oneLine(c.Subject)))
 	}
 	if plan.Commits > len(commits) {
 		fmt.Fprintf(&b, "- ... and %d more\n", plan.Commits-len(commits))
@@ -266,9 +286,9 @@ func prBody(plan *PRPlan, commits []git.LogEntry, files []git.FileStat, checks [
 			break
 		}
 		if f.Binary {
-			fmt.Fprintf(&b, "- `%s` (binary)\n", f.Path)
+			fmt.Fprintf(&b, "- %s (binary)\n", codeSpan(f.Path))
 		} else {
-			fmt.Fprintf(&b, "- `%s` (+%d -%d)\n", f.Path, f.Added, f.Deleted)
+			fmt.Fprintf(&b, "- %s (+%d -%d)\n", codeSpan(f.Path), f.Added, f.Deleted)
 		}
 	}
 	fmt.Fprintf(&b, "\n## Checks\n\n")
@@ -303,7 +323,9 @@ func (s *supervisor) taskPullRequest(task store.Task, w store.Workspace, repo gi
 	if err != nil {
 		return 0, githubError(err)
 	}
-	if found {
+	// A fork can open a pull request from a branch of the same name: only
+	// one from the repository itself is the task's.
+	if found && !pr.IsCrossRepository {
 		return pr.Number, s.store.SetTaskPull(task.ID, store.TaskPull{Number: pr.Number, URL: pr.URL, CreatedAt: time.Now()})
 	}
 	if src, ok, err := s.store.TaskSource(task.ID); err != nil {

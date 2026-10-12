@@ -20,7 +20,8 @@ func TestPRCommentsReplyAndFixCommands(t *testing.T) {
 		"comments": map[string]any{"nodes": []any{comment}}, "reviews": map[string]any{"nodes": []any{}},
 		"reviewThreads": map[string]any{"nodes": []any{thread}}}
 	fake := ghtest.Install(t, ghtest.SignedIn("octo"),
-		ghtest.JSON(t, []map[string]any{{"number": 7, "url": "https://github.com/acme/widget/pull/7", "state": "OPEN"}}, "pr", "list"),
+		ghtest.JSON(t, []map[string]any{{"number": 7, "url": "https://github.com/acme/widget/pull/7", "state": "OPEN",
+			"headRefName": task.Workspace.Branch, "headRepositoryOwner": map[string]string{"login": "acme"}}}, "pr", "list"),
 		ghtest.JSON(t, map[string]any{"data": map[string]any{"repository": map[string]any{"pullRequest": pr}}}, "api", "--hostname", "github.com", "graphql"),
 		ghtest.JSON(t, []any{}, "pr", "checks"),
 		ghtest.Response{Args: []string{"pr", "comment"}, Stdout: "https://github.com/acme/widget/pull/7#issuecomment-1\n"})
