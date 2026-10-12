@@ -208,6 +208,13 @@ type Started struct {
 // returns once the turn is recorded; the agent starts in the background, and a
 // failure to start ends the turn as failed.
 func (m *Manager) Start(taskID int64, cwd, prompt string) (Started, error) {
+	return m.StartWith(taskID, cwd, prompt, TurnOptions{})
+}
+
+// StartWith is Start with options for the turn. A provider that cannot take
+// options fails the turn rather than ignoring them. A plan-mode turn is
+// marked so in its turn.started event.
+func (m *Manager) StartWith(taskID int64, cwd, prompt string, opts TurnOptions) (Started, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed {
@@ -232,18 +239,29 @@ func (m *Manager) Start(taskID int64, cwd, prompt string) (Started, error) {
 	t := &turn{id: turnID, done: make(chan struct{}), accepted: make(chan struct{}), pending: map[int64]string{}, release: m.cfg.Track()}
 	s.turn = t
 	m.wg.Add(1)
-	seq := s.emitLocked(t, "turn.started", map[string]string{"prompt": prompt})
-	go s.run(t, cwd, s.threadID, prompt, s.settings)
+	started := map[string]any{"prompt": prompt}
+	if opts.Plan {
+		started["plan"] = true
+	}
+	seq := s.emitLocked(t, "turn.started", started)
+	go s.run(t, cwd, s.threadID, prompt, s.settings, opts)
 	return Started{TurnID: turnID, After: max(seq-1, 0)}, nil
 }
 
-func (s *session) run(t *turn, cwd, threadID, prompt string, settings Settings) {
+func (s *session) run(t *turn, cwd, threadID, prompt string, settings Settings, opts TurnOptions) {
 	m := s.m
 	ctx, cancel := context.WithTimeout(m.cfg.Ops, startTimeout)
 	defer cancel()
 	run, err := s.agent.Open(ctx, cwd, handler{s, t})
 	if err != nil {
 		s.finish(t, "failed", fmt.Sprintf("start %s: %v", s.agent.Name(), err))
+		return
+	}
+	if o, ok := run.(optionsRun); ok {
+		o.setOptions(opts)
+	} else if opts.needsOptions() {
+		run.Close()
+		s.finish(t, "failed", fmt.Sprintf("%s cannot run plan mode or personality profiles", s.agent.Name()))
 		return
 	}
 	s.mu.Lock()

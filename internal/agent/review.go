@@ -18,29 +18,25 @@ type ReadOnlyOpener interface {
 }
 
 func (p codexProvider) OpenReadOnly(ctx context.Context, cwd string, h Handler) (Run, error) {
-	run, err := p.Open(ctx, cwd, h)
-	if err != nil {
-		return nil, err
-	}
-	run.(*codexRun).readOnly = true
-	return run, nil
+	return openReview(p.Open(ctx, cwd, h))
 }
 
 func (p claudeProvider) OpenReadOnly(ctx context.Context, cwd string, h Handler) (Run, error) {
-	run, err := p.Open(ctx, cwd, h)
-	if err != nil {
-		return nil, err
-	}
-	run.(*claudeRun).readOnly = true
-	return run, nil
+	return openReview(p.Open(ctx, cwd, h))
 }
 
 func (p ollamaProvider) OpenReadOnly(ctx context.Context, cwd string, h Handler) (Run, error) {
-	run, err := p.Open(ctx, cwd, h)
+	return openReview(p.Open(ctx, cwd, h))
+}
+
+// openReview marks a just-opened run as a review: read-only through the same
+// controls as a plan-mode turn (see TurnOptions.readOnly), without the
+// worktree's instruction files or a personality profile.
+func openReview(run Run, err error) (Run, error) {
 	if err != nil {
 		return nil, err
 	}
-	run.(*ollamaRun).readOnly = true
+	run.(optionsRun).setOptions(TurnOptions{review: true})
 	return run, nil
 }
 

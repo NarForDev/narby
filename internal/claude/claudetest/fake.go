@@ -11,8 +11,10 @@
 //	"crash"    exits without a result
 //	"wait"     streams a message, then waits until killed
 //	"limit"    reports a usage limit warning, then completes
+//	"propose"  offers a plan with ExitPlanMode, asking the permission tool
 //
-// Like Claude Code, it then waits for more input until stdin closes.
+// Like Claude Code, it then waits for more input until stdin closes. The
+// log shows the content of --append-system-prompt-file as "file:<content>".
 package claudetest
 
 import (
@@ -78,7 +80,17 @@ func Main() {
 	}
 	args := os.Args[3:]
 	if opts.LogFile != "" {
-		line, _ := json.Marshal(args)
+		logged := append([]string(nil), args...)
+		for i, a := range logged {
+			if a == "--append-system-prompt-file" && i+1 < len(logged) {
+				data, err := os.ReadFile(logged[i+1])
+				if err != nil {
+					fail("read --append-system-prompt-file: %v", err)
+				}
+				logged[i+1] = "file:" + string(data)
+			}
+		}
+		line, _ := json.Marshal(logged)
 		f, err := os.OpenFile(opts.LogFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 		if err == nil {
 			f.Write(append(line, '\n'))
@@ -171,6 +183,8 @@ func (f fake) script(prompt string) {
 		f.emit(map[string]any{"type": "rate_limit_event", "rate_limit_info": map[string]any{"status": "allowed_warning", "utilization": 0.9, "resetsAt": 1893456000}})
 		f.say("m1", "Nearly out.")
 		f.done()
+	case strings.Contains(prompt, "propose"):
+		f.tool("ExitPlanMode", map[string]string{"plan": "1. Fix the timeout.\n2. Add a test."}, "approved", "Starting.")
 	case strings.Contains(prompt, "run"):
 		f.tool("Bash", map[string]string{"command": "go test ./...", "description": "run the tests"}, "ok", "Tests pass.")
 	case strings.Contains(prompt, "edit"):

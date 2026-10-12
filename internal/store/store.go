@@ -225,6 +225,18 @@ var migrations = []string{
 		duration_ms INTEGER NOT NULL
 	);
 	CREATE INDEX agent_reviews_by_task ON agent_reviews(task_id, id);`,
+	`CREATE TABLE plans (
+		task_id     INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+		state       TEXT    NOT NULL CHECK (state IN ('planning', 'approved', 'done')),
+		text        TEXT    NOT NULL DEFAULT '', -- the plan approved; while planning, the latest plan turn's
+		started_at  INTEGER NOT NULL,
+		approved_at INTEGER
+	);`,
+	`CREATE TABLE personalities (
+		name         TEXT    PRIMARY KEY,
+		instructions TEXT    NOT NULL,
+		created_at   INTEGER NOT NULL
+	);`,
 }
 
 type Store struct {

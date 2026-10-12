@@ -40,6 +40,10 @@ type Options struct {
 	Model, Effort string
 	// PermissionMode is passed as --permission-mode; "" is "default".
 	PermissionMode string
+	// AppendSystemPrompt is added to Claude Code's system prompt. It is
+	// passed in a file, never as an argument: on Windows arguments to a
+	// .cmd shim pass through cmd.exe, which Go does not escape for.
+	AppendSystemPrompt string
 	// Message is called with each line Claude Code writes, in order, from one
 	// goroutine.
 	Message func(Message)
@@ -105,6 +109,14 @@ func Start(opts Options) (*Process, error) {
 	}
 	if opts.Effort != "" {
 		args = append(args, "--effort", opts.Effort)
+	}
+	if opts.AppendSystemPrompt != "" {
+		prompt := filepath.Join(p.dir, "system-prompt.md")
+		if err := os.WriteFile(prompt, []byte(opts.AppendSystemPrompt), 0o600); err != nil {
+			p.cleanup()
+			return nil, err
+		}
+		args = append(args, "--append-system-prompt-file", prompt)
 	}
 	cmd := exec.Command(command[0], args...)
 	cmd.Dir = opts.Cwd

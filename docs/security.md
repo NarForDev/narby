@@ -9,7 +9,21 @@ in the task's worktree with Codex's `workspace-write` sandbox and network access
 off; Suki never requests full access or the `never` approval policy. Codex asks
 before leaving the sandbox, and nothing runs until the user approves; requests
 expire when their turn ends. If Codex's Windows sandbox is not ready, the turn is
-read-only and asks before almost every command. Transcripts and command output
+read-only and asks before almost every command. A plan-mode turn uses the
+read-only sandbox with the `untrusted` policy, and Suki declines every request
+Codex makes during it. In plan mode Claude Code runs with `--permission-mode plan`
+and Suki declines its permission prompts; Ollama gets no tools that write or run.
+A plan is approved by the identifier `plan show` printed, so a plan proposed
+after the user read it is not approved by mistake.
+Repository instruction files Suki gives an agent (Claude Code's `CLAUDE.md`,
+Ollama's `AGENTS.md`) are read through `os.Root` on the worktree, so a link
+leading outside it is not followed, and cut to 32 KiB; they are worktree content
+the agent can also write, so files that differ from the task's base commit
+(compared with the stored blob, without filters) are marked as changed in the
+turn's notice and in the instructions given, which say they cannot grant
+permissions. Personality profiles and these files reach Claude Code
+in a temporary file passed with `--append-system-prompt-file`, never as command
+text, which on Windows could pass through cmd.exe. Transcripts and command output
 are stored locally in the database and may contain secrets that commands
 printed. `suki export` replaces secret-shaped values (named API keys, tokens and
 passwords, bearer tokens, private keys, URL credentials, known token formats)
@@ -66,7 +80,10 @@ its own: Codex with its `read-only` sandbox and the `untrusted` approval
 policy, Claude Code with `--permission-mode plan`, Ollama offered only
 `read_file` and `list_dir` (a write or command it asks for anyway is
 refused). Every approval such a review asks for is refused without asking
-the user, so it can only do what the provider allows without asking. Codex
+the user, so it can only do what the provider allows without asking. A
+review gives the agent no repository instruction files or personality
+profile: the reviewed agent could have written the worktree's `CLAUDE.md` or
+`AGENTS.md` (Codex still loads `AGENTS.md` itself). Codex
 and Claude Code keep the review's conversation in their own history; Suki
 deletes Ollama's. `suki comment` reads the commented lines through `os.Root`
 (the worktree) or `git cat-file` (a commit), refusing paths into `.git` or

@@ -44,7 +44,8 @@ var ollamaTools = []ollama.Tool{
 		`{"type":"object","required":["argv"],"properties":{"argv":{"type":"array","items":{"type":"string"},"description":"The program and its arguments, such as [\"go\",\"test\",\"./...\"]"},"reason":{"type":"string","description":"Why it should run, shown to the user"}}}`),
 }
 
-// ollamaReadTools are the tools of a read-only turn: read_file and list_dir.
+// ollamaReadTools are the tools of a read-only turn (a plan or a review):
+// read_file and list_dir.
 var ollamaReadTools = ollamaTools[:2:2]
 
 func tool(name, description, parameters string) ollama.Tool {
@@ -81,8 +82,11 @@ func (r *ollamaRun) call(id string, f ollama.FunctionCall) (result string, cance
 		r.h.Event("item", map[string]string{"item_type": "list_dir", "detail": in.Path})
 		return r.listDir(in.Path), false
 	case "write_file", "run_command":
-		if r.readOnly {
+		switch {
+		case r.opts.review:
 			return "error: " + errReadOnly.Error(), false
+		case r.opts.Plan: // not offered in plan mode, but called anyway
+			return fmt.Sprintf("error: %s is not available in plan mode; only read_file and list_dir are", f.Name), false
 		}
 		if f.Name == "write_file" {
 			return r.writeFile(id, in), false

@@ -12,19 +12,24 @@ type Policy struct {
 	// Approval is "on-request" (the agent asks to leave the sandbox) or
 	// "untrusted" (asks before almost every command).
 	Approval string
+	// Developer is added to Codex's developer instructions; "" adds none.
+	// It is always sent, so a resumed thread keeps no earlier turn's.
+	Developer string
 }
 
 type threadStartParams struct {
-	Cwd            string `json:"cwd"`
-	Sandbox        string `json:"sandbox"`
-	ApprovalPolicy string `json:"approvalPolicy"`
+	Cwd                   string `json:"cwd"`
+	Sandbox               string `json:"sandbox"`
+	ApprovalPolicy        string `json:"approvalPolicy"`
+	DeveloperInstructions string `json:"developerInstructions"`
 }
 
 type threadResumeParams struct {
-	ThreadID       string `json:"threadId"`
-	Cwd            string `json:"cwd"`
-	Sandbox        string `json:"sandbox"`
-	ApprovalPolicy string `json:"approvalPolicy"`
+	ThreadID              string `json:"threadId"`
+	Cwd                   string `json:"cwd"`
+	Sandbox               string `json:"sandbox"`
+	ApprovalPolicy        string `json:"approvalPolicy"`
+	DeveloperInstructions string `json:"developerInstructions"`
 }
 
 type threadResponse struct {
@@ -36,13 +41,15 @@ type threadResponse struct {
 // StartThread starts a conversation in cwd and returns its id.
 func (s *Server) StartThread(ctx context.Context, cwd string, p Policy) (string, error) {
 	var r threadResponse
-	err := s.Call(ctx, "thread/start", threadStartParams{Cwd: cwd, Sandbox: p.Sandbox, ApprovalPolicy: p.Approval}, &r)
+	err := s.Call(ctx, "thread/start", threadStartParams{Cwd: cwd, Sandbox: p.Sandbox, ApprovalPolicy: p.Approval,
+		DeveloperInstructions: p.Developer}, &r)
 	return r.Thread.ID, err
 }
 
 // ResumeThread loads an earlier conversation, which Codex keeps on disk.
 func (s *Server) ResumeThread(ctx context.Context, id, cwd string, p Policy) error {
-	return s.Call(ctx, "thread/resume", threadResumeParams{ThreadID: id, Cwd: cwd, Sandbox: p.Sandbox, ApprovalPolicy: p.Approval}, nil)
+	return s.Call(ctx, "thread/resume", threadResumeParams{ThreadID: id, Cwd: cwd, Sandbox: p.Sandbox, ApprovalPolicy: p.Approval,
+		DeveloperInstructions: p.Developer}, nil)
 }
 
 type userInput struct {

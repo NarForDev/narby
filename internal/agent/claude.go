@@ -33,7 +33,7 @@ func (claudeProvider) Models(context.Context) ([]Model, error) { return nil, err
 var claudeEfforts = []string{"low", "medium", "high", "xhigh", "max"}
 
 // CheckSettings refuses what Claude Code cannot take, since it cannot list
-// its models: personalities, and efforts it does not document.
+// its models: native personalities, and efforts it does not document.
 func (claudeProvider) CheckSettings(s Settings) error { return checkClaudeSettings(s) }
 
 // checkClaudeSettings is also checked as each turn begins, in case settings
@@ -43,7 +43,7 @@ func checkClaudeSettings(s Settings) error {
 		return err
 	}
 	if s.Personality != "" {
-		return errors.New("claude does not offer personalities; clear the personality setting")
+		return errors.New("claude does not offer personalities; add a personality profile with `suki personality add` or clear the personality setting")
 	}
 	if s.Effort != "" && !slices.Contains(claudeEfforts, s.Effort) {
 		return fmt.Errorf("claude effort must be one of %s, not %q", strings.Join(claudeEfforts, ", "), s.Effort)
@@ -59,10 +59,9 @@ func (p claudeProvider) Open(_ context.Context, cwd string, h Handler) (Run, err
 // claudeRun never calls the Handler while holding mu: Answer takes mu with
 // the session locked.
 type claudeRun struct {
-	command  []string
-	cwd      string
-	h        Handler
-	readOnly bool // see OpenReadOnly
+	command []string
+	cwd     string
+	h       Handler
 
 	mu        sync.Mutex
 	proc      *claude.Process
@@ -70,6 +69,8 @@ type claudeRun struct {
 	prompt    string
 	resume    string                  // the session being continued, if any
 	settings  Settings                // the turn's model and effort
+	opts      TurnOptions             // set before Begin
+	system    string                  // added to Claude Code's system prompt
 	started   bool                    // Claude Code reported its session
 	keySource string                  // its apiKeySource, as reported
 	message   string                  // id of the message being streamed
@@ -79,12 +80,56 @@ type claudeRun struct {
 	next      int
 }
 
+func (claudeProvider) takesTurnOptions() {}
+
+func (r *claudeRun) setOptions(o TurnOptions) {
+	r.mu.Lock()
+	r.opts = o
+	r.mu.Unlock()
+}
+
+// claudeInstructionFiles are the project instruction files Claude Code
+// loads from a directory.
+var claudeInstructionFiles = [][]string{{"CLAUDE.md"}, {".claude/CLAUDE.md"}}
+
+// claudeNotes explain what Claude Code loads beside the files Suki adds.
+var claudeNotes = []string{
+	"Claude Code loads your own ~/.claude/CLAUDE.md itself.",
+	"Suki starts Claude Code with only your user settings, so hooks and MCP servers in the worktree cannot run; " +
+		"that also keeps it from loading the worktree's CLAUDE.md files, so Suki adds them to its system prompt (32 KiB at most).",
+	"CLAUDE.local.md, @imports inside these files and CLAUDE.md files in subdirectories are not loaded.",
+}
+
+// Instructions reports the project instruction files Suki adds to Claude
+// Code's system prompt in cwd.
+func (claudeProvider) Instructions(cwd, base string) (Instructions, error) {
+	files, _, err := findInstructions(cwd, base, claudeInstructionFiles, "suki", false)
+	return Instructions{Provider: "claude", Files: files, Notes: claudeNotes}, err
+}
+
 func (r *claudeRun) Begin(_ context.Context, thread, prompt string, settings Settings) (string, error) {
-	if err := checkClaudeSettings(settings); err != nil {
+	r.mu.Lock()
+	opts := r.opts
+	r.mu.Unlock()
+	native := settings
+	if opts.Personality != "" {
+		native.Personality = "" // a profile, added to the system prompt
+	}
+	if err := checkClaudeSettings(native); err != nil {
 		return "", err
+	}
+	var repo string
+	if !opts.review { // a review does not trust the worktree's instructions
+		files, texts, err := findInstructions(r.cwd, opts.Base, claudeInstructionFiles, "suki", true)
+		if err != nil {
+			return "", fmt.Errorf("read the repository's instructions: %w", err)
+		}
+		noticeInstructions(r.h, files)
+		repo = instructionPrompt(files, texts)
 	}
 	r.mu.Lock()
 	r.prompt, r.resume, r.settings = prompt, thread, settings
+	r.system = joinInstructions(repo, opts.Personality)
 	r.mu.Unlock()
 	return "", r.start()
 }
@@ -97,8 +142,9 @@ func (r *claudeRun) start() error {
 		return errors.New("the turn was stopped")
 	}
 	opts := claude.Options{Command: r.command, Cwd: r.cwd, Resume: r.resume,
-		Model: r.settings.Model, Effort: r.settings.Effort, Message: r.onMessage, Approve: r.approve}
-	if r.readOnly {
+		Model: r.settings.Model, Effort: r.settings.Effort, Message: r.onMessage, Approve: r.approve,
+		AppendSystemPrompt: r.system}
+	if r.opts.readOnly() {
 		opts.PermissionMode = "plan" // Claude Code's read-only mode
 	}
 	p, err := claude.Start(opts)
@@ -267,6 +313,15 @@ func (r *claudeRun) assistant(messageID string, b claude.Block) {
 		r.tools[b.ID] = b
 		r.mu.Unlock()
 		switch {
+		case b.Name == exitPlanMode:
+			// Claude Code's plan, offered for approval: Suki records it
+			// as the turn's plan; see approve.
+			var in struct {
+				Plan string `json:"plan"`
+			}
+			if json.Unmarshal(b.Input, &in) == nil && in.Plan != "" {
+				r.h.Event("plan", map[string]string{"item_id": b.ID, "text": in.Plan})
+			}
 		case isCommand(b.Name):
 			r.h.Event("command.started", map[string]string{"item_id": b.ID, "command": parseInput(b.Input).Command, "cwd": r.cwd})
 		case isFileChange(b.Name):
@@ -309,8 +364,28 @@ func (r *claudeRun) toolResult(b claude.Block) {
 	}
 }
 
+// exitPlanMode is the tool with which Claude Code, in plan mode, offers its
+// plan and asks to start working.
+const exitPlanMode = "ExitPlanMode"
+
 // approve asks the user about a permission prompt and waits for the answer.
+// In plan mode nothing is asked: Claude Code may not leave plan mode, and
+// requests to run commands are declined, so the turn changes nothing. A
+// review's requests go to its Handler, which refuses each one.
 func (r *claudeRun) approve(ctx context.Context, p claude.Permission) claude.Decision {
+	r.mu.Lock()
+	plan := r.opts.Plan
+	r.mu.Unlock()
+	if plan {
+		r.mu.Lock()
+		r.declined[p.ToolUseID] = true
+		r.mu.Unlock()
+		if p.ToolName == exitPlanMode {
+			return claude.Decision{Message: "Suki recorded this plan for the user, who approves it in Suki before work starts. " +
+				"Stop here without changing anything."}
+		}
+		return claude.Decision{Message: "This is a plan-mode turn: nothing may be run or changed. Finish the plan without it."}
+	}
 	r.mu.Lock()
 	r.next++
 	key := fmt.Sprint(r.next)

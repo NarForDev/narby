@@ -82,6 +82,11 @@ history in the state directory.
 Capabilities are reported per runtime/model: resume, native fork, live steering,
 planning, effort, personalities, image input, usage, MCP, and sandbox enforcement.
 Unsupported settings are rejected or explained, never silently simulated.
+Plan mode and personality profiles reach a provider as `agent.TurnOptions`
+(`Manager.StartWith`); the supervisor resolves them from the task's plan and
+personality setting, and a provider that cannot take them fails the turn.
+Providers report the repository instruction files they use
+(`agent.InstructionReporter`) by their own precedence rules.
 
 ## Concurrency and events
 

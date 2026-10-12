@@ -109,7 +109,7 @@
     "name": "Plan mode + approval",
     "delivery": "Native + conditional",
     "description": "Store a proposed plan and approval. Enforce read-oriented access using supported runtime controls.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 17,
@@ -123,7 +123,7 @@
     "name": "Agent personalities",
     "delivery": "Conditional",
     "description": "Named instruction profiles; native personality controls where available.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 19,
@@ -137,7 +137,7 @@
     "name": "Repository instructions",
     "delivery": "Native + conditional",
     "description": "Discover applicable instructions and show what was loaded; preserve provider-specific precedence.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 21,

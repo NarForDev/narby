@@ -32,7 +32,7 @@ arguments (no shell, so no pipes or globs) in the worktree once the user approve
 it, and returns its exit code and output. Work in small steps and say briefly what
 you changed.`
 
-// ollamaReadOnlyPrompt replaces ollamaSystemPrompt in a read-only turn.
+// ollamaReadOnlyPrompt replaces ollamaSystemPrompt in a review turn.
 const ollamaReadOnlyPrompt = `You are reviewing code in a git worktree through tools, without changing anything.
 Paths are relative to the worktree's root; you cannot reach outside it or into .git.
 read_file returns a file's text; list_dir lists a directory's entries. You cannot
@@ -114,10 +114,9 @@ type ollamaRun struct {
 	h      Handler
 	ctx    context.Context // ends when the turn is interrupted or closed
 	cancel context.CancelFunc
-	// readOnly offers the model only read_file and list_dir; see OpenReadOnly.
-	readOnly bool
 
 	exited chan struct{} // closed when the loop returns
+	opts   TurnOptions   // set before Begin
 
 	mu          sync.Mutex
 	running     bool // the loop is running the turn and has not yet ended it
@@ -126,9 +125,50 @@ type ollamaRun struct {
 	next        int
 }
 
+func (ollamaProvider) takesTurnOptions() {}
+
+// setOptions is called before Begin starts the loop's goroutine.
+func (r *ollamaRun) setOptions(o TurnOptions) { r.opts = o }
+
+// ollamaInstructionFiles are the instruction files Suki gives Ollama
+// models: AGENTS.md, which Codex and other agents also read, or the
+// override that replaces it, at the worktree's root.
+var ollamaInstructionFiles = codexInstructionFiles
+
+// Instructions reports the instruction files Suki adds to an Ollama
+// model's system prompt in cwd.
+func (ollamaProvider) Instructions(cwd, base string) (Instructions, error) {
+	files, _, err := findInstructions(cwd, base, ollamaInstructionFiles, "suki", false)
+	return Instructions{Provider: "ollama", Files: files, Notes: []string{
+		"Ollama loads no instruction files; Suki adds AGENTS.override.md, or else AGENTS.md, " +
+			"from the worktree's root to the model's system prompt (32 KiB at most).",
+	}}, err
+}
+
+// systemPrompt is the turn's system prompt: the tools it may use, the
+// repository's instructions and the personality profile.
+func (r *ollamaRun) systemPrompt(repo string) string {
+	base := ollamaSystemPrompt
+	switch {
+	case r.opts.review:
+		base = ollamaReadOnlyPrompt
+	case r.opts.Plan:
+		base = ollamaPlanPrompt
+	}
+	return joinInstructions(base, repo, r.opts.Personality)
+}
+
+const ollamaPlanPrompt = `You are a coding agent working in a git worktree through tools.
+Paths are relative to the worktree's root; you cannot reach outside it or into .git.
+read_file returns a file's text; list_dir lists a directory.
+` + planInstructions
+
 func (r *ollamaRun) Begin(ctx context.Context, thread, prompt string, settings Settings) (string, error) {
-	if settings.Effort != "" || settings.Personality != "" {
-		return "", errors.New("ollama: effort and personality settings are not supported; clear them for this task")
+	if settings.Effort != "" {
+		return "", errors.New("ollama: effort settings are not supported; clear them for this task")
+	}
+	if settings.Personality != "" && r.opts.Personality == "" {
+		return "", errors.New("ollama does not offer personalities; add a personality profile with `suki personality add` or clear the personality setting")
 	}
 	if settings.Model == "" {
 		return "", errors.New("ollama has no default model: choose one for this task with `suki task set <id> --model <name>` " +
@@ -148,6 +188,16 @@ func (r *ollamaRun) Begin(ctx context.Context, thread, prompt string, settings S
 		return "", fmt.Errorf("Ollama at %s has no model %q; install it with `ollama pull %s`, or choose an installed one: %s",
 			r.client.Base(), settings.Model, settings.Model, strings.Join(names, ", "))
 	}
+	var repo string
+	if !r.opts.review { // a review does not trust the worktree's instructions
+		files, texts, err := findInstructions(r.cwd, r.opts.Base, ollamaInstructionFiles, "suki", true)
+		if err != nil {
+			return "", fmt.Errorf("read the repository's instructions: %w", err)
+		}
+		noticeInstructions(r.h, files)
+		repo = instructionPrompt(files, texts)
+	}
+	system := r.systemPrompt(repo)
 	thread, history := r.load(thread)
 	r.mu.Lock()
 	if r.ctx.Err() != nil {
@@ -158,7 +208,7 @@ func (r *ollamaRun) Begin(ctx context.Context, thread, prompt string, settings S
 	r.mu.Unlock()
 	go func() {
 		defer close(r.exited)
-		state, message := r.converse(thread, settings.Model, history, prompt)
+		state, message := r.converse(thread, settings.Model, system, history, prompt)
 		r.mu.Lock()
 		r.running = false
 		r.mu.Unlock()
@@ -243,16 +293,16 @@ func boundHistory(msgs []ollama.Message) []ollama.Message {
 // converse runs the turn: it sends the conversation to the model and runs
 // the tools it calls until it answers without one. It returns how the turn
 // ended.
-func (r *ollamaRun) converse(thread, model string, msgs []ollama.Message, prompt string) (state, message string) {
+func (r *ollamaRun) converse(thread, model, system string, msgs []ollama.Message, prompt string) (state, message string) {
 	msgs = append(msgs, ollama.Message{Role: "user", Content: prompt})
 	r.save(thread, msgs)
 	tag := randomHex(4)
+	tools := ollamaTools
+	if r.opts.readOnly() {
+		tools = ollamaReadTools
+	}
 	for round := 0; round < ollamaMaxRounds; round++ {
 		id := fmt.Sprintf("ollama-%s-%d", tag, round)
-		tools, system := ollamaTools, ollamaSystemPrompt
-		if r.readOnly {
-			tools, system = ollamaReadTools, ollamaReadOnlyPrompt
-		}
 		req := ollama.ChatRequest{Model: model, Tools: tools,
 			Messages: append([]ollama.Message{{Role: "system", Content: system}}, msgs...)}
 		reply, err := r.client.Chat(r.ctx, req, func(text string) { r.h.Delta(id, text) })
