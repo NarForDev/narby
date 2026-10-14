@@ -15,12 +15,12 @@ func TestChatShowsAndChoosesTheModel(t *testing.T) {
 		}
 	}
 	h := start(t, dir, repo)
-	h.key("/")
-	h.typeLine("model gpt-fake")
-	h.until("✗ open a task's chat to choose its model")
-	h.key("/")
-	h.typeLine("chat 1")
-	h.until("· codex, its defaults")
+	h.until("[#1 Fix]")
+	h.key("ctrl+t")
+	h.typeLine("/model gpt-fake")
+	h.until("✗ open a task's tab to choose its model")
+	h.typeLine("/chat 1")
+	h.until("codex, its defaults · suki/1-fix")
 	h.typeLine("/model")
 	h.until("│ ran: models --provider codex")
 	h.typeLine("/model gpt-fake-mini low")
@@ -35,5 +35,5 @@ func TestChatShowsAndChoosesTheModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.typeLine("/task show")
-	h.until("· codex, model gpt-fake-mini")
+	h.until("codex, model gpt-fake-mini")
 }

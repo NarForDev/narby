@@ -8,36 +8,65 @@ usage.
 ## Navigation
 
 - `suki` opens the TUI only when input and output are terminals; otherwise help.
-- Home lists tasks that are not done (newest first) with their state: running,
-  idle, backlog, approvals waiting, messages queued; then provider, branch,
-  last activity and the checks' latest results (`✓ 3/3 checks`, red
-  `✗ 1/3 checks` when one fails). Rows are cut to the terminal width. Started in a repository,
-  the cursor starts on its newest task. `r` registers an unregistered
-  repository; `n` creates and starts a task; Enter opens a chat, asking before
-  starting a backlog task. `q` quits.
-- Above the tasks, "Needs you" is the attention queue, most urgent first:
-  `?` approvals waiting (yellow), `✗` failed or lost turns and failing checks
-  (red), `!` pull request changes GitHub polling recorded (yellow), `✓` turns
-  completed since the task was last opened (green). Enter
-  jumps to the task; opening it clears its turn and GitHub entries, and a failing check
-  stays until a run passes. `/attention` lists the same entries.
+- It opens straight into a chat. A row of tabs at the top holds one tab per
+  task: the tabs opened during this run, plus every task that is running a
+  turn or needs the user, which appear on their own. Started in a registered
+  repository, its most recent task that is not done or in the backlog is the
+  focused tab; with none, one empty tab.
+- A tab reads: status mark, task id, short title. Marks reuse the attention
+  colors: `●` running, `?` approval waiting (yellow), `✗` failed or lost turn
+  or failing check (red), `!` GitHub change (yellow), `✓` turn completed since
+  last viewed (green), nothing when idle. The focused tab is bold and in
+  brackets; tabs that do not fit collapse into `‹ 2 more` / `3 more ›`. A
+  trailing `+` stands for Ctrl+T.
+- Alt+1..Alt+9 jump to a tab; Ctrl+Tab / Ctrl+Shift+Tab, Alt+→ / Alt+← and
+  Ctrl+PgDn / Ctrl+PgUp move to the next or previous one (many terminals do
+  not send Ctrl+Tab). Ctrl+T opens an empty tab. Ctrl+W closes a tab: it
+  never stops the agent, and the task's tab comes back only when it newly
+  needs the user (a new attention entry, or a new turn starting). Tabs live
+  for this run only.
+- Every tab follows its task's session, so a background tab's transcript is
+  current and its mark live. The focused tab's finished turn counts as seen.
+- An empty tab says how to start: `/new "title"` creates a task in the
+  repository Suki was started in and starts it (creating its worktree), or
+  Ctrl+O opens one. A plain message there creates nothing; it shows the hint.
+  Outside a registered repository the hint says to run `/repo add .`.
 - Chat: Enter sends a message, or adds it to a running turn; Tab queues it for
-  after the turn; `y`/`n`/`c` answer an approval; Esc cancels a running
-  command, else stops the turn, else (idle, empty input) returns home;
-  PgUp/PgDn or the wheel scroll. The header shows the task's provider and the
-  model and effort its next turn uses; `/model` lists the provider's models,
+  after the turn; `y`/`n`/`c` answer an approval; Esc closes the command
+  popup, else cancels a running command, else stops the turn, else does
+  nothing; PgUp/PgDn or the wheel scroll. The line under the input shows the
+  provider, model and effort the next turn uses, the branch, `plan mode`
+  while the task is planning, and `chat 2 of 3` when a task has several
+  chats; on the right, key hints. `/model` lists the provider's models,
   `/model <id> [effort]` and `/effort <level>` choose them.
-- `/` runs any CLI command (`/task list`, `/diff`, `/check run`); in a chat,
-  commands that take a task id use the open task when none is given.
-  `/home`, `/chat <id>`, `/attention` and `/quit` navigate. `/chat list`,
-  `/chat new`, `/chat select <chat>` and `/chat fork` manage the open task's
-  chats; after a switch the chat view reopens on the current chat, and the
-  header shows `chat 2 of 3` when a task has several.
+- Typing `/` at the start of the input opens a popup above it: matching
+  commands with their descriptions, a curated few first (`/new`, `/plan`,
+  `/review`, `/diff`, `/pr`, `/model`, `/effort`, `/fork`, `/chat`,
+  `/sessions`, `/help`, `/quit`), then the rest, fuzzy-filtered as you type.
+  Up/Down move; Tab completes the highlighted command into the input; Enter
+  completes it too, or runs the input when it already is exactly the
+  highlighted command; Esc closes the popup and keeps the input.
+- `/` runs any CLI command (`/task list`, `/diff`, `/check run`); in a tab,
+  commands that take a task id use its task when none is given. `/new`,
+  `/sessions` (or `/home`), `/chat <id>`, `/attention` and `/quit` are the
+  TUI's own. `/chat list`, `/chat new`, `/chat select <chat>` and `/chat fork`
+  (or `/fork`) manage the tab's chats; after a switch the tab reopens on the
+  current chat.
+- Ctrl+O (or `/sessions`) opens the sessions overlay over the tabs: "Needs
+  you", the attention queue, most urgent first (`?` approvals, `✗` failed or
+  lost turns and failing checks, `!` GitHub changes, `✓` finished turns), then
+  tasks that are not done (newest first) with their state, provider, branch,
+  last activity and checks (`✓ 3/3 checks`, red `✗ 1/3 checks`), then the
+  repository. Enter opens or focuses the task's tab (asking before starting a
+  backlog task); `n` creates and starts a task; `r` registers an unregistered
+  repository; Esc or Ctrl+O closes it; `q` quits. Opening a task clears its
+  turn and GitHub entries; a failing check stays until a run passes.
+  `/attention` lists the same entries.
 - Ctrl+P opens the command palette on any screen: a fuzzy-searched list of
-  actions (home, attention, quit, open a task) and every CLI command with its
-  description. Enter runs an action; a command fills the screen's input, for
-  its arguments. Every entry is also a `/` command. The focused screen owns
-  its keys: in the palette, Ctrl+P and Esc close it.
+  actions (sessions, attention, quit, open a task) and every CLI command with
+  its description. Enter runs an action; a command fills the screen's input,
+  for its arguments. Every entry is also a `/` command. The focused screen
+  owns its keys: in the palette, Ctrl+P and Esc close it.
 - Ctrl+C always exits. A small-terminal message replaces an unusable layout.
 - No background colors: the terminal's theme shows through. Color marks
   meaning only (success, failure, attention, diff lines). Structured output
@@ -46,10 +75,10 @@ usage.
 ## Rules
 
 Read-only and mutating actions are distinguishable: creating a worktree or
-registering a repository needs its own key press. Agent text, command output
-and diffs are sanitized of terminal control sequences. The transcript keeps
-its scroll position unless it is at the bottom. Supervisor calls never block
-rendering.
+registering a repository needs its own key press or an explicit command
+(`/new`, `/repo add`). Agent text, command output and diffs are sanitized of
+terminal control sequences. The transcript keeps its scroll position unless
+it is at the bottom. Supervisor calls never block rendering.
 
 ## Future views
 

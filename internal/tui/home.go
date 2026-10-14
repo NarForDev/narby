@@ -1,8 +1,10 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,12 +18,11 @@ import (
 	"github.com/NarForDev/suki/internal/transcript"
 )
 
-// home lists the attention queue, then tasks that are not done, newest
-// first, then "+ New task"; the cursor moves over both lists. It opens the cwd's repository's latest task, registers that repository, and
-// creates and starts tasks, each only on a key press.
+// home is the sessions overlay over the tabs. It lists the attention queue,
+// then tasks that are not done, newest first, then "+ New task"; the cursor
+// moves over both lists. It opens a task in a tab, registers the cwd's
+// repository, and creates and starts tasks, each only on a key press.
 type home struct {
-	found   *supervisor.FoundProject // the cwd's repository; nil outside one
-	looked  bool                     // found is known
 	cursor  int
 	placed  bool   // the cursor was placed on the cwd's repository once
 	mode    string // "", "new" (typing a title), "start" (confirming), "command"
@@ -71,18 +72,10 @@ func (h *home) items(a *app) []*supervisor.TaskView {
 		}
 	}
 	slices.Reverse(items)
-	if h.project() != 0 {
+	if a.project() != 0 {
 		items = append(items, nil)
 	}
 	return items
-}
-
-// project is the cwd's registered repository id, or 0.
-func (h *home) project() int64 {
-	if h.found == nil || h.found.Project == nil {
-		return 0
-	}
-	return h.found.Project.ID
 }
 
 func (h *home) prefill(text string) tea.Cmd {
@@ -102,7 +95,6 @@ func (h *home) output(l transcript.Line) {
 func (h *home) update(a *app, msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case foundMsg:
-		h.found, h.looked = msg.found, true
 		if msg.err != nil {
 			h.note = transcript.Line{Kind: transcript.Bad, Text: "✗ " + msg.err.Error()}
 		}
@@ -114,7 +106,7 @@ func (h *home) update(a *app, msg tea.Msg) tea.Cmd {
 			h.note = transcript.Line{Kind: transcript.Bad, Text: "✗ " + msg.err.Error()}
 			return a.c.refresh
 		}
-		return tea.Batch(a.c.refresh, a.openChat(msg.task))
+		return tea.Batch(a.c.refresh, a.openTab(msg.task))
 	case tea.KeyPressMsg:
 		return h.key(a, msg)
 	}
@@ -123,12 +115,12 @@ func (h *home) update(a *app, msg tea.Msg) tea.Cmd {
 
 // place puts the cursor on the cwd repository's newest task, once.
 func (h *home) place(a *app) {
-	if h.placed || h.found == nil || a.tasks == nil {
+	if h.placed || a.found == nil || a.tasks == nil {
 		return
 	}
 	h.placed = true
 	for i, t := range h.items(a) {
-		if t == nil || t.ProjectID == h.project() {
+		if t == nil || t.ProjectID == a.project() {
 			h.cursor = len(a.alerts()) + i
 			return
 		}
@@ -166,20 +158,22 @@ func (h *home) key(a *app, msg tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 	switch msg.String() {
+	case "esc", "ctrl+o":
+		a.pop()
 	case "q":
-		return tea.Quit
+		return a.quit()
 	case "up", "k":
 		h.cursor = max(h.cursor-1, 0)
 	case "down", "j":
 		h.cursor = min(h.cursor+1, len(alerts)+len(items)-1)
 	case "n":
-		if h.project() != 0 {
+		if a.project() != 0 {
 			h.mode, h.input.Placeholder = "new", "task title"
 			return h.input.Focus()
 		}
 	case "r":
-		if h.found != nil && h.found.Project == nil {
-			return a.c.do("project.add", map[string]string{"path": h.found.Root}, nil, func(err error) tea.Msg {
+		if a.found != nil && a.found.Project == nil {
+			return a.c.do("project.add", map[string]string{"path": a.found.Root}, nil, func(err error) tea.Msg {
 				if err != nil {
 					return openMsg{err: err}
 				}
@@ -191,7 +185,7 @@ func (h *home) key(a *app, msg tea.KeyPressMsg) tea.Cmd {
 		return h.input.Focus()
 	case "enter":
 		if h.cursor < len(alerts) {
-			return a.openChat(alerts[h.cursor].task)
+			return a.openTab(alerts[h.cursor].task)
 		}
 		if h.cursor >= len(alerts)+len(items) {
 			return nil
@@ -204,7 +198,7 @@ func (h *home) key(a *app, msg tea.KeyPressMsg) tea.Cmd {
 		case t.State == "backlog":
 			h.mode, h.confirm = "start", *t
 		default:
-			return a.openChat(t.ID)
+			return a.openTab(t.ID)
 		}
 	}
 	return nil
@@ -212,11 +206,87 @@ func (h *home) key(a *app, msg tea.KeyPressMsg) tea.Cmd {
 
 // create creates a task in the cwd's repository and starts it.
 func (h *home) create(a *app, title string) tea.Cmd {
-	project := h.project()
 	h.note = transcript.Line{Kind: transcript.Plain, Text: "Creating the task and its worktree…"}
+	return createTask(a, map[string]any{"project": a.project(), "title": title})
+}
+
+// newTask is "/new": it creates a task in the cwd's repository from the
+// title and `task new` flags in args, and starts it.
+func (a *app) newTask(args []string, out func(transcript.Line)) tea.Cmd {
+	if a.project() == 0 {
+		out(transcript.Line{Kind: transcript.Bad, Text: "✗ " + a.emptyHint()})
+		return nil
+	}
+	params, err := newTaskParams(args)
+	if err != nil {
+		out(transcript.Line{Kind: transcript.Bad, Text: "✗ " + err.Error()})
+		return nil
+	}
+	params["project"] = a.project()
+	out(transcript.Line{Kind: transcript.Plain, Text: "Creating the task and its worktree…"})
+	return createTask(a, params)
+}
+
+// newTaskFlags are the `task new` flags "/new" takes, by their supervisor
+// parameter.
+var newTaskFlags = map[string]string{
+	"provider": "provider", "preset": "preset", "model": "model", "effort": "effort", "personality": "personality",
+	"objective": "objective", "criterion": "criteria", "from-branch": "from_branch", "from-pr": "from_pr",
+	"from-issue": "from_issue", "base": "base",
+}
+
+// newTaskParams reads "/new"'s title and flags as task.create parameters.
+func newTaskParams(args []string) (map[string]any, error) {
+	params := map[string]any{}
+	var title string
+	var criteria []string
+	for i := 0; i < len(args); i++ {
+		flag, ok := strings.CutPrefix(args[i], "--")
+		if !ok {
+			if title != "" {
+				return nil, errors.New(`usage: /new "title" [--provider name] [task new flags]; quote a title of several words`)
+			}
+			title = args[i]
+			continue
+		}
+		name, value, inline := strings.Cut(flag, "=")
+		key, known := newTaskFlags[name]
+		if !known {
+			return nil, fmt.Errorf("/new does not take --%s", name)
+		}
+		if !inline {
+			if i+1 == len(args) {
+				return nil, fmt.Errorf("--%s needs a value", name)
+			}
+			i++
+			value = args[i]
+		}
+		switch key {
+		case "criteria":
+			criteria = append(criteria, value)
+		case "from_pr", "from_issue":
+			n, err := strconv.Atoi(value)
+			if err != nil {
+				return nil, fmt.Errorf("--%s takes a number", name)
+			}
+			params[key] = n
+		default:
+			params[key] = value
+		}
+	}
+	if title == "" && params["from_pr"] == nil && params["from_issue"] == nil {
+		return nil, errors.New(`usage: /new "title" [--provider name] [task new flags]`)
+	}
+	params["title"], params["criteria"] = title, criteria
+	return params, nil
+}
+
+// createTask creates a task and starts it, reporting openMsg. It runs in the
+// background, so it must not touch the model.
+func createTask(a *app, params map[string]any) tea.Cmd {
 	return func() tea.Msg {
 		var t supervisor.TaskView
-		if err := a.c.call("task.create", map[string]any{"project": project, "title": title}, &t); err != nil {
+		if err := a.c.call("task.create", params, &t); err != nil {
 			return openMsg{err: err}
 		}
 		return startTask(a, t.ID)()
@@ -239,7 +309,7 @@ func startTask(a *app, id int64) tea.Cmd {
 func (h *home) view(a *app, width, height int) string {
 	var b strings.Builder
 	now := time.Now()
-	fmt.Fprintf(&b, "%s %s\n\n", bold.Render("suki"), faint.Render(a.opts.Version))
+	fmt.Fprintf(&b, "%s %s\n\n", bold.Render("Sessions"), faint.Render(a.opts.Version))
 	alerts, items := a.alerts(), h.items(a)
 	if len(alerts) > 0 {
 		b.WriteString(bold.Render("Needs you") + "\n")
@@ -268,7 +338,7 @@ func (h *home) view(a *app, width, height int) string {
 			cursor = "▸ "
 		}
 		if t == nil {
-			fmt.Fprintf(&b, "%s+   New task in %s\n", cursor, h.found.Project.Name)
+			fmt.Fprintf(&b, "%s+   New task in %s\n", cursor, a.found.Project.Name)
 			continue
 		}
 		state := t.State
@@ -297,11 +367,11 @@ func (h *home) view(a *app, width, height int) string {
 	}
 	b.WriteString("\n")
 	switch {
-	case !h.looked:
-	case h.found == nil:
+	case !a.looked:
+	case a.found == nil:
 		b.WriteString(faint.Render("Not in a git repository: cd into one, or /repo add <path>.") + "\n")
-	case h.found.Project == nil:
-		fmt.Fprintf(&b, "%s is not registered. %s\n", h.found.Root, bold.Render("r registers it"))
+	case a.found.Project == nil:
+		fmt.Fprintf(&b, "%s is not registered. %s\n", transcript.Clean(a.found.Root), bold.Render("r registers it"))
 	}
 	if a.err != nil {
 		b.WriteString(red.Render("✗ "+a.err.Error()) + "\n")
@@ -318,7 +388,7 @@ func (h *home) view(a *app, width, height int) string {
 	case "start":
 		fmt.Fprintf(&b, "Start task %d? This creates its worktree and branch. [y/N]", h.confirm.ID)
 	default:
-		b.WriteString(faint.Render("↑↓ move · Enter open · n new task · / command · q quit"))
+		b.WriteString(faint.Render("↑↓ move · Enter open · n new task · / command · Esc close · q quit"))
 	}
 	return b.String()
 }

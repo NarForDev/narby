@@ -1,7 +1,7 @@
 # Interactive terminal interface
 
-`suki` opens a full-screen terminal app: a home menu of tasks and repositories,
-and a chat screen per task. Every CLI command is also available inside it as a
+`suki` opens a full-screen terminal app straight into a chat, with a tab per
+task across the top and a sessions overlay of tasks and repositories. Every CLI command is also available inside it as a
 `/` command. It is a client of the supervisor, so agents keep working when it
 closes and the CLI works alongside it. It implements the foundations of
 features 64 (task status), 35 (attention: approvals, failed turns, failing
@@ -15,6 +15,8 @@ until their full descriptions are met.
 | --- | --- |
 | Library | Bubble Tea v2, Bubbles v2, Lip Gloss v2 (already dependencies). No agent TUI is forked: Crush is FSL-licensed and competes; pi-tui and opencode are TypeScript |
 | Screen | Full screen (alternate screen) with a screen stack. Inline output cannot host a menu, switch tasks, re-wrap on resize, or later hold a diff viewer, file tree or dashboard |
+| First screen | Chat-first, as in pi, Claude Code and opencode: tabs of chats at the bottom of the stack; the task list is an overlay (Ctrl+O), not a menu to get through |
+| Tabs | One per task, showing its current chat. Opened ones plus every task that is running or needs the user; closing hides a tab, never stops its agent. In memory for the run |
 | Transcript | Rebuilt from the session's stored events, so it re-wraps on resize and survives switching tasks or reopening Suki |
 | Look | Plain text, no background colors (the terminal's theme and transparency show through). Color marks meaning only: diff additions and removals, failures, waiting approvals, success |
 | Commands | `/` runs any CLI command inside the TUI, from the same command tree, so no command is implemented twice and new commands appear automatically |
@@ -23,33 +25,11 @@ until their full descriptions are met.
 
 ## Screens
 
-**Home** (opens first)
+**Tabs** (opens first)
 
 ```
- suki b8dbf8a
-
- Tasks                                          
- ▸ #3  Fix login timeout      demo   running · 1 approval waiting
-   #1  Add greeting           demo   idle · 2 queued
-   #2  Update docs            suki   backlog
-   +   New task
-
- Repositories   demo  D:\code\demo      suki  D:\NAR\Coding\suki
-
- Enter open · n new task · r add this repo · / command · ? help · q quit
-```
-
-Started inside a git repository, the cursor starts on that repository's most
-recent task, or on "New task" with the repository selected. If the
-repository is not registered, the home screen offers `r` to register it; Suki
-never registers or creates anything without a key press. Opening a backlog
-task asks before starting it (creating its worktree). Home refreshes every two
-seconds while shown.
-
-**Chat** (Enter on a task)
-
-```
- #1 Add greeting · demo · suki/1-add-greeting · codex · running      Esc stop
+ [● #3 Fix login timeout]  ? #1 Add greeting   ✓ #2 Update docs   +
+ #3 Fix login timeout · demo · running                 1 waiting in other tasks
  ────────────────────────────────────────────────────────────────────────────
  › add a --name flag to greet.py
  · Planning the change
@@ -61,18 +41,74 @@ seconds while shown.
  ✓ turn completed
  › now write a test
  I'll add test_greet.py using pytest…▌
- ────────────────────────────────────────────────────────────────────────────
- ? Codex asks to run: python -m pytest      because: run the new test
+ ? approval waiting: python -m pytest
    y accept · n decline · c cancel turn · Tab back to typing
- queued: also update the README
- ────────────────────────────────────────────────────────────────────────────
+ ⧗ 1 queued for after this turn
  > _
- Enter steer · Tab queue · /diff · /check · PgUp/PgDn scroll · Esc stop/home
+ codex, model gpt-5 · suki/3-fix-login-timeout   Enter steer · Tab queue · Esc stop
 ```
 
-The transcript follows new output unless the user has scrolled up; it then
-stays put and shows "↓ new output". Approvals for other tasks appear in the
-header as "2 waiting elsewhere" (attention).
+Started inside a registered repository, the focused tab is that repository's
+most recent task that is not done or in the backlog (a backlog task has no
+worktree to chat in yet); tasks running a turn or needing the user get their
+own tabs beside it. With none, Suki opens one empty tab:
+
+```
+ [new]  +
+ ────────────────────────────────────────────────────────────────────────────
+ Type /new "title" to start a task in demo, or Ctrl+O to open one.
+
+ > _
+                                   Ctrl+T new · Ctrl+O sessions · Ctrl+P palette
+```
+
+Outside a registered repository the hint says to run `/repo add .` (or `r` in
+the sessions overlay). Suki never registers or creates anything without an
+explicit command or key press; a plain message in an empty tab only repeats
+the hint.
+
+**Slash popup** (typing `/` at the start of the input)
+
+```
+ ▸ /new        Create a task in this repository and start it
+   /plan       subcommands: approve, cancel, show, start
+   /review     subcommands: agent, agents, findings, mark, status
+   /diff       Show a task's changes
+ > /_
+```
+
+It lists the curated commands first, then every other command, fuzzy-filtered
+by what follows `/`; it is at most eight rows and sits above the input, never
+over the tabs. Up/Down move; Tab completes the highlighted command into the
+input; Enter completes it as well, or, when the input already is exactly the
+highlighted command, runs it (so `/quit` Enter quits and `/qu` Enter completes
+first). Esc closes the popup and keeps the input. With no popup, Tab queues
+a message as before (a `/` line is never queued).
+
+**Sessions** (Ctrl+O or `/sessions`; `/home` is the same), over the tabs
+
+```
+ Sessions test
+
+ Needs you
+ ▸ ? #1   Add greeting  1 approval waiting
+
+ Tasks
+   #3  Fix login timeout      demo   running · codex · suki/3-fix · now
+   #1  Add greeting           demo   idle · 1 waiting for you
+   #2  Update docs            suki   backlog
+   +   New task in demo
+
+ ↑↓ move · Enter open · n new task · / command · Esc close · q quit
+```
+
+Enter opens the task in a tab (the focused tab if it is empty, else a new
+one) or focuses its tab, and closes the overlay. Opening a backlog task asks
+before starting it (creating its worktree). The overlay refreshes with the
+two-second poll.
+
+The transcript follows new output unless the user has scrolled up. Approvals
+for other tasks appear in the header as "2 waiting in other tasks".
 
 **Command output** appears in the transcript as a block, marked as Suki's and
 not the agent's:
@@ -92,9 +128,9 @@ Diff lines are green and red; everything else is plain.
 `/task new 2 "Fix tests"`, `/check add 1 test -- go test ./...`,
 `/codex login`, `/approvals`, `/roadmap --query mcp`, `/status`, `/doctor`.
 Typing `/` shows matching commands with their descriptions, taken from the
-command tree.
+command tree, in the slash popup.
 
-In a chat, commands that take a task id as their first argument use the open
+In a tab, commands that take a task id as their first argument use the open
 task when it is omitted: `/diff`, `/diff --stat`, `/stop`, `/check run`,
 `/check results`, `/task show`, `/task note "…"`, `/task goal`, `/task done`,
 `/workspace remove`. These commands are listed in one table in the TUI.
@@ -103,8 +139,11 @@ Handled by the TUI itself rather than the command tree:
 
 | Command | In the TUI |
 | --- | --- |
-| `/chat <task>` | Opens that task's chat screen |
-| `/home`, `/help`, `/quit` | Navigation |
+| `/new "title" [flags]` | Creates a task in the repository Suki was started in and starts it, in the focused tab if it is empty or else a new one. Flags as `task new`: `--provider`, `--preset`, `--model`, `--effort`, `--personality`, `--objective`, `--criterion`, `--from-branch`, `--from-pr`, `--from-issue`, `--base` |
+| `/chat <task>` | Opens that task's tab, or focuses it |
+| `/fork` | `/chat fork` for the tab's task |
+| `/sessions`, `/home` | The sessions overlay |
+| `/attention`, `/help`, `/quit` | Navigation |
 | `/queue`, `/queue clear` | Show or drop the open task's queued messages |
 | `ui`, `supervisor run` | Not available (they would take over the terminal) |
 
@@ -115,17 +154,29 @@ see a non-terminal output, except that diff output is colored.
 
 ## Keys
 
-| Key | Home | Chat |
+| Key | Tabs (chat) | Sessions overlay |
 | --- | --- | --- |
-| Enter | Open task / confirm | Send; while a turn runs, steer it |
-| Tab | | Queue the message (while a turn runs); switch focus to/from an approval |
-| Esc | | Cancel a running command; else stop the turn; else (idle, empty input) go home |
-| y / n / c | | Answer the approval when it has focus |
-| PgUp / PgDn, wheel | | Scroll the transcript |
-| n / r | New task / register this repository | |
-| / | Command line | Command line |
+| Enter | Send; while a turn runs, steer it. In the popup: complete, or run an exact command | Open the task in a tab / confirm |
+| Tab | Queue the message (while a turn runs); switch focus to/from an approval. In the popup: complete | |
+| Esc | Close the popup; else cancel a running command; else stop the turn; else nothing | Close the overlay (or cancel typing) |
+| Up / Down | Move in the popup | Move |
+| y / n / c | Answer the approval when it has focus | |
+| PgUp / PgDn, wheel | Scroll the transcript | |
+| Alt+1 … Alt+9 | Focus tab 1 … 9 | |
+| Ctrl+Tab, Alt+→, Ctrl+PgDn | Next tab | |
+| Ctrl+Shift+Tab, Alt+←, Ctrl+PgUp | Previous tab | |
+| Ctrl+T | New empty tab | |
+| Ctrl+W | Close the tab (the agent keeps running) | |
+| Ctrl+O | Open the sessions overlay | Close it |
+| n / r | | New task / register this repository |
+| / | Command line (and popup) | Command line |
 | Ctrl+P | Command palette | Command palette |
-| q, Ctrl+C | Quit | Ctrl+C quits |
+| q, Ctrl+C | Ctrl+C quits | Quit |
+
+The tab keys take precedence over the input's own: Ctrl+W no longer deletes
+a word (Alt+Backspace still does) and Alt+←/→ no longer move by word
+(Ctrl+←/→ and Alt+B/F still do). Many terminals do not send Ctrl+Tab or
+Ctrl+Shift+Tab, hence the alternatives.
 
 Text selection uses the terminal's own selection (Shift+drag in most
 terminals while the wheel is enabled).
@@ -140,8 +191,13 @@ cmd/suki ─► cli.NewCommand ─► tui.Run(ctx, Options{Version, Cwd, Exec})
  internal/tui
  ├─ app.go        root model: screen stack, window size, global keys,
  │                attention polling, quitting
- ├─ home.go       task and repository menu, new task, register repository
- ├─ chat.go       transcript viewport, input, approval focus, queue line
+ ├─ tabs.go       the bottom screen: tab bar, which tabs exist, switching,
+ │                routing messages to every tab's chat
+ ├─ home.go       the sessions overlay: tasks, repositories, new task,
+ │                register repository
+ ├─ chat.go       transcript viewport, input, approval focus, queue line,
+ │                status line
+ ├─ slash.go      the "/" popup
  ├─ command.go    "/" parsing, completion from the command tree, task-id
  │                filling, running commands in the background
  ├─ supervisor.go supervisor calls and streams as tea.Cmd / tea.Msg
@@ -155,11 +211,26 @@ cmd/suki ─► cli.NewCommand ─► tui.Run(ctx, Options{Version, Cwd, Exec})
 ```
 
 - A screen is `Update(tea.Msg) (screen, tea.Cmd)` and `View(width, height)
-  string`. Home and chat are the first two; later views (diff viewer, files,
-  checks, dashboard) are new screens pushed on the same stack.
+  string`. The tabs screen is always at the bottom; the sessions overlay and
+  the palette are pushed on it. Later views (diff viewer, files, checks,
+  dashboard) are new screens pushed on the same stack.
+- Each tab is a chat with its own follow: the tabs screen passes every
+  message except keys and the mouse to all its chats, and each keeps only its
+  own (events and follow ends by a follow generation unique in the app,
+  settings and sends by task). Keys go to the focused chat. A follow ends
+  with its turn; the two-second refresh re-arms it when the task runs again,
+  from the last sequence seen, so switching tabs fetches nothing. Closing a
+  tab and quitting cancel its follows.
+- Which tabs exist: opened ones, plus, on each refresh, every task that is
+  running or has an attention entry. Closing a tab records the task's turn
+  and attention entries at that moment; it returns only for a different
+  running turn or an entry it did not have. Tabs that appeared on their own
+  stay until closed, so the row does not shift under the user.
 - The model never blocks: every supervisor call is a `tea.Cmd`. A follow runs
   in a goroutine that sends events on a channel; a command reads one at a time
   and re-arms itself. A lagged follow resumes from its last sequence.
+- A `/` command prints into the tab (or overlay) it was typed in, even if the
+  user switches tabs while it runs.
 - `suki chat` and the TUI format events with the same `transcript.Format`.
   The CLI prints lines plainly; the TUI colors them by kind.
 - Command output: `Exec` builds a fresh command tree per run, with standard
@@ -172,7 +243,7 @@ cmd/suki ─► cli.NewCommand ─► tui.Run(ctx, Options{Version, Cwd, Exec})
 | --- | --- |
 | `project.find {path}` | Resolve a directory to its registered repository with the same root resolution as `project.add` |
 | `TaskView.turn` (`running` or empty) and `queued` count | Home shows what each task is doing |
-| `session.follow {all: true}` | The chat screen loads the whole session, not only the latest turn |
+| `session.follow {all: true}` | A tab loads the whole session, not only the latest turn |
 | `turn.steer {task, text}` | Adds input to the running turn (`turn/steer` with the expected turn id); `conflict` if no turn is running |
 | `turn.start {queue: true}` | If a turn is running, store the message instead of failing |
 | `queue.list`, `queue.clear {task}` | Inspect and drop queued messages |
@@ -199,9 +270,10 @@ CLI additions so the TUI and CLI stay equal: `suki chat <task> "…" --queue`,
 **Opening Suki in a repository**
 
 ```
-suki ─► project.find(cwd) ─► task.list + approval.list ─► home, cursor on the
-        repository's latest task ─Enter─► chat: session.follow{all} renders
-        history, then follows live if a turn is running
+suki ─► project.find(cwd) ─► task.list + approval.list + attention.list ─►
+        tabs: the repository's latest task focused, plus running and
+        attention tasks; each tab: session.follow{all} renders history, then
+        follows live while a turn runs
 ```
 
 **Sending, steering, queuing**
@@ -229,12 +301,15 @@ idle ──Enter──► running ──turn.completed──► idle (then the n
                  │  ▲ Enter: steer, Tab: queue
                  ├─ approval ─y/n/c──┘
                  └─ Esc ─► stopping ─turn.completed (interrupted)─► idle, queue paused
+
+empty tab ──/new "title"──► task.create + task.start ─► the tab follows the task
 ```
 
 ## What changes elsewhere
 
 - `suki` opens this app instead of the foundation screen; `suki ui` is
-  removed. The foundation information is in `suki status` and `suki doctor`;
+  removed. Since tabs were added, the old menu-first home is the sessions
+  overlay, and `/home` its alias. The foundation information is in `suki status` and `suki doctor`;
   the roadmap browser is replaced by `/roadmap [--query]`.
 - `design.md` describes this interface.
 - README: the TUI and the new queue and steer commands.
@@ -250,9 +325,13 @@ idle ──Enter──► running ──turn.completed──► idle (then the n
 - `internal/tui`: a supervisor with the fake Codex, and a harness that feeds
   key presses and command results to the model as Bubble Tea would; tests
   assert on the view with escape sequences stripped: registering a
-  repository and creating a task from home, a turn with an approval answered
-  with `y`, Enter steering, Tab queuing, Esc stopping and returning home, and
-  `/` commands with the task filled in. `/` commands run through a fake Exec
+  repository and creating a task from the sessions overlay, a turn with an
+  approval answered with `y`, Enter steering, Tab queuing, Esc stopping, and
+  `/` commands with the task filled in. Tabs: the launch tab, `/new`, an
+  empty tab refusing a plain message, automatic tabs with `●` and `?`,
+  Alt+N and Alt+→ switching, Ctrl+W closing without stopping and the tab
+  returning on new attention, Ctrl+O focusing a tab, a background tab's
+  transcript, and the slash popup. `/` commands run through a fake Exec
   there; the commands themselves are tested in `internal/cli`.
 - No live Codex, only temporary repositories.
 
@@ -270,6 +349,7 @@ starts a Codex process, too costly to poll; `/codex status` shows it.
 
 - Full screen means the conversation is not left in the terminal's scrollback
   after quitting; reopening Suki shows it, and `suki chat <task>` prints it.
-- One chat screen follows at a time; other tasks are summarized on home and in
-  the attention count.
+- Tabs are not remembered between runs; reopening Suki rebuilds them from the
+  launch repository and what is running or needs the user.
+- Every open tab of a running task holds a follow stream to the supervisor.
 - Very old consoles without virtual terminal support are unsupported.
