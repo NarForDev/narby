@@ -1,6 +1,6 @@
-// Package tui is Suki's terminal interface: a home screen of tasks and a chat
-// screen per task. It is a client of the supervisor, like the CLI, and runs
-// CLI commands typed after "/".
+// Package tui is Suki's terminal interface: a tab of chat per task, and a
+// sessions overlay of tasks and repositories. It is a client of the
+// supervisor, like the CLI, and runs CLI commands typed after "/".
 package tui
 
 import (
@@ -37,8 +37,9 @@ type Command struct {
 // pollEvery is how often tasks and approvals are refreshed.
 var pollEvery = 2 * time.Second
 
-// screen is one view on the stack: home, then a chat on top of it. Later
-// views (diff viewer, files, dashboard) are further screens.
+// screen is one view on the stack: the tabs, then the sessions overlay or
+// the palette on top of them. Later views (diff viewer, files, dashboard)
+// are further screens.
 type screen interface {
 	update(a *app, msg tea.Msg) tea.Cmd
 	view(a *app, width, height int) string
@@ -51,8 +52,14 @@ type app struct {
 	c       client
 	send    func(tea.Msg) // delivers messages from background goroutines
 	screens []screen
+	tabs    *tabs // always the bottom screen
 	width   int
 	height  int
+	slash   []slashEntry // what the "/" popup offers
+	gen     int          // the latest follow's generation, unique among tabs
+
+	found  *supervisor.FoundProject // the cwd's repository; nil outside one
+	looked bool                     // found is known
 
 	tasks     []supervisor.TaskView
 	approvals []store.Approval
@@ -60,8 +67,10 @@ type app struct {
 	err       error // the last refresh error, shown until a refresh works
 
 	cmdID     int
-	cmdCancel context.CancelFunc // the running "/" command, if any
-	reopen    bool               // the running command changes the open task's current chat
+	cmdCancel context.CancelFunc    // the running "/" command, if any
+	cmdOut    func(transcript.Line) // where it prints: the screen it was typed on
+	cmdTask   int64                 // the tab's task it ran for, or 0
+	reopen    bool                  // the running command changes that task's current chat
 }
 
 // Run starts the TUI and returns when the user quits.
@@ -74,8 +83,10 @@ func Run(ctx context.Context, opts Options, input io.Reader, output io.Writer) e
 }
 
 func newApp(opts Options) *app {
-	a := &app{opts: opts, c: client{version: opts.Version, dir: opts.StateDir}, width: 80, height: 24}
-	a.screens = []screen{newHome()}
+	a := &app{opts: opts, c: client{version: opts.Version, dir: opts.StateDir}, width: 80, height: 24, tabs: newTabs()}
+	a.screens = []screen{a.tabs}
+	a.slash = slashEntries(opts.Commands)
+	a.cmdOut = a.tabs.output
 	return a
 }
 
@@ -106,55 +117,77 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.width, a.height = msg.Width, msg.Height
 	case tea.KeyPressMsg:
 		if msg.String() == "ctrl+c" {
-			return a, tea.Quit
+			return a, a.quit()
 		}
 		// The focused screen owns its keys: an open palette closes itself.
 		if _, open := a.top().(*palette); msg.String() == "ctrl+p" && !open {
 			return a, a.push(newPalette(a.top()), nil)
 		}
-	case refreshMsg:
-		a.err = msg.err
-		if msg.err == nil {
-			a.tasks, a.approvals, a.attention = msg.tasks, msg.approvals, msg.attention
+	case foundMsg, refreshMsg:
+		if msg, ok := msg.(foundMsg); ok {
+			a.found, a.looked = msg.found, true
 		}
-		// Every screen sees the refresh (a chat behind another screen too).
+		var polled bool
+		if msg, ok := msg.(refreshMsg); ok {
+			a.err, polled = msg.err, msg.polled
+			if msg.err == nil {
+				a.tasks, a.approvals, a.attention = msg.tasks, msg.approvals, msg.attention
+			}
+		}
+		// Every screen sees it (the tabs beneath an overlay too).
 		var cmds []tea.Cmd
 		for _, s := range a.screens {
 			cmds = append(cmds, s.update(a, msg))
 		}
-		// A turn that ended in the open chat has been seen.
-		if c, ok := a.top().(*chat); ok && msg.err == nil && a.unseen(c.id) {
-			cmds = append(cmds, a.c.see(c.id))
+		// A turn that ended in the focused tab has been seen.
+		if id := a.openTask(); id != 0 && a.err == nil && a.unseen(id) {
+			cmds = append(cmds, a.c.see(id))
 		}
-		if msg.polled {
+		if polled {
 			cmds = append(cmds, tick())
 		}
 		return a, tea.Batch(cmds...)
+	case eventMsg, followDoneMsg, settingsMsg, sentMsg:
+		return a, a.tabs.update(a, msg) // a tab's, whatever is on top
 	case tickMsg:
 		return a, a.c.poll
 	case outputMsg:
 		if msg.id == a.cmdID {
-			a.top().output(transcript.Line{Kind: transcript.Plain, Text: "│ " + msg.line})
+			a.cmdOut(transcript.Line{Kind: transcript.Plain, Text: "│ " + msg.line})
 		}
 		return a, nil
 	case commandDoneMsg:
-		reopen := false
-		if msg.id == a.cmdID {
-			a.cmdCancel = nil
-			reopen, a.reopen = a.reopen && msg.err == nil, false
-			if msg.err != nil {
-				a.top().output(transcript.Line{Kind: transcript.Bad, Text: "✗ " + msg.err.Error()})
-			}
+		cmds := []tea.Cmd{a.c.refresh}
+		if msg.id != a.cmdID {
+			return a, a.c.refresh
 		}
-		if c, ok := a.top().(*chat); ok && reopen { // its current chat changed: show that one
-			return a, tea.Batch(a.c.refresh, a.openChat(c.id))
+		a.cmdCancel = nil
+		reopen := a.reopen && msg.err == nil
+		a.reopen = false
+		if msg.err != nil {
+			a.cmdOut(transcript.Line{Kind: transcript.Bad, Text: "✗ " + msg.err.Error()})
 		}
-		if c, ok := a.top().(*chat); ok { // the command may have changed its settings
-			return a, tea.Batch(a.c.refresh, readSettings(a.c, c.id))
+		if a.found != nil && a.found.Project == nil { // "/repo add ." may have registered it
+			cmds = append(cmds, a.find())
 		}
-		return a, a.c.refresh
+		switch {
+		case reopen: // the tab's current chat changed: show that one
+			cmds = append(cmds, a.tabs.reload(a, a.cmdTask))
+		case a.cmdTask != 0: // the command may have changed its settings
+			cmds = append(cmds, readSettings(a.c, a.cmdTask))
+		}
+		return a, tea.Batch(cmds...)
 	}
 	return a, a.top().update(a, msg)
+}
+
+// quit ends every follow and the running command, then the program.
+func (a *app) quit() tea.Cmd {
+	a.tabs.stop()
+	if a.cmdCancel != nil {
+		a.cmdCancel()
+	}
+	return tea.Quit
 }
 
 func (a *app) View() tea.View {
@@ -204,12 +237,16 @@ func (a *app) command(line string, task int64) tea.Cmd {
 	if len(args) == 0 {
 		args = []string{"help"}
 	}
+	if args[0] == "fork" {
+		args = append([]string{"chat", "fork"}, args[1:]...)
+	}
 	switch args[0] {
 	case "quit", "exit":
-		return tea.Quit
-	case "home":
-		a.screens = a.screens[:1]
-		return a.c.refresh
+		return a.quit()
+	case "sessions", "home":
+		return a.sessions()
+	case "new":
+		return a.newTask(args[1:], out)
 	case "chat":
 		if len(args) >= 2 && chatSubcommands[args[1]] {
 			// Managing chats is a CLI command; switching reopens this task's chat.
@@ -225,7 +262,7 @@ func (a *app) command(line string, task int64) tea.Cmd {
 		var id int64
 		if len(args) == 2 {
 			if _, err := fmt.Sscan(args[1], &id); err == nil {
-				return a.openChat(id)
+				return a.openTab(id)
 			}
 		}
 		out(transcript.Line{Kind: transcript.Bad, Text: "✗ usage: /chat <task-id>"})
@@ -243,9 +280,10 @@ func (a *app) command(line string, task int64) tea.Cmd {
 		return nil
 	case "help":
 		out(transcript.Line{Kind: transcript.Plain, Text: "Type a message to the agent, or / and any suki command: /task list, /diff, /check run …"})
-		out(transcript.Line{Kind: transcript.Plain, Text: "Also /home, /chat <task>, /attention, /quit. Commands in a chat use its task when none is given."})
-		out(transcript.Line{Kind: transcript.Plain, Text: "/chat list, /chat new, /chat select <chat> and /chat fork manage a task's chats; one at a time runs a turn."})
-		out(transcript.Line{Kind: transcript.Plain, Text: "In a chat, /model lists models; /model <id> [effort] and /effort <level> choose them for the next turn."})
+		out(transcript.Line{Kind: transcript.Plain, Text: `Also /new "title", /sessions, /chat <task>, /attention, /quit. Commands in a tab use its task when none is given.`})
+		out(transcript.Line{Kind: transcript.Plain, Text: "/chat list, /chat new, /chat select <chat> and /chat fork (/fork) manage a task's chats; one at a time runs a turn."})
+		out(transcript.Line{Kind: transcript.Plain, Text: "In a tab, /model lists models; /model <id> [effort] and /effort <level> choose them for the next turn."})
+		out(transcript.Line{Kind: transcript.Plain, Text: "Alt+1..9 or Alt+←/→ switch tabs, Ctrl+T opens one, Ctrl+W closes one (its agent keeps running), Ctrl+O lists sessions."})
 	case "ui":
 		out(transcript.Line{Kind: transcript.Bad, Text: "✗ this is the UI"})
 		return nil
@@ -269,7 +307,7 @@ func (a *app) command(line string, task int64) tea.Cmd {
 	}
 	a.cmdID++
 	ctx, cancel := context.WithCancel(context.Background())
-	a.cmdCancel = cancel
+	a.cmdCancel, a.cmdOut, a.cmdTask = cancel, out, task
 	return runCommand(ctx, a.opts.Exec, a.send, a.cmdID, args)
 }
 
@@ -280,13 +318,13 @@ func (a *app) command(line string, task int64) tea.Cmd {
 func (a *app) settingsCommand(args []string, task int64) []string {
 	out := a.top().output
 	if args[0] == "model" && len(args) == 1 {
-		if c, ok := a.top().(*chat); ok && c.settings != nil {
-			return []string{"models", "--provider", c.settings.Provider}
+		if i := a.tabs.index(task); task != 0 && i >= 0 && a.tabs.list[i].settings != nil {
+			return []string{"models", "--provider", a.tabs.list[i].settings.Provider}
 		}
 		return []string{"models"}
 	}
 	if task == 0 {
-		out(transcript.Line{Kind: transcript.Bad, Text: "✗ open a task's chat to choose its " + args[0]})
+		out(transcript.Line{Kind: transcript.Bad, Text: "✗ open a task's tab to choose its " + args[0]})
 		return nil
 	}
 	set := []string{"task", "set", strconv.FormatInt(task, 10)}
@@ -312,26 +350,38 @@ func (a *app) cancelCommand() bool {
 	a.cmdCancel()
 	a.cmdCancel = nil
 	a.cmdID++ // ignore what it still prints
-	a.top().output(transcript.Line{Kind: transcript.Warn, Text: "■ cancelled"})
+	a.cmdOut(transcript.Line{Kind: transcript.Warn, Text: "■ cancelled"})
 	return true
 }
 
-// openChat shows a task's chat on top of home.
-func (a *app) openChat(id int64) tea.Cmd {
+// openTab closes any overlay and focuses the task's tab, opening one.
+func (a *app) openTab(id int64) tea.Cmd {
 	a.screens = a.screens[:1]
-	c := newChat(id)
-	if len(a.opts.Commands) > 0 {
-		c.input.SetSuggestions(commandSuggestions(a.opts.Commands))
-	}
-	return a.push(c, tea.Batch(c.start(a), readSettings(a.c, id)))
+	return a.tabs.open(a, id)
 }
 
-// openTask is the task of the chat on top, or 0.
+// sessions shows the sessions overlay over the tabs.
+func (a *app) sessions() tea.Cmd {
+	a.screens = a.screens[:1]
+	h := newHome()
+	h.place(a)
+	return a.push(h, a.c.refresh)
+}
+
+// openTask is the focused tab's task when the tabs are on top, or 0.
 func (a *app) openTask() int64 {
-	if c, ok := a.top().(*chat); ok {
-		return c.id
+	if a.top() == a.tabs {
+		return a.tabs.focused().id
 	}
 	return 0
+}
+
+// project is the cwd's registered repository id, or 0.
+func (a *app) project() int64 {
+	if a.found == nil || a.found.Project == nil {
+		return 0
+	}
+	return a.found.Project.ID
 }
 
 // render wraps and colors lines to width.

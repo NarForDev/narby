@@ -133,11 +133,20 @@ func (h *harness) until(want string) {
 	}
 }
 
+// key presses a named key ("enter", "ctrl+w", "alt+right", "alt+2"), or
+// types the text k.
 func (h *harness) key(k string) {
-	codes := map[string]rune{"enter": tea.KeyEnter, "tab": tea.KeyTab, "esc": tea.KeyEscape, "down": tea.KeyDown}
-	if k == "ctrl+p" {
-		h.update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
-		return
+	codes := map[string]rune{"enter": tea.KeyEnter, "tab": tea.KeyTab, "esc": tea.KeyEscape, "down": tea.KeyDown,
+		"up": tea.KeyUp, "left": tea.KeyLeft, "right": tea.KeyRight, "pgup": tea.KeyPgUp, "pgdown": tea.KeyPgDown}
+	for prefix, mod := range map[string]tea.KeyMod{"ctrl+": tea.ModCtrl, "alt+": tea.ModAlt} {
+		if name, ok := strings.CutPrefix(k, prefix); ok && name != "" {
+			code, named := codes[name]
+			if !named {
+				code = rune(name[0])
+			}
+			h.update(tea.KeyPressMsg{Code: code, Mod: mod})
+			return
+		}
 	}
 	if code, ok := codes[k]; ok {
 		h.update(tea.KeyPressMsg{Code: code})
@@ -157,13 +166,19 @@ func (h *harness) typeLine(text string) {
 func TestHomeRegistersARepositoryAndStartsATask(t *testing.T) {
 	dir, repo := serve(t), newRepo(t)
 	h := start(t, dir, repo)
+	h.until("Type /repo add . to register")
+	h.typeLine(`/new "Fix login"`)
+	h.until("✗ Type /repo add . to register")
+	h.key("ctrl+o")
 	h.until("is not registered. r registers it")
 	h.key("r")
 	h.until("+   New task in")
 	h.key("n")
 	h.typeLine("Fix login")
+	h.until("[#1 Fix login]")
 	h.until("#1 Fix login · ")
-	h.until("· idle · suki/1-fix-login")
+	h.until("· idle")
+	h.until("suki/1-fix-login")
 }
 
 func TestChatTurnApprovalSteerQueueAndStop(t *testing.T) {
@@ -184,9 +199,7 @@ func TestChatTurnApprovalSteerQueueAndStop(t *testing.T) {
 		}
 	}
 	h := start(t, dir, repo)
-	h.until("▸ #1")
-	h.key("enter")
-	h.until("Enter send")
+	h.until("[#1 Fix]") // the repository's latest task opens first
 
 	h.typeLine("run the tests")
 	h.until("? approval waiting: go test ./...")
@@ -205,7 +218,9 @@ func TestChatTurnApprovalSteerQueueAndStop(t *testing.T) {
 	h.until("■ turn interrupted")
 	h.until("· idle")
 
-	h.key("esc") // idle with an empty input: home
+	h.key("esc") // idle with an empty input: nothing
+	h.until("#1 Fix · ")
+	h.key("ctrl+o")
 	h.until("1 queued")
 }
 
@@ -224,8 +239,8 @@ func TestChatCommandsSwitchTheOpenChat(t *testing.T) {
 		}
 	}
 	h := start(t, dir, repo)
-	h.key("/")
-	h.typeLine("chat 1")
+	h.until("[#1 Fix]")
+	h.typeLine("/chat 1")
 	h.until("chat 2 of 2")
 	// The CLI command selects the chat (the harness only records it, so it
 	// is selected here); the chat view then reopens on it.
@@ -256,17 +271,17 @@ func TestSlashCommandsRunThroughExec(t *testing.T) {
 		}
 	}
 	h := start(t, dir, repo)
-	h.key("/")
-	h.typeLine("repo list")
+	h.until("[#1 Fix]")
+	h.typeLine("/repo list")
 	h.until("│ ran: repo list")
 	h.until("│ partial") // output without a final newline is shown too
-	h.key("/")
-	h.typeLine("chat")
+	h.key("ctrl+t")
+	h.until("[new]")
+	h.typeLine("/chat")
 	h.until("✗ usage: /chat <task-id>")
 
-	h.key("/")
-	h.typeLine("chat 1")
-	h.until("Enter send")
+	h.typeLine("/chat 1")
+	h.until("[#1 Fix]")
 	h.typeLine("/diff --stat")
 	h.until("│ ran: diff 1 --stat")
 	h.typeLine(`/task note "two words"`)
@@ -326,12 +341,17 @@ func TestAttentionQueue(t *testing.T) {
 		{"task.start", map[string]int64{"id": 1}},
 		{"check.add", map[string]any{"repo": 1, "name": "lint", "argv": []string{"git", "no-such-command"}}},
 		{"turn.start", map[string]any{"task": 1, "text": "please fail"}},
+		{"task.create", map[string]any{"project": 1, "title": "Docs"}},
+		{"task.start", map[string]int64{"id": 2}},
 	} {
 		if err := c.call(call[0].(string), call[1], nil); err != nil {
 			t.Fatal(err)
 		}
 	}
 	h := start(t, dir, repo)
+	h.until("[#2 Docs]")
+	h.until(" ✗ #1 Fix ") // a tab of its own, in the background
+	h.key("ctrl+o")
 	h.until("✗ #1   Fix  turn failed: model unavailable")
 
 	conn, err := c.connect(context.Background())
@@ -348,16 +368,22 @@ func TestAttentionQueue(t *testing.T) {
 		t.Fatalf("failed turns come before failing checks:\n%s", v)
 	}
 
-	// Enter on the first entry opens its task; leaving it marks the turn seen.
+	// Enter on the first entry focuses its tab, which marks the turn seen.
 	h.key("enter")
-	h.until("Enter send")
-	h.key("esc")
+	h.until("[✗ #1 Fix]")
+	h.untilGone("Needs you")
+	h.key("ctrl+o")
+	h.until("Needs you")
 	h.untilGone("turn failed")
 	h.until("checks failing: lint") // until a run passes
 
+	h.key("esc")
+	h.key("alt+1") // a turn ending in a background tab is not seen
+	h.until("[#2 Docs]")
 	if err := c.call("turn.start", map[string]any{"task": 1, "text": "hello"}, nil); err != nil {
 		t.Fatal(err)
 	}
+	h.key("ctrl+o")
 	h.until("✓ #1   Fix  turn completed, ready for review")
 	h.key("/")
 	h.typeLine("attention")
@@ -406,7 +432,7 @@ func TestCommandPalette(t *testing.T) {
 		}
 	}
 	h := start(t, dir, repo)
-	h.until("▸ #1")
+	h.until("[#1 Fix]")
 
 	// A command fills the input, for its arguments; Enter then runs it.
 	h.key("ctrl+p")
@@ -414,7 +440,7 @@ func TestCommandPalette(t *testing.T) {
 	h.key("rl")
 	h.until("▸ /repo list  List repositories")
 	h.key("enter")
-	h.until("> repo list")
+	h.until("> /repo list")
 	h.key("enter")
 	h.until("│ ran: repo list")
 
@@ -436,7 +462,8 @@ func TestCommandPalette(t *testing.T) {
 	h.key("open 1")
 	h.until("▸ Open #1 Fix")
 	h.key("enter")
-	h.until("Enter send")
+	h.untilGone("Command palette")
+	h.until("[#1 Fix]")
 
 	// In a chat a task command gets the open task.
 	h.key("ctrl+p")

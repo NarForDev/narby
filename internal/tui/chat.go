@@ -9,6 +9,8 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/NarForDev/suki/internal/ipc"
 	"github.com/NarForDev/suki/internal/store"
@@ -16,8 +18,9 @@ import (
 	"github.com/NarForDev/suki/internal/transcript"
 )
 
-// chat shows one task's session and talks to its agent. The transcript is
-// rebuilt from stored events, then followed while a turn runs.
+// chat shows one task's session and talks to its agent; it is one tab. The
+// transcript is rebuilt from stored events, then followed while a turn
+// runs. A chat with id 0 is an empty tab, which only runs "/" commands.
 type chat struct {
 	id       int64
 	lines    []transcript.Line
@@ -30,6 +33,10 @@ type chat struct {
 	vp       viewport.Model
 	settings *supervisor.TaskSettings // the provider and model of its next turns, once read
 	chatName string                   // "chat 2 of 3" when the task has several chats
+	planning bool                     // the task is in plan mode
+
+	pick    int  // the highlighted popup entry
+	noPopup bool // Esc closed the popup for this "/" line
 
 	following bool
 	gen       int   // ignores events from an earlier follow
@@ -47,17 +54,22 @@ type followDoneMsg struct {
 	err error
 }
 
-// sentMsg reports a message sent to the agent.
-type sentMsg struct{ err error }
+// sentMsg reports a message sent to a task's agent.
+type sentMsg struct {
+	task int64
+	err  error
+}
 
 // settingsMsg is a task's provider and settings, read from the supervisor.
 type settingsMsg struct {
 	task     int64
 	settings supervisor.TaskSettings
 	chatName string
+	planning bool
 }
 
-// readSettings reads the task's settings; a failure leaves the header as it was.
+// readSettings reads the task's settings, chats and plan state; a failure
+// leaves the status line as it was.
 func readSettings(c client, task int64) tea.Cmd {
 	return func() tea.Msg {
 		var s supervisor.TaskSettings
@@ -73,7 +85,9 @@ func readSettings(c client, task int64) tea.Cmd {
 				}
 			}
 		}
-		return settingsMsg{task, s, name}
+		var plan store.Plan // a task without a plan is not planning
+		planning := c.call("plan.show", map[string]int64{"task": task}, &plan) == nil && plan.State == "planning"
+		return settingsMsg{task, s, name, planning}
 	}
 }
 
@@ -81,37 +95,45 @@ func newChat(id int64) *chat {
 	in := textinput.New()
 	in.Prompt = "> "
 	in.Placeholder = "message the agent, or / for commands"
-	in.SetSuggestions(suggestions)
-	in.ShowSuggestions = true
+	if id == 0 {
+		in.Placeholder = `/new "title", or / for commands`
+	}
 	c := &chat{id: id, input: in, vp: viewport.New()}
 	c.input.Focus()
 	return c
 }
 
-// suggestions completes "/" commands (Tab accepts while typing one).
-var suggestions = func() []string {
-	var s []string
-	for _, c := range taskCommands {
-		s = append(s, "/"+strings.Join(c, " "))
+// open loads the task's transcript and settings.
+func (c *chat) open(a *app) tea.Cmd {
+	if c.id == 0 {
+		return nil
 	}
-	return append(s, "/home", "/attention", "/help", "/quit", "/model", "/effort", "/models", "/task list", "/task new", "/repo list", "/repo add",
-		"/check add", "/check list", "/approvals", "/codex status", "/codex login", "/status", "/doctor", "/roadmap")
-}()
+	return tea.Batch(c.start(a), readSettings(a.c, c.id))
+}
 
 // start begins following the session from where this chat left off.
 func (c *chat) start(a *app) tea.Cmd {
-	if c.following {
+	if c.following || c.id == 0 {
 		return nil
 	}
 	c.following = true
-	c.gen++
+	a.gen++
+	c.gen = a.gen
 	gen, after := c.gen, c.lastSeq
 	ctx, cancel := context.WithCancel(context.Background())
 	c.cancel = cancel
-	return tea.Batch(c.input.Focus(), func() tea.Msg {
+	return func() tea.Msg {
 		err := a.c.follow(ctx, c.id, after, func(e store.Event) { a.send(eventMsg{gen, e}) })
 		return followDoneMsg{gen, err}
-	})
+	}
+}
+
+// stop ends the follow; what it still sends is ignored.
+func (c *chat) stop() {
+	if c.cancel != nil {
+		c.cancel()
+	}
+	c.gen = 0
 }
 
 func (c *chat) output(l transcript.Line) { c.add(l) }
@@ -132,6 +154,9 @@ func (c *chat) update(a *app, msg tea.Msg) tea.Cmd {
 	case eventMsg:
 		if msg.gen == c.gen {
 			c.event(msg.e)
+			if msg.e.Type == "turn.completed" { // the turn may have changed the plan
+				return readSettings(a.c, c.id)
+			}
 		}
 	case followDoneMsg:
 		if msg.gen != c.gen {
@@ -152,9 +177,12 @@ func (c *chat) update(a *app, msg tea.Msg) tea.Cmd {
 		}
 	case settingsMsg:
 		if msg.task == c.id {
-			c.settings, c.chatName = &msg.settings, msg.chatName
+			c.settings, c.chatName, c.planning = &msg.settings, msg.chatName, msg.planning
 		}
 	case sentMsg:
+		if msg.task != c.id {
+			return nil
+		}
 		if msg.err != nil {
 			c.add(transcript.Line{Kind: transcript.Bad, Text: "✗ " + msg.err.Error()})
 		}
@@ -200,21 +228,62 @@ func (c *chat) event(e store.Event) {
 	}
 }
 
+// popup is the commands matching a "/" line being typed, unless Esc closed
+// it or an approval has the keys.
+func (c *chat) popup(a *app) []slashEntry {
+	query, ok := strings.CutPrefix(c.input.Value(), "/")
+	if !ok || c.noPopup || c.asking && c.approval != nil {
+		return nil
+	}
+	return a.slashMatches(query)
+}
+
+// complete puts a popup entry in the input, ready for its arguments.
+func (c *chat) complete(e slashEntry) {
+	c.input.SetValue("/" + e.line + " ")
+	c.input.CursorEnd()
+	c.pick = 0
+}
+
 func (c *chat) key(a *app, msg tea.KeyPressMsg) tea.Cmd {
 	key := msg.String()
 	if c.asking && c.approval != nil {
 		decision := map[string]string{"y": "accept", "n": "decline", "c": "cancel"}[key]
 		switch {
 		case decision != "":
-			id := c.approval.ApprovalID
+			id, task := c.approval.ApprovalID, c.id
 			c.asking = false
-			return a.c.do("approval.decide", map[string]any{"id": id, "decision": decision}, nil, func(err error) tea.Msg { return sentMsg{err} })
+			return a.c.do("approval.decide", map[string]any{"id": id, "decision": decision}, nil, func(err error) tea.Msg { return sentMsg{task, err} })
 		case key == "tab":
 			c.asking = false
 		}
 		return nil
 	}
 	text := strings.TrimSpace(c.input.Value())
+	if ms := c.popup(a); len(ms) > 0 {
+		c.pick = min(c.pick, len(ms)-1)
+		switch key {
+		case "up":
+			c.pick = max(c.pick-1, 0)
+			return nil
+		case "down":
+			c.pick = min(c.pick+1, len(ms)-1)
+			return nil
+		case "esc":
+			c.noPopup = true
+			return nil
+		case "tab":
+			c.complete(ms[c.pick])
+			return nil
+		case "enter":
+			// Enter runs a line that is exactly the highlighted command,
+			// and otherwise completes it, like Tab.
+			if text != "/"+ms[c.pick].line {
+				c.complete(ms[c.pick])
+				return nil
+			}
+		}
+	}
 	switch key {
 	case "pgup", "pgdown":
 		var cmd tea.Cmd
@@ -225,38 +294,45 @@ func (c *chat) key(a *app, msg tea.KeyPressMsg) tea.Cmd {
 		case a.cancelCommand():
 		case c.running && !c.stopping:
 			c.stopping = true
-			return a.c.do("turn.stop", map[string]int64{"task": c.id}, nil, func(err error) tea.Msg { return sentMsg{err} })
-		case !c.running && text == "":
-			if c.cancel != nil {
-				c.cancel()
-			}
-			a.pop()
-			return a.c.see(c.id)
+			task := c.id
+			return a.c.do("turn.stop", map[string]int64{"task": task}, nil, func(err error) tea.Msg { return sentMsg{task, err} })
 		}
-		return nil
+		return nil // idle: Esc does nothing
 	case "tab":
 		switch {
-		case strings.HasPrefix(text, "/"):
-			// the input completes the command
 		case c.approval != nil && text == "":
 			c.asking = true
 			return nil
-		case c.running && text != "":
+		case c.running && text != "" && !strings.HasPrefix(text, "/"):
 			c.input.Reset()
-			return a.c.do("turn.start", map[string]any{"task": c.id, "text": text, "queue": true}, nil, func(err error) tea.Msg { return sentMsg{err} })
+			task := c.id
+			return a.c.do("turn.start", map[string]any{"task": task, "text": text, "queue": true}, nil, func(err error) tea.Msg { return sentMsg{task, err} })
 		}
+		return nil
 	case "enter":
 		if text == "" {
 			return nil
 		}
 		c.input.Reset()
+		c.noPopup = false
 		if strings.HasPrefix(text, "/") {
 			return a.command(text, c.id)
 		}
+		if c.id == 0 { // creating a worktree needs an explicit /new
+			c.add(transcript.Line{Kind: transcript.Warn, Text: a.emptyHint()})
+			return nil
+		}
 		return c.send(a, text)
 	}
+	before := c.input.Value()
 	var cmd tea.Cmd
 	c.input, cmd = c.input.Update(msg)
+	if v := c.input.Value(); v != before {
+		c.pick = 0
+		if !strings.HasPrefix(v, "/") {
+			c.noPopup = false
+		}
+	}
 	return cmd
 }
 
@@ -269,32 +345,40 @@ func (c *chat) send(a *app, text string) tea.Cmd {
 			err := a.c.call("turn.steer", map[string]any{"task": id, "text": text}, nil)
 			var ipcErr *ipc.Error
 			if !errors.As(err, &ipcErr) || ipcErr.Code != "conflict" {
-				return sentMsg{err}
+				return sentMsg{id, err}
 			}
 		}
-		return sentMsg{a.c.call("turn.start", map[string]any{"task": id, "text": text}, nil)}
+		return sentMsg{id, a.c.call("turn.start", map[string]any{"task": id, "text": text}, nil)}
 	}
+}
+
+// emptyHint tells an empty tab how to start.
+func (a *app) emptyHint() string {
+	switch {
+	case !a.looked:
+		return "Ctrl+O opens a task."
+	case a.found == nil:
+		return "Start Suki in a git repository to create tasks there, or Ctrl+O to open one."
+	case a.found.Project == nil:
+		return "Type /repo add . to register " + transcript.Clean(a.found.Root) + ", or Ctrl+O to open a task."
+	}
+	return `Type /new "title" to start a task in ` + transcript.Clean(a.found.Project.Name) + ", or Ctrl+O to open one."
 }
 
 func (c *chat) view(a *app, width, height int) string {
 	t, _ := a.task(c.id)
-	state := "idle"
-	switch {
-	case c.stopping:
-		state = "stopping"
-	case c.running:
-		state = "running"
+	header := "New tab"
+	if c.id != 0 {
+		state := "idle"
+		switch {
+		case c.stopping:
+			state = "stopping"
+		case c.running:
+			state = "running"
+		}
+		header = fmt.Sprintf("#%d %s · %s · %s", c.id, transcript.Clean(t.Title), t.ProjectName, state)
 	}
-	header := fmt.Sprintf("#%d %s · %s · %s", c.id, transcript.Clean(t.Title), t.ProjectName, state)
-	if t.Workspace != nil {
-		header += " · " + t.Workspace.Branch
-	}
-	if c.chatName != "" {
-		header += " · " + c.chatName
-	}
-	if s := c.settings; s != nil {
-		header += " · " + s.Label()
-	}
+	header = bold.Render(header)
 	if n := a.waiting(0) - a.waiting(c.id); n > 0 {
 		header += yellow.Render(fmt.Sprintf(" · %d waiting in other tasks", n))
 	}
@@ -313,13 +397,25 @@ func (c *chat) view(a *app, width, height int) string {
 	if a.err != nil {
 		footer = append(footer, red.Render("✗ "+a.err.Error()))
 	}
-	hints := "Enter send · / commands · PgUp/PgDn scroll · Esc home"
-	if c.running {
-		hints = "Enter add to this turn · Tab queue for next · Esc stop"
+	// The popup sits above the input, taking rows from the transcript only.
+	if ms := c.popup(a); len(ms) > 0 && height-len(footer)-5 > 0 {
+		rows := min(len(ms), 8, height-len(footer)-5)
+		first := max(min(c.pick-rows/2, len(ms)-rows), 0)
+		for i := first; i < first+rows; i++ {
+			line := "  /" + ms[i].line + "  " + faint.Render(transcript.Clean(ms[i].desc))
+			if i == c.pick {
+				line = bold.Render("▸ /"+ms[i].line) + "  " + faint.Render(transcript.Clean(ms[i].desc))
+			}
+			footer = append(footer, ansi.Truncate(line, width, "…"))
+		}
 	}
-	footer = append(footer, c.input.View(), faint.Render(hints))
+	footer = append(footer, c.input.View(), c.status(a, t, width))
 
-	content := render(c.lines, width)
+	var content string
+	if c.id == 0 {
+		content = faint.Render(lipgloss.Wrap(a.emptyHint(), width, " ")) + "\n"
+	}
+	content += render(c.lines, width)
 	if c.live != "" {
 		content += "\n" + render([]transcript.Line{{Text: c.live}}, width)
 	}
@@ -331,5 +427,35 @@ func (c *chat) view(a *app, width, height int) string {
 	if atBottom {
 		c.vp.GotoBottom()
 	}
-	return bold.Render(header) + "\n" + faint.Render(strings.Repeat("─", width)) + "\n" + c.vp.View() + "\n" + strings.Join(footer, "\n")
+	return ansi.Truncate(header, width, "…") + "\n" + faint.Render(strings.Repeat("─", width)) + "\n" + c.vp.View() + "\n" + strings.Join(footer, "\n")
+}
+
+// status is the line under the input: the next turn's provider and
+// settings, the branch, plan mode and the current chat, then key hints at
+// the right, cut to width.
+func (c *chat) status(a *app, t supervisor.TaskView, width int) string {
+	var parts []string
+	if s := c.settings; s != nil {
+		parts = append(parts, s.Label())
+	}
+	if t.Workspace != nil && t.Workspace.Branch != "" {
+		parts = append(parts, transcript.Clean(t.Workspace.Branch))
+	}
+	if c.planning {
+		parts = append(parts, "plan mode")
+	}
+	if c.chatName != "" {
+		parts = append(parts, c.chatName)
+	}
+	left := strings.Join(parts, " · ")
+	hints := "Ctrl+T new · Ctrl+O sessions · Ctrl+P palette"
+	if c.running {
+		hints = "Enter steer · Tab queue · Esc stop"
+	}
+	room := width - lipgloss.Width(hints) - 2
+	if room < 10 {
+		return faint.Render(ansi.Truncate(left, width, "…"))
+	}
+	left = ansi.Truncate(left, room, "…")
+	return faint.Render(left + strings.Repeat(" ", width-lipgloss.Width(left)-lipgloss.Width(hints)) + hints)
 }

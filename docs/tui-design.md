@@ -82,7 +82,8 @@ by what follows `/`; it is at most eight rows and sits above the input, never
 over the tabs. Up/Down move; Tab completes the highlighted command into the
 input; Enter completes it as well, or, when the input already is exactly the
 highlighted command, runs it (so `/quit` Enter quits and `/qu` Enter completes
-first). Esc closes the popup and keeps the input; Tab then queues again.
+first). Esc closes the popup and keeps the input. With no popup, Tab queues
+a message as before (a `/` line is never queued).
 
 **Sessions** (Ctrl+O or `/sessions`; `/home` is the same), over the tabs
 

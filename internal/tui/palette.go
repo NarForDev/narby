@@ -49,7 +49,7 @@ func (p *palette) output(line transcript.Line) { p.under.output(line) }
 // entries are the TUI's own actions, the open tasks, then the CLI commands.
 func (p *palette) entries(a *app) []entry {
 	es := []entry{
-		{"Home", "the task list", "/home", true},
+		{"Sessions", "tasks and repositories (Ctrl+O)", "/sessions", true},
 		{"Attention", "what needs you", "/attention", true},
 		{"Quit", "leave Suki; agents keep running", "/quit", true},
 	}
@@ -170,14 +170,4 @@ func fuzzy(query, text string) (int, bool) {
 		qi++
 	}
 	return score, qi == len(q)
-}
-
-// commandSuggestions completes "/" in a chat: the TUI's own commands, then
-// every CLI command.
-func commandSuggestions(cmds []Command) []string {
-	s := []string{"/home", "/attention", "/help", "/quit", "/model", "/effort"}
-	for _, c := range cmds {
-		s = append(s, "/"+c.Path)
-	}
-	return s
 }
