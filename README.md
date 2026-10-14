@@ -3,13 +3,16 @@
 Suki is a local-first Go CLI and terminal interface for personal coding agents,
 isolated task workspaces, and review workflows.
 
-**Status: Codex end to end (Phase 3).** The executable, terminal interface,
-read-only runtime discovery, searchable 74-feature product catalog, the local
-supervisor with its SQLite state, CLI repository/task/worktree management, Codex
-sign-in, Codex turns in task worktrees with streaming output, approvals and
-stopping, steering and queuing, diffs, checks, and an interactive TUI are
-implemented. Other providers and integrations are planned. The interface
-does not pretend these features work. See the [Phase 1](docs/phase-1-design.md),
+**Status: Phases 1 to 6 shipped.** The executable, read-only runtime
+discovery, searchable 74-feature product catalog, the local supervisor with its
+SQLite state, CLI repository/task/worktree management, and agent turns in task
+worktrees with streaming output, approvals and stopping, steering and queuing
+are implemented, with three providers: Codex, Claude Code (your own `claude`
+sign-in) and local Ollama models. Model and effort choice, presets, plan mode,
+diffs, checks, file and agent reviews, pull requests and GitHub polling
+through your own `gh` sign-in, and a tabbed interactive TUI work too. Many
+catalog features are still planned and stay marked `planned` (`suki roadmap`);
+the interface does not pretend they work. See the [Phase 1](docs/phase-1-design.md),
 [Phase 2](docs/phase-2-design.md) and [Phase 3](docs/phase-3-design.md) designs.
 
 The repository is private during development. Making it public, selecting a
@@ -153,7 +156,7 @@ Codex cannot list its models, unset settings are left to Codex). Claude Code can
 passed as `--model` (an alias such as `sonnet` or a full name) for Claude Code
 to accept or refuse, and `--effort` takes its documented levels (low, medium,
 high, xhigh, max). No provider offers native personalities today (Codex's setting
-is deprecated), so a personality names one of your own profiles (see below). In the TUI chat, the header shows the
+is deprecated), so a personality names one of your own profiles (see below). In the TUI, the line under a tab's input shows the
 task's model; `/model` lists models, and `/model <id> [effort]` or
 `/effort <level>` choose them.
 
@@ -390,13 +393,19 @@ shows how polling is going.
 Worktrees live under `%LOCALAPPDATA%\suki\wt`. Your main checkout is never
 modified. Repository git hooks run as they would for plain git.
 
-Run `suki` with no arguments in a terminal for the interactive interface: a
-home screen of tasks (Enter opens one, `n` creates one, `r` registers the
-repository you are in) and a chat per task. In a chat, Enter sends a message
-(or adds it to a running turn), Tab queues it, `y`/`n`/`c` answer approvals and
-Esc stops the turn or goes home. Type `/` and any command above, such as
-`/diff` or `/check run`; the open task is filled in. With redirected input or
-output, `suki` prints help.
+Run `suki` with no arguments in a terminal for the interactive interface. It
+opens straight into a chat, with a tab per task across the top: the
+repository's latest task, plus every task that is running or needs you
+(marked `●` running, `?` approval, `✗` failure, `!` GitHub change, `✓`
+finished). Alt+1..9, Alt+←/→ (or Ctrl+Tab, Ctrl+PgUp/PgDn) switch tabs, Ctrl+T
+opens an empty one and Ctrl+W closes one without stopping its agent. In an
+empty tab, `/new "Fix login"` creates a task in the repository you started in
+and starts it. Ctrl+O opens the sessions overlay: what needs you, every task
+(Enter opens it in a tab, `n` creates one) and `r` to register the repository.
+In a tab, Enter sends a message (or adds it to a running turn), Tab queues it,
+`y`/`n`/`c` answer approvals and Esc stops the turn. Type `/` for a popup of
+commands, then any command above, such as `/diff` or `/check run`; the tab's
+task is filled in. With redirected input or output, `suki` prints help.
 
 `doctor` resolves installed executable paths and, if a Suki supervisor is
 already running, reports its version, uptime, database schema, running turns
