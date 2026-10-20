@@ -18,7 +18,7 @@ until their full descriptions are met.
 | First screen | Chat-first, as in pi, Claude Code and opencode: tabs of chats at the bottom of the stack; the task list is an overlay (Ctrl+O), not a menu to get through |
 | Tabs | One per task, showing its current chat. Opened ones plus every task that is running or needs the user; closing hides a tab, never stops its agent. In memory for the run |
 | Transcript | Rebuilt from the session's stored events, so it re-wraps on resize and survives switching tasks or reopening Suki |
-| Look | Plain text, no background colors (the terminal's theme and transparency show through). Color marks meaning only: diff additions and removals, failures, waiting approvals, success |
+| Look | Plain text, no background colors (the terminal's theme and transparency show through). Color marks meaning only: diff additions and removals, failures, waiting approvals, success. The input, the slash popup, the sessions overlay and the palette sit in faint rounded frames; the transcript has none, so selecting text copies no border characters |
 | Commands | `/` runs any CLI command inside the TUI, from the same command tree, so no command is implemented twice and new commands appear automatically |
 | Typing during a turn | Enter steers the running turn (`turn/steer`); Tab queues the message to start when the turn completes |
 | Isolation | Unchanged: agents work in task worktrees, never the user's checkout |
@@ -44,7 +44,9 @@ until their full descriptions are met.
  ? approval waiting: python -m pytest
    y accept · n decline · c cancel turn · Tab back to typing
  ⧗ 1 queued for after this turn
- > _
+ ╭──────────────────────────────────────────────────────────────────────────╮
+ │ > _                                                                      │
+ ╰──────────────────────────────────────────────────────────────────────────╯
  codex, model gpt-5 · suki/3-fix-login-timeout   Enter steer · Tab queue · Esc stop
 ```
 
@@ -58,7 +60,9 @@ own tabs beside it. With none, Suki opens one empty tab:
  ────────────────────────────────────────────────────────────────────────────
  Type /new "title" to start a task in demo, or Ctrl+O to open one.
 
- > _
+ ╭──────────────────────────────────────────────────────────────────────────╮
+ │ > _                                                                      │
+ ╰──────────────────────────────────────────────────────────────────────────╯
                                    Ctrl+T new · Ctrl+O sessions · Ctrl+P palette
 ```
 
@@ -70,11 +74,15 @@ the hint.
 **Slash popup** (typing `/` at the start of the input)
 
 ```
- ▸ /new        Create a task in this repository and start it
-   /plan       subcommands: approve, cancel, show, start
-   /review     subcommands: agent, agents, findings, mark, status
-   /diff       Show a task's changes
- > /_
+ ╭──────────────────────────────────────────────────────────────────────────╮
+ │ ▸ /new        Create a task in this repository and start it              │
+ │   /plan       subcommands: approve, cancel, show, start                  │
+ │   /review     subcommands: agent, agents, findings, mark, status         │
+ │   /diff       Show a task's changes                                      │
+ ╰──────────────────────────────────────────────────────────────────────────╯
+ ╭──────────────────────────────────────────────────────────────────────────╮
+ │ > /_                                                                     │
+ ╰──────────────────────────────────────────────────────────────────────────╯
 ```
 
 It lists the curated commands first, then every other command, fuzzy-filtered

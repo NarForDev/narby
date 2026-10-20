@@ -397,19 +397,24 @@ func (c *chat) view(a *app, width, height int) string {
 	if a.err != nil {
 		footer = append(footer, red.Render("✗ "+a.err.Error()))
 	}
-	// The popup sits above the input, taking rows from the transcript only.
-	if ms := c.popup(a); len(ms) > 0 && height-len(footer)-5 > 0 {
-		rows := min(len(ms), 8, height-len(footer)-5)
+	// The framed popup sits above the framed input, taking rows from the
+	// transcript only: header, divider, input and its border, status and one
+	// transcript row stay.
+	if ms := c.popup(a); len(ms) > 0 && height-len(footer)-9 > 0 {
+		rows := min(len(ms), 8, height-len(footer)-9)
 		first := max(min(c.pick-rows/2, len(ms)-rows), 0)
+		var popup []string
 		for i := first; i < first+rows; i++ {
 			line := "  /" + ms[i].line + "  " + faint.Render(transcript.Clean(ms[i].desc))
 			if i == c.pick {
 				line = bold.Render("▸ /"+ms[i].line) + "  " + faint.Render(transcript.Clean(ms[i].desc))
 			}
-			footer = append(footer, ansi.Truncate(line, width, "…"))
+			popup = append(popup, ansi.Truncate(line, width-4, "…"))
 		}
+		footer = append(footer, frame(strings.Join(popup, "\n"), width))
 	}
-	footer = append(footer, c.input.View(), c.status(a, t, width))
+	footer = append(footer, frame(c.input.View(), width), c.status(a, t, width))
+	foot := strings.Join(footer, "\n")
 
 	var content string
 	if c.id == 0 {
@@ -421,13 +426,13 @@ func (c *chat) view(a *app, width, height int) string {
 	}
 	atBottom := c.vp.AtBottom()
 	c.vp.SetWidth(width)
-	c.input.SetWidth(max(width-4, 10))
-	c.vp.SetHeight(max(height-2-len(footer), 1))
+	c.input.SetWidth(max(width-6, 10)) // inside the frame, after "> "
+	c.vp.SetHeight(max(height-2-lipgloss.Height(foot), 1))
 	c.vp.SetContent(content)
 	if atBottom {
 		c.vp.GotoBottom()
 	}
-	return ansi.Truncate(header, width, "…") + "\n" + faint.Render(strings.Repeat("─", width)) + "\n" + c.vp.View() + "\n" + strings.Join(footer, "\n")
+	return ansi.Truncate(header, width, "…") + "\n" + faint.Render(strings.Repeat("─", width)) + "\n" + c.vp.View() + "\n" + foot
 }
 
 // status is the line under the input: the next turn's provider and

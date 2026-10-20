@@ -68,8 +68,12 @@ usage.
   for its arguments. Every entry is also a `/` command. The focused screen
   owns its keys: in the palette, Ctrl+P and Esc close it.
 - Ctrl+C always exits. A small-terminal message replaces an unusable layout.
-- No background colors: the terminal's theme shows through. Color marks
-  meaning only (success, failure, attention, diff lines). Structured output
+- No background colors: the terminal's theme shows through, including its
+  transparency or blur where the terminal has them. Color marks meaning only
+  (success, failure, attention, diff lines). The input, slash popup,
+  sessions overlay and palette sit in faint rounded frames, drawn in
+  foreground only; the transcript is unframed so selected text copies
+  cleanly. Structured output
   contains no terminal styling.
 
 ## Rules

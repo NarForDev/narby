@@ -170,7 +170,7 @@ func TestHomeRegistersARepositoryAndStartsATask(t *testing.T) {
 	h.typeLine(`/new "Fix login"`)
 	h.until("✗ Type /repo add . to register")
 	h.key("ctrl+o")
-	h.until("is not registered. r registers it")
+	h.until("r registers it") // the long path wraps inside the frame
 	h.key("r")
 	h.until("+   New task in")
 	h.key("n")
