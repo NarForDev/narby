@@ -163,6 +163,7 @@ Handled by the TUI itself rather than the command tree:
 | Command | In the TUI |
 | --- | --- |
 | `/new "title" [flags]` | Creates a task in the repository Suki was started in and starts it, in the focused tab if it is empty or else a new one. Flags as `task new`: `--provider`, `--preset`, `--model`, `--effort`, `--personality`, `--objective`, `--criterion`, `--from-branch`, `--from-pr`, `--from-issue`, `--base` |
+| `/review` | Opens the review screen for the tab's task: changed files with review marks beside (or above) the selected file's unified patch; `m` marks reviewed, `c` comments on a line, `s` sends comments to the agent after asking, `w` toggles uncommitted changes. `/review <subcommand>` runs the CLI's |
 | `/switch <provider>` | Continues the tab's chat with another provider: `chat fork <task> --provider <name>` (or `chat new` before there is a conversation). The new chat gets the conversation replayed as text and the provider's default settings; the tab keeps the transcript with a `⇄ switched to <provider>` note |
 | `/chat <task>` | Opens that task's tab, or focuses it |
 | `/fork` | `/chat fork` for the tab's task |

@@ -17,6 +17,7 @@ var ownCommands = []Command{
 	{"chat", "Open a task's tab: /chat <task>; list, new, select and fork manage its chats"},
 	{"fork", "Fork this tab's chat, as /chat fork"},
 	{"switch", "Continue this chat with another provider: /switch claude"},
+	{"review", "Review this task's changes: files, diff, marks and comments; /review <sub> runs those commands"},
 	{"model", "List the provider's models, or choose one: /model <id> [effort]"},
 	{"effort", "Choose the next turns' reasoning effort: /effort <level>"},
 	{"help", "How the TUI works"},

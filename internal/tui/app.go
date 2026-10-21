@@ -151,6 +151,14 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, tea.Batch(cmds...)
 	case eventMsg, followDoneMsg, settingsMsg, sentMsg, firstMsg:
 		return a, a.tabs.update(a, msg) // a tab's, whatever is on top
+	case diffLoadedMsg, diffDoneMsg: // a review screen's, whatever is on top
+		var cmds []tea.Cmd
+		for _, s := range a.screens {
+			if v, ok := s.(*diffView); ok {
+				cmds = append(cmds, v.update(a, msg))
+			}
+		}
+		return a, tea.Batch(cmds...)
 	case tickMsg:
 		return a, a.c.poll
 	case outputMsg:
@@ -256,6 +264,10 @@ func (a *app) command(line string, task int64) tea.Cmd {
 		return a.sessions()
 	case "new":
 		return a.newTask(args[1:], out)
+	case "review":
+		if len(args) == 1 { // its subcommands still run the CLI's
+			return a.openReview(task, out)
+		}
 	case "chat":
 		if len(args) >= 2 && chatSubcommands[args[1]] {
 			// Managing chats is a CLI command; switching reopens this task's chat.

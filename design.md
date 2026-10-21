@@ -99,9 +99,28 @@ asked once per run. Agent text, command output and diffs are sanitized of
 terminal control sequences. The transcript keeps its scroll position unless
 it is at the bottom. Supervisor calls never block rendering.
 
+## Review screen
+
+`/review` (or "Review changes" in the palette) in a task's tab opens its
+changes full screen: the changed files with their review mark (`✓`
+reviewed, green; `~` changed since review, yellow; `•` unreviewed) and line
+counts, and the selected file's unified patch with old and new line
+numbers, additions green and removals red. On terminals 100 columns or wider
+the list sits beside the patch; narrower, above it. ↑↓ move among files,
+Tab moves into the patch, where ↑↓ move by line and `n`/`p` by hunk; `]`/`[`
+change file from either. `m` marks the file reviewed; `c` comments on the
+selected line (an added or unchanged line in the worktree, a removed line
+in the commit the diff is from) for the agent; `s` sends the unsent
+comments after a `[y/N]`, starting a turn or waiting for the running one.
+`w` switches between the changes since the task started and the uncommitted
+ones; `r` reloads, and the screen reloads itself when the task's turn ends.
+Esc closes it. `/review <subcommand>` still runs the CLI's review commands,
+and `/diff` still prints a diff into the transcript. Binary files are named
+but not shown, and a patch cut at git's output limit says so.
+
 ## Future views
 
-Files, a diff viewer, checks, logs, settings and a multi-task dashboard are
+Files, checks, logs, settings and a multi-task dashboard are
 proposed screens on the same stack, added with working backend behavior. The
 attention queue distinguishes approvals, failures and review-ready work;
 agent questions to the user join it once the supervisor records them. Editor and media handoffs must show which
