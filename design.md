@@ -76,7 +76,9 @@ usage.
 - Ctrl+C always exits. A small-terminal message replaces an unusable layout.
 - No background colors: the terminal's theme shows through, including its
   transparency or blur where the terminal has them. Color marks meaning only
-  (success, failure, attention, diff lines). The input, slash popup,
+  (success, failure, attention, diff lines, and which agent replied: Claude
+  magenta, Codex cyan, Ollama blue, also on the provider's name in the
+  status line). The input, slash popup,
   sessions overlay and palette sit in faint rounded frames, drawn in
   foreground only; the transcript is unframed so selected text copies
   cleanly. Structured output

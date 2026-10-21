@@ -1,11 +1,16 @@
 package tui
 
 import (
+	"encoding/json"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/suki/internal/transcript"
 )
 
 // A frame is exactly width wide, keeps long text by wrapping it, and sets no
@@ -27,5 +32,32 @@ func TestFrame(t *testing.T) {
 	// SGR background parameters: 40–47, 100–107, and 48;… for 256/true color.
 	if bg := regexp.MustCompile(`\x1b\[(?:[0-9;]*;)?(?:4[0-8]|10[0-7])(?:[;m])`); bg.MatchString(out) {
 		t.Errorf("frame sets a background color: %q", out)
+	}
+}
+
+// A chat's replies take its provider's color: the one its turns ran with,
+// or, before a turn names it, the one its next turn uses. Other lines, and
+// providers without a color, stay as they were.
+func TestReplyColorFollowsTheProvider(t *testing.T) {
+	c := newChat(1)
+	reply := []transcript.Line{{Kind: transcript.Reply, Text: "Done."}, {Kind: transcript.Bad, Text: "✗ no"}}
+	if got, want := render(reply, 40, c.replyStyle()), "Done.\n"+red.Render("✗ no"); got != want {
+		t.Errorf("no provider yet: %q, want %q", got, want)
+	}
+	c.settings = &supervisor.TaskSettings{Provider: "codex"}
+	if got, want := render(reply[:1], 40, c.replyStyle()), providerStyle["codex"].Render("Done."); got != want {
+		t.Errorf("codex: %q, want %q", got, want)
+	}
+	data, _ := json.Marshal(map[string]string{"prompt": "hi", "provider": "claude"})
+	c.event(store.Event{Seq: 1, Type: "turn.started", Data: data})
+	if got, want := render(reply[:1], 40, c.replyStyle()), providerStyle["claude"].Render("Done."); got != want {
+		t.Errorf("claude, from turn.started: %q, want %q", got, want)
+	}
+	if !strings.HasPrefix(c.status(&app{}, supervisor.TaskView{}, 80), providerStyle["codex"].Render("codex")) {
+		t.Errorf("status line does not lead with the colored provider: %q", c.status(&app{}, supervisor.TaskView{}, 80))
+	}
+	c.provider, c.settings = "", &supervisor.TaskSettings{Provider: "fake"}
+	if got := render(reply[:1], 40, c.replyStyle()); got != "Done." {
+		t.Errorf("a provider without a color: %q", got)
 	}
 }

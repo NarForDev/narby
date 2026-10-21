@@ -22,6 +22,7 @@ const (
 	Good        // success
 	Bad         // failure
 	Warn        // needs attention: notices, errors, approval requests
+	Reply       // the agent's reply, which a client may color by provider
 )
 
 // Line is one line of output, already cleaned.
@@ -33,7 +34,8 @@ type Line struct {
 // Data is the payload of every event type; each sets only its own fields.
 type Data struct {
 	Prompt     string `json:"prompt"`
-	Plan       bool   `json:"plan"` // turn.started: a read-only plan-mode turn
+	Plan       bool   `json:"plan"`     // turn.started: a read-only plan-mode turn
+	Provider   string `json:"provider"` // turn.started: the agent that runs it
 	Text       string `json:"text"`
 	ItemID     string `json:"item_id"`
 	ItemType   string `json:"item_type"`
@@ -105,7 +107,7 @@ func Format(e store.Event) ([]Line, error) {
 		add(Plain, "⧗ queued: %s", d.Text)
 	case "message":
 		for _, l := range strings.Split(strings.TrimRight(d.Text, "\n"), "\n") {
-			add(Plain, "%s", l)
+			add(Reply, "%s", l)
 		}
 	case "plan":
 		add(Warn, "▸ proposed plan:")

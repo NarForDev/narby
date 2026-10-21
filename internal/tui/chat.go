@@ -35,6 +35,7 @@ type chat struct {
 	settings *supervisor.TaskSettings // the provider and model of its next turns, once read
 	chatName string                   // "chat 2 of 3" when the task has several chats
 	planning bool                     // the task is in plan mode
+	provider string                   // the agent its turns ran with, from turn.started
 
 	confirm string // a first message waiting for "start a task?"
 
@@ -213,6 +214,9 @@ func (c *chat) event(e store.Event) {
 		c.live = ""
 	case "turn.started":
 		c.running = true
+		if d.Provider != "" {
+			c.provider = d.Provider
+		}
 	case "turn.completed":
 		c.running, c.stopping, c.approval, c.asking, c.live = false, false, nil, false, ""
 	case "approval":
@@ -226,6 +230,17 @@ func (c *chat) event(e store.Event) {
 	if err == nil {
 		c.add(lines...)
 	}
+}
+
+// replyStyle colors the agent's replies by its provider: the one its turns
+// ran with, or, before any turn names it, the one its next turn uses. A
+// chat stays with one provider.
+func (c *chat) replyStyle() lipgloss.Style {
+	p := c.provider
+	if p == "" && c.settings != nil {
+		p = c.settings.Provider
+	}
+	return providerStyle[p]
 }
 
 // popup is the commands matching a "/" line being typed, unless Esc closed
@@ -499,9 +514,9 @@ func (c *chat) view(a *app, width, height int) string {
 	if c.id == 0 {
 		content = faint.Render(lipgloss.Wrap(a.emptyHint(), width, " ")) + "\n"
 	}
-	content += render(c.lines, width)
+	content += render(c.lines, width, c.replyStyle())
 	if c.live != "" {
-		content += "\n" + render([]transcript.Line{{Text: c.live}}, width)
+		content += "\n" + render([]transcript.Line{{Kind: transcript.Reply, Text: c.live}}, width, c.replyStyle())
 	}
 	atBottom := c.vp.AtBottom()
 	c.vp.SetWidth(width)
@@ -537,9 +552,16 @@ func (c *chat) status(a *app, t supervisor.TaskView, width int) string {
 		hints = "Enter steer · Tab queue · Esc stop"
 	}
 	room := width - lipgloss.Width(hints) - 2
-	if room < 10 {
-		return faint.Render(ansi.Truncate(left, width, "…"))
+	line := ansi.Truncate(left, width, "…")
+	if room >= 10 {
+		left = ansi.Truncate(left, room, "…")
+		line = left + strings.Repeat(" ", width-lipgloss.Width(left)-lipgloss.Width(hints)) + hints
 	}
-	left = ansi.Truncate(left, room, "…")
-	return faint.Render(left + strings.Repeat(" ", width-lipgloss.Width(left)-lipgloss.Width(hints)) + hints)
+	// The provider's name, which leads, is in its replies' color.
+	if s := c.settings; s != nil {
+		if style, ok := providerStyle[s.Provider]; ok && strings.HasPrefix(line, s.Provider) {
+			return style.Render(s.Provider) + faint.Render(line[len(s.Provider):])
+		}
+	}
+	return faint.Render(line)
 }

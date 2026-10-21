@@ -19,6 +19,15 @@ var (
 	yellow = lipgloss.NewStyle().Foreground(lipgloss.Yellow)
 )
 
+// providerStyle colors each provider's replies, and its name in the status
+// line, with colors that mean nothing else here: green, red and yellow
+// stay success, failure and attention. Other providers' replies are plain.
+var providerStyle = map[string]lipgloss.Style{
+	"claude": lipgloss.NewStyle().Foreground(lipgloss.Magenta),
+	"codex":  lipgloss.NewStyle().Foreground(lipgloss.Cyan),
+	"ollama": lipgloss.NewStyle().Foreground(lipgloss.Blue),
+}
+
 var kindStyle = map[transcript.Kind]lipgloss.Style{
 	transcript.Plain:  lipgloss.NewStyle(),
 	transcript.Prompt: bold,

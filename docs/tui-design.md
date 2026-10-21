@@ -18,7 +18,7 @@ until their full descriptions are met.
 | First screen | Chat-first, as in pi, Claude Code and opencode: tabs of chats at the bottom of the stack; the task list is an overlay (Ctrl+O), not a menu to get through |
 | Tabs | One per task, showing its current chat. Opened ones plus every task that is running or needs the user; closing hides a tab, never stops its agent. In memory for the run |
 | Transcript | Rebuilt from the session's stored events, so it re-wraps on resize and survives switching tasks or reopening Suki |
-| Look | Plain text, no background colors (the terminal's theme and transparency show through). Color marks meaning only: diff additions and removals, failures, waiting approvals, success. The input, the slash popup, the sessions overlay and the palette sit in faint rounded frames; the transcript has none, so selecting text copies no border characters |
+| Look | Plain text, no background colors (the terminal's theme and transparency show through). Color marks meaning only: diff additions and removals, failures, waiting approvals, success, and the agent's replies by provider (Claude magenta, Codex cyan, Ollama blue; `turn.started` names the provider). The input, the slash popup, the sessions overlay and the palette sit in faint rounded frames; the transcript has none, so selecting text copies no border characters |
 | Commands | `/` runs any CLI command inside the TUI, from the same command tree, so no command is implemented twice and new commands appear automatically |
 | Typing during a turn | Enter steers the running turn (`turn/steer`); Tab queues the message to start when the turn completes |
 | Isolation | Unchanged: agents work in task worktrees, never the user's checkout |

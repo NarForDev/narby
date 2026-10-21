@@ -385,14 +385,18 @@ func (a *app) project() int64 {
 	return a.found.Project.ID
 }
 
-// render wraps and colors lines to width.
-func render(lines []transcript.Line, width int) string {
+// render wraps and colors lines to width; reply colors the agent's replies.
+func render(lines []transcript.Line, width int, reply lipgloss.Style) string {
 	var b strings.Builder
 	for i, l := range lines {
 		if i > 0 {
 			b.WriteByte('\n')
 		}
-		b.WriteString(kindStyle[l.Kind].Render(lipgloss.Wrap(l.Text, width, " ")))
+		style := kindStyle[l.Kind]
+		if l.Kind == transcript.Reply {
+			style = reply
+		}
+		b.WriteString(style.Render(lipgloss.Wrap(l.Text, width, " ")))
 	}
 	return b.String()
 }

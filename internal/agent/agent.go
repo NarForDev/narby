@@ -284,8 +284,8 @@ func (m *Manager) StartChat(taskID, chatID int64, cwd, prompt string) (Started, 
 // StartChatWith is StartChat with options for the turn. It fails if any chat
 // of the task is running a turn: they share the worktree, and a plan-mode
 // turn is no exception. A provider that cannot take options fails the turn
-// rather than ignoring them. A plan-mode turn is marked so in its
-// turn.started event.
+// rather than ignoring them. The turn.started event names the provider, and
+// marks a plan-mode turn.
 func (m *Manager) StartChatWith(taskID, chatID int64, cwd, prompt string, opts TurnOptions) (Started, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -315,7 +315,7 @@ func (m *Manager) StartChatWith(taskID, chatID int64, cwd, prompt string, opts T
 	t := &turn{id: turnID, done: make(chan struct{}), accepted: make(chan struct{}), pending: map[int64]string{}, release: m.cfg.Track()}
 	s.turn = t
 	m.wg.Add(1)
-	started := map[string]any{"prompt": prompt}
+	started := map[string]any{"prompt": prompt, "provider": s.agent.Name()}
 	if opts.Plan {
 		started["plan"] = true
 	}
