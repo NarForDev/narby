@@ -56,6 +56,11 @@ func TestReplyColorFollowsTheProvider(t *testing.T) {
 	if !strings.HasPrefix(c.status(&app{}, supervisor.TaskView{}, 80), providerStyle["codex"].Render("codex")) {
 		t.Errorf("status line does not lead with the colored provider: %q", c.status(&app{}, supervisor.TaskView{}, 80))
 	}
+	// A reply keeps the color of the provider that wrote it, as after /switch.
+	old := []transcript.Line{{Kind: transcript.Reply, Text: "Earlier.", Provider: "codex"}}
+	if got, want := render(old, 40, c.replyStyle()), providerStyle["codex"].Render("Earlier."); got != want {
+		t.Errorf("an earlier provider's reply: %q, want %q", got, want)
+	}
 	c.provider, c.settings = "", &supervisor.TaskSettings{Provider: "fake"}
 	if got := render(reply[:1], 40, c.replyStyle()); got != "Done." {
 		t.Errorf("a provider without a color: %q", got)

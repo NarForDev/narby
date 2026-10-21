@@ -27,8 +27,9 @@ const (
 
 // Line is one line of output, already cleaned.
 type Line struct {
-	Kind Kind
-	Text string
+	Kind     Kind
+	Text     string
+	Provider string // a Reply's agent, when a client knows it
 }
 
 // Data is the payload of every event type; each sets only its own fields.
@@ -93,7 +94,7 @@ func Format(e store.Event) ([]Line, error) {
 	}
 	var out []Line
 	add := func(kind Kind, format string, args ...any) {
-		out = append(out, Line{kind, Clean(fmt.Sprintf(format, args...))})
+		out = append(out, Line{Kind: kind, Text: Clean(fmt.Sprintf(format, args...))})
 	}
 	switch e.Type {
 	case "turn.started":

@@ -42,7 +42,13 @@ usage.
   provider, model and effort the next turn uses, the branch, `plan mode`
   while the task is planning, and `chat 2 of 3` when a task has several
   chats; on the right, key hints. `/model` lists the provider's models,
-  `/model <id> [effort]` and `/effort <level>` choose them.
+  `/model <id> [effort]` and `/effort <level>` choose them. `/switch
+  <provider>` continues the chat with another agent: it forks the chat to
+  that provider, which gets the conversation replayed as text (not the
+  first agent's hidden reasoning or tool output) and its own default
+  settings; before there is a conversation it is a new chat. The tab keeps
+  the transcript shown, with a `⇄ switched to claude` note; earlier replies
+  keep their provider's color, and the first chat is left as it was.
 - Typing `/` at the start of the input opens a popup above it listing every
   command with its description, under group names: Chat (`/new`, `/model`,
   `/effort`, `/plan`, `/fork`, …), Review & ship (`/diff`, `/review`, `/pr`,

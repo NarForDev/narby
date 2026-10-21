@@ -87,10 +87,11 @@ func chatSubcommands(version string) []*cobra.Command {
 			flags: func(cmd *cobra.Command) {
 				cmd.Flags().Int64Var(&from, "chat", 0, "Chat to fork (default: the current chat)")
 				cmd.Flags().Int64Var(&at, "at", 0, "Fork as of this event sequence (default: the latest); earlier than the latest replays history as text")
+				cmd.Flags().StringVar(&provider, "provider", "", "Continue with this provider (default: the chat's); another provider gets the history as text and its default settings")
 			},
 			params: func(args []string) (any, error) {
 				id, err := parseID("task", args[0])
-				return map[string]any{"task": id, "chat": from, "at": at}, err
+				return map[string]any{"task": id, "chat": from, "at": at, "provider": provider}, err
 			},
 			print: printChat("Created"),
 		}.build(version),
@@ -107,7 +108,7 @@ func printChat(verb string) func(io.Writer, any) error {
 		c := r.(*store.Session)
 		line := fmt.Sprintf("%s chat %d (%s) on task %d; it is now current.", verb, c.ID, transcript.Clean(c.Provider), c.TaskID)
 		if label := c.Fork.Label(); label != "" {
-			line = fmt.Sprintf("%s chat %d on task %d, %s; it is now current.", verb, c.ID, c.TaskID, label)
+			line = fmt.Sprintf("%s chat %d (%s) on task %d, %s; it is now current.", verb, c.ID, transcript.Clean(c.Provider), c.TaskID, label)
 		}
 		_, err := fmt.Fprintln(w, line)
 		return err

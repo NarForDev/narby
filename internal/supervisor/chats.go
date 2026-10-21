@@ -21,9 +21,10 @@ type chatParams struct {
 }
 
 type chatForkParams struct {
-	Task int64 `json:"task"`
-	Chat int64 `json:"chat"` // the current chat if 0
-	At   int64 `json:"at"`   // its latest event if 0
+	Task     int64  `json:"task"`
+	Chat     int64  `json:"chat"`     // the current chat if 0
+	At       int64  `json:"at"`       // its latest event if 0
+	Provider string `json:"provider"` // the forked chat's if ""
 }
 
 // chatHandlers manage a task's chats: several conversations sharing its
@@ -55,18 +56,22 @@ func (s *supervisor) newChat(p chatNewParams) (any, error) {
 	}
 	settings := current.Settings
 	if p.Provider != "" && p.Provider != current.Provider {
-		var found agent.Provider
-		for _, a := range providers(s.cfg) {
-			if a.Name() == p.Provider {
-				found = a
-			}
+		if err := s.knownProvider(p.Provider); err != nil {
+			return nil, err
 		}
-		if found == nil {
-			return nil, badRequest("unknown provider %q; use %s", p.Provider, providerNames(s.cfg))
-		}
-		current.Provider, settings = found.Name(), agent.Settings{}
+		current.Provider, settings = p.Provider, agent.Settings{}
 	}
 	return s.store.AddChat(p.Task, current.Provider, settings, store.Fork{}, time.Now())
+}
+
+// knownProvider fails for a provider this supervisor cannot run.
+func (s *supervisor) knownProvider(name string) error {
+	for _, a := range providers(s.cfg) {
+		if a.Name() == name {
+			return nil
+		}
+	}
+	return badRequest("unknown provider %q; use %s", name, providerNames(s.cfg))
 }
 
 func (s *supervisor) selectChat(p chatParams) (any, error) {
@@ -86,7 +91,12 @@ func (s *supervisor) forkChat(p chatForkParams) (any, error) {
 	if p.At < 0 {
 		return nil, badRequest("at must be an event sequence")
 	}
-	chat, err := s.agents.Fork(p.Task, p.Chat, p.At)
+	if p.Provider != "" {
+		if err := s.knownProvider(p.Provider); err != nil {
+			return nil, err
+		}
+	}
+	chat, err := s.agents.ForkTo(p.Task, p.Chat, p.At, p.Provider)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, fmt.Errorf("chat %d of task %d: %w", p.Chat, p.Task, err)
 	}

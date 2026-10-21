@@ -228,6 +228,11 @@ func (c *chat) event(e store.Event) {
 	}
 	lines, err := transcript.Format(e)
 	if err == nil {
+		for i := range lines {
+			if lines[i].Kind == transcript.Reply {
+				lines[i].Provider = c.provider
+			}
+		}
 		c.add(lines...)
 	}
 }
@@ -235,12 +240,37 @@ func (c *chat) event(e store.Event) {
 // replyStyle colors the agent's replies by its provider: the one its turns
 // ran with, or, before any turn names it, the one its next turn uses. A
 // chat stays with one provider.
-func (c *chat) replyStyle() lipgloss.Style {
-	p := c.provider
-	if p == "" && c.settings != nil {
-		p = c.settings.Provider
+func (c *chat) replyStyle() lipgloss.Style { return providerStyle[c.replyProvider()] }
+
+func (c *chat) replyProvider() string {
+	if c.provider == "" && c.settings != nil {
+		return c.settings.Provider
 	}
-	return providerStyle[p]
+	return c.provider
+}
+
+// switchCommand turns "/switch <provider>" into the command that moves the
+// tab's task to that provider: a fork that continues its conversation, or,
+// before there is one, a new chat. It returns nil after reporting misuse.
+func (a *app) switchCommand(args []string, task int64, out func(transcript.Line)) []string {
+	switch {
+	case len(args) != 2:
+		out(transcript.Line{Kind: transcript.Bad, Text: "✗ usage: /switch <provider>, such as /switch claude"})
+		return nil
+	case task == 0:
+		out(transcript.Line{Kind: transcript.Bad, Text: "✗ open a task's tab to switch its provider"})
+		return nil
+	}
+	if c := a.tabs.focused(); c.id == task && c.settings != nil && c.settings.Provider == args[1] {
+		out(transcript.Line{Kind: transcript.Plain, Text: "This chat is already with " + args[1] + "."})
+		return nil
+	}
+	sub := "fork"
+	if c := a.tabs.focused(); c.id == task && c.lastSeq == 0 {
+		sub = "new"
+	}
+	a.switched = args[1]
+	return []string{"chat", sub, "--provider", args[1]}
 }
 
 // popup is the commands matching a "/" line being typed, unless Esc closed

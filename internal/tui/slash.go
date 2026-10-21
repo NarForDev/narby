@@ -16,6 +16,7 @@ var ownCommands = []Command{
 	{"attention", "What needs you"},
 	{"chat", "Open a task's tab: /chat <task>; list, new, select and fork manage its chats"},
 	{"fork", "Fork this tab's chat, as /chat fork"},
+	{"switch", "Continue this chat with another provider: /switch claude"},
 	{"model", "List the provider's models, or choose one: /model <id> [effort]"},
 	{"effort", "Choose the next turns' reasoning effort: /effort <level>"},
 	{"help", "How the TUI works"},
@@ -29,7 +30,7 @@ var slashGroups = []struct {
 	name     string
 	commands []string
 }{
-	{"Chat", []string{"new", "model", "effort", "plan", "fork", "chat", "sessions", "home", "attention",
+	{"Chat", []string{"new", "model", "effort", "switch", "plan", "fork", "chat", "sessions", "home", "attention",
 		"steer", "stop", "queue", "approvals", "approve", "deny", "snippet", "search", "export", "help", "quit"}},
 	{"Review & ship", []string{"diff", "review", "comment", "check", "run", "commit", "push", "update",
 		"pr", "ci", "todo", "stack"}},

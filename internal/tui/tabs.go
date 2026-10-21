@@ -155,6 +155,28 @@ func (t *tabs) reload(a *app, task int64) tea.Cmd {
 	return t.list[i].open(a)
 }
 
+// carry reopens the task's tab on its new current chat, which continues the
+// conversation shown with provider: the transcript stays, with a note.
+func (t *tabs) carry(a *app, task int64, provider string) tea.Cmd {
+	i := t.index(task)
+	if i < 0 {
+		return nil
+	}
+	old := t.list[i]
+	old.stop()
+	c := newChat(task)
+	written := old.replyProvider()
+	for _, l := range old.lines {
+		if l.Kind == transcript.Reply && l.Provider == "" {
+			l.Provider = written
+		}
+		c.lines = append(c.lines, l)
+	}
+	c.add(transcript.Line{Kind: transcript.Warn, Text: "⇄ switched to " + provider + "; it continues this conversation"})
+	t.list[i] = c
+	return c.open(a)
+}
+
 // close hides the focused tab; its agent keeps running. The last tab gives
 // way to an empty one.
 func (t *tabs) close(a *app) tea.Cmd {

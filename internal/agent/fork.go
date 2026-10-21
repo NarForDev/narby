@@ -22,6 +22,13 @@ const maxReplay = 48 << 10
 // up to at are replayed as text before the first prompt. The returned
 // chat's Fork says which.
 func (m *Manager) Fork(taskID, from, at int64) (store.Session, error) {
+	return m.ForkTo(taskID, from, at, "")
+}
+
+// ForkTo is Fork into a chat with the named provider, the parent's if "".
+// Another provider cannot copy the parent's thread, so the conversation is
+// replayed to it as text, and its chat starts with its default settings.
+func (m *Manager) ForkTo(taskID, from, at int64, provider string) (store.Session, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	parent, err := m.chatLocked(taskID, from)
@@ -51,8 +58,15 @@ func (m *Manager) Fork(taskID, from, at int64) (store.Session, error) {
 	if len(events) == 0 || events[len(events)-1].Seq != at {
 		return store.Session{}, conflict("event %d is not in chat %d", at, parent.id)
 	}
+	to, other := parent.agent, provider != "" && provider != parent.agent.Name()
+	if other {
+		if to = m.provider(provider); to == nil {
+			return store.Session{}, fmt.Errorf("this suki cannot run provider %q", provider)
+		}
+		settings = Settings{}
+	}
 	fork := store.Fork{From: parent.id, Seq: at}
-	if f, ok := parent.agent.(Forker); ok && f.NativeFork() && at == last && thread != "" {
+	if f, ok := parent.agent.(Forker); ok && f.NativeFork() && at == last && thread != "" && !other {
 		fork.Native, fork.Thread = true, thread
 	} else {
 		earlier, err := m.inherited(taskID, parent.fork)
@@ -61,7 +75,7 @@ func (m *Manager) Fork(taskID, from, at int64) (store.Session, error) {
 		}
 		fork.Replay = replay(earlier, events)
 	}
-	return m.cfg.Store.AddChat(taskID, parent.agent.Name(), settings, fork, time.Now())
+	return m.cfg.Store.AddChat(taskID, to.Name(), settings, fork, time.Now())
 }
 
 // inherited is the conversation a chat forked as f held before its own
