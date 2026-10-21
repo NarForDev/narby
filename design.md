@@ -8,8 +8,9 @@ usage.
 ## Navigation
 
 - `suki` opens the TUI only when input and output are terminals; otherwise help.
-- It opens straight into a chat. A row of tabs at the top holds one tab per
-  task: the tabs opened during this run, plus every task that is running a
+- It opens straight into a chat, headed by its title and state (`Fix login
+  · running`; `New chat in demo` when empty). Once there are two or more
+  tabs, a row of tabs above it holds one tab per task: the tabs opened during this run, plus every task that is running a
   turn or needs the user, which appear on their own. Started in a registered
   repository, its most recent task that is not done or in the backlog is the
   focused tab; with none, one empty tab.
@@ -27,10 +28,13 @@ usage.
   for this run only.
 - Every tab follows its task's session, so a background tab's transcript is
   current and its mark live. The focused tab's finished turn counts as seen.
-- An empty tab says how to start: `/new "title"` creates a task in the
-  repository Suki was started in and starts it (creating its worktree), or
-  Ctrl+O opens one. A plain message there creates nothing; it shows the hint.
-  Outside a registered repository the hint says to run `/repo add .`.
+- An empty tab says how to start: type a message. In a git repository the
+  first such message of a run asks `Start a task in demo with this message?`;
+  Enter or `y` registers the repository if needed, creates a task titled
+  from the message, starts it (creating its worktree) and sends the message;
+  `n` or Esc puts the message back to edit. Later first messages in the run
+  start a task without asking. `/new "title"` still creates one with flags,
+  and Ctrl+O opens one. Outside a git repository the hint says so.
 - Chat: Enter sends a message, or adds it to a running turn; Tab queues it for
   after the turn; `y`/`n`/`c` answer an approval; Esc closes the command
   popup, else cancels a running command, else stops the turn, else does
@@ -39,10 +43,12 @@ usage.
   while the task is planning, and `chat 2 of 3` when a task has several
   chats; on the right, key hints. `/model` lists the provider's models,
   `/model <id> [effort]` and `/effort <level>` choose them.
-- Typing `/` at the start of the input opens a popup above it: matching
-  commands with their descriptions, a curated few first (`/new`, `/plan`,
-  `/review`, `/diff`, `/pr`, `/model`, `/effort`, `/fork`, `/chat`,
-  `/sessions`, `/help`, `/quit`), then the rest, fuzzy-filtered as you type.
+- Typing `/` at the start of the input opens a popup above it listing every
+  command with its description, under group names: Chat (`/new`, `/model`,
+  `/effort`, `/plan`, `/fork`, …), Review & ship (`/diff`, `/review`, `/pr`,
+  …), Setup (`/repo`, `/task`, `/preset`, …), and More for any other. A
+  command with subcommands, such as `/pr`, is listed before them with their
+  names. Typing after `/` fuzzy-filters them, best match first.
   Up/Down move; Tab completes the highlighted command into the input; Enter
   completes it too, or runs the input when it already is exactly the
   highlighted command; Esc closes the popup and keeps the input.
@@ -68,15 +74,20 @@ usage.
   for its arguments. Every entry is also a `/` command. The focused screen
   owns its keys: in the palette, Ctrl+P and Esc close it.
 - Ctrl+C always exits. A small-terminal message replaces an unusable layout.
-- No background colors: the terminal's theme shows through. Color marks
-  meaning only (success, failure, attention, diff lines). Structured output
+- No background colors: the terminal's theme shows through, including its
+  transparency or blur where the terminal has them. Color marks meaning only
+  (success, failure, attention, diff lines). The input, slash popup,
+  sessions overlay and palette sit in faint rounded frames, drawn in
+  foreground only; the transcript is unframed so selected text copies
+  cleanly. Structured output
   contains no terminal styling.
 
 ## Rules
 
 Read-only and mutating actions are distinguishable: creating a worktree or
 registering a repository needs its own key press or an explicit command
-(`/new`, `/repo add`). Agent text, command output and diffs are sanitized of
+(`/new`, `/repo add`), or, for an empty tab's first message, a confirmation
+asked once per run. Agent text, command output and diffs are sanitized of
 terminal control sequences. The transcript keeps its scroll position unless
 it is at the bottom. Supervisor calls never block rendering.
 

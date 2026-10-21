@@ -166,18 +166,16 @@ func (h *harness) typeLine(text string) {
 func TestHomeRegistersARepositoryAndStartsATask(t *testing.T) {
 	dir, repo := serve(t), newRepo(t)
 	h := start(t, dir, repo)
-	h.until("Type /repo add . to register")
+	h.until("Type a message to start a task in")
 	h.typeLine(`/new "Fix login"`)
-	h.until("✗ Type /repo add . to register")
+	h.until("✗ /repo add . registers")
 	h.key("ctrl+o")
-	h.until("is not registered. r registers it")
+	h.until("r registers it") // the long path wraps inside the frame
 	h.key("r")
 	h.until("+   New task in")
 	h.key("n")
 	h.typeLine("Fix login")
-	h.until("[#1 Fix login]")
-	h.until("#1 Fix login · ")
-	h.until("· idle")
+	h.until("Fix login · idle")
 	h.until("suki/1-fix-login")
 }
 
@@ -199,7 +197,7 @@ func TestChatTurnApprovalSteerQueueAndStop(t *testing.T) {
 		}
 	}
 	h := start(t, dir, repo)
-	h.until("[#1 Fix]") // the repository's latest task opens first
+	h.until("Fix · idle") // the repository's latest task opens first
 
 	h.typeLine("run the tests")
 	h.until("? approval waiting: go test ./...")
@@ -219,7 +217,7 @@ func TestChatTurnApprovalSteerQueueAndStop(t *testing.T) {
 	h.until("· idle")
 
 	h.key("esc") // idle with an empty input: nothing
-	h.until("#1 Fix · ")
+	h.until("Fix · ")
 	h.key("ctrl+o")
 	h.until("1 queued")
 }
@@ -239,7 +237,7 @@ func TestChatCommandsSwitchTheOpenChat(t *testing.T) {
 		}
 	}
 	h := start(t, dir, repo)
-	h.until("[#1 Fix]")
+	h.until("Fix · idle")
 	h.typeLine("/chat 1")
 	h.until("chat 2 of 2")
 	// The CLI command selects the chat (the harness only records it, so it
@@ -271,7 +269,7 @@ func TestSlashCommandsRunThroughExec(t *testing.T) {
 		}
 	}
 	h := start(t, dir, repo)
-	h.until("[#1 Fix]")
+	h.until("Fix · idle")
 	h.typeLine("/repo list")
 	h.until("│ ran: repo list")
 	h.until("│ partial") // output without a final newline is shown too
@@ -432,7 +430,7 @@ func TestCommandPalette(t *testing.T) {
 		}
 	}
 	h := start(t, dir, repo)
-	h.until("[#1 Fix]")
+	h.until("Fix · idle")
 
 	// A command fills the input, for its arguments; Enter then runs it.
 	h.key("ctrl+p")
@@ -463,7 +461,7 @@ func TestCommandPalette(t *testing.T) {
 	h.until("▸ Open #1 Fix")
 	h.key("enter")
 	h.untilGone("Command palette")
-	h.until("[#1 Fix]")
+	h.until("Fix · ")
 
 	// In a chat a task command gets the open task.
 	h.key("ctrl+p")

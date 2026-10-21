@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
@@ -34,6 +35,8 @@ type chat struct {
 	settings *supervisor.TaskSettings // the provider and model of its next turns, once read
 	chatName string                   // "chat 2 of 3" when the task has several chats
 	planning bool                     // the task is in plan mode
+
+	confirm string // a first message waiting for "start a task?"
 
 	pick    int  // the highlighted popup entry
 	noPopup bool // Esc closed the popup for this "/" line
@@ -95,9 +98,6 @@ func newChat(id int64) *chat {
 	in := textinput.New()
 	in.Prompt = "> "
 	in.Placeholder = "message the agent, or / for commands"
-	if id == 0 {
-		in.Placeholder = `/new "title", or / for commands`
-	}
 	c := &chat{id: id, input: in, vp: viewport.New()}
 	c.input.Focus()
 	return c
@@ -259,6 +259,18 @@ func (c *chat) key(a *app, msg tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	}
+	if c.confirm != "" { // "Start a task with this message?"
+		text := c.confirm
+		switch key {
+		case "y", "enter":
+			c.confirm, a.started = "", true
+			return c.first(a, text)
+		case "n", "esc":
+			c.confirm = ""
+			return c.prefill(text)
+		}
+		return nil
+	}
 	text := strings.TrimSpace(c.input.Value())
 	if ms := c.popup(a); len(ms) > 0 {
 		c.pick = min(c.pick, len(ms)-1)
@@ -318,8 +330,15 @@ func (c *chat) key(a *app, msg tea.KeyPressMsg) tea.Cmd {
 		if strings.HasPrefix(text, "/") {
 			return a.command(text, c.id)
 		}
-		if c.id == 0 { // creating a worktree needs an explicit /new
-			c.add(transcript.Line{Kind: transcript.Warn, Text: a.emptyHint()})
+		if c.id == 0 {
+			switch {
+			case a.found == nil: // nowhere to create a task
+				c.add(transcript.Line{Kind: transcript.Warn, Text: a.emptyHint()})
+			case a.started:
+				return c.first(a, text)
+			default: // the first time, creating a worktree needs a yes
+				c.confirm = text
+			}
 			return nil
 		}
 		return c.send(a, text)
@@ -352,6 +371,54 @@ func (c *chat) send(a *app, text string) tea.Cmd {
 	}
 }
 
+// firstMsg reports a task started from an empty tab's first message: its
+// tab opens, and a message that could not be sent goes back in its input.
+type firstMsg struct {
+	task int64
+	text string
+	err  error
+}
+
+// first starts a task from an empty tab's first message: it registers the
+// cwd's repository if needed, creates a task titled from text, starts it
+// (creating its worktree) and sends text as its first turn.
+func (c *chat) first(a *app, text string) tea.Cmd {
+	c.add(transcript.Line{Kind: transcript.Plain, Text: "Starting a task and its worktree…"})
+	root, project := a.found.Root, a.project()
+	return func() tea.Msg {
+		if project == 0 {
+			var p supervisor.ProjectView
+			if err := a.c.call("project.add", map[string]string{"path": root}, &p); err != nil {
+				return firstMsg{text: text, err: err}
+			}
+			project = p.ID
+		}
+		var t supervisor.TaskView
+		if err := a.c.call("task.create", map[string]any{"project": project, "title": titleFrom(text)}, &t); err != nil {
+			return firstMsg{text: text, err: err}
+		}
+		if err := a.c.call("task.start", map[string]int64{"id": t.ID}, nil); err != nil {
+			return firstMsg{task: t.ID, text: text, err: err}
+		}
+		return firstMsg{task: t.ID, text: text, err: a.c.call("turn.start", map[string]any{"task": t.ID, "text": text}, nil)}
+	}
+}
+
+// titleFrom is a task title from a first message: its first line, cut at a
+// word near 60 characters.
+func titleFrom(text string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	line = strings.Join(strings.Fields(line), " ")
+	if r := []rune(line); len(r) > 60 {
+		cut := string(r[:60])
+		if i := strings.LastIndex(cut, " "); i > 30 {
+			cut = cut[:i]
+		}
+		line = cut + "…"
+	}
+	return line
+}
+
 // emptyHint tells an empty tab how to start.
 func (a *app) emptyHint() string {
 	switch {
@@ -359,15 +426,24 @@ func (a *app) emptyHint() string {
 		return "Ctrl+O opens a task."
 	case a.found == nil:
 		return "Start Suki in a git repository to create tasks there, or Ctrl+O to open one."
-	case a.found.Project == nil:
-		return "Type /repo add . to register " + transcript.Clean(a.found.Root) + ", or Ctrl+O to open a task."
 	}
-	return `Type /new "title" to start a task in ` + transcript.Clean(a.found.Project.Name) + ", or Ctrl+O to open one."
+	return "Type a message to start a task in " + a.repoName() + ", / for commands, or Ctrl+O to open one."
+}
+
+// repoName names the cwd's repository: its registered name, or its folder.
+func (a *app) repoName() string {
+	if a.found.Project != nil {
+		return transcript.Clean(a.found.Project.Name)
+	}
+	return transcript.Clean(filepath.Base(a.found.Root))
 }
 
 func (c *chat) view(a *app, width, height int) string {
 	t, _ := a.task(c.id)
-	header := "New tab"
+	header := "New chat"
+	if a.found != nil {
+		header += " in " + a.repoName()
+	}
 	if c.id != 0 {
 		state := "idle"
 		switch {
@@ -376,7 +452,7 @@ func (c *chat) view(a *app, width, height int) string {
 		case c.running:
 			state = "running"
 		}
-		header = fmt.Sprintf("#%d %s · %s · %s", c.id, transcript.Clean(t.Title), t.ProjectName, state)
+		header = transcript.Clean(t.Title) + " · " + state
 	}
 	header = bold.Render(header)
 	if n := a.waiting(0) - a.waiting(c.id); n > 0 {
@@ -391,25 +467,33 @@ func (c *chat) view(a *app, width, height int) string {
 		}
 		footer = append(footer, yellow.Render("? approval waiting: "+transcript.Clean(c.approval.Detail)), faint.Render("  "+hint))
 	}
+	if c.confirm != "" {
+		what := "a worktree and branch"
+		if a.project() == 0 {
+			what += ", and registers " + a.repoName()
+		}
+		footer = append(footer, yellow.Render("? Start a task in "+a.repoName()+" with this message? It creates "+what+"."),
+			faint.Render("  Enter or y start · n or Esc edit the message"))
+	}
 	if t.Queued > 0 {
 		footer = append(footer, faint.Render(fmt.Sprintf("⧗ %d queued for after this turn", t.Queued)))
 	}
 	if a.err != nil {
 		footer = append(footer, red.Render("✗ "+a.err.Error()))
 	}
-	// The popup sits above the input, taking rows from the transcript only.
-	if ms := c.popup(a); len(ms) > 0 && height-len(footer)-5 > 0 {
-		rows := min(len(ms), 8, height-len(footer)-5)
-		first := max(min(c.pick-rows/2, len(ms)-rows), 0)
-		for i := first; i < first+rows; i++ {
-			line := "  /" + ms[i].line + "  " + faint.Render(transcript.Clean(ms[i].desc))
-			if i == c.pick {
-				line = bold.Render("▸ /"+ms[i].line) + "  " + faint.Render(transcript.Clean(ms[i].desc))
-			}
-			footer = append(footer, ansi.Truncate(line, width, "…"))
+	// The framed popup sits above the framed input, taking rows from the
+	// transcript only: header, divider, input and its border, status and one
+	// transcript row stay.
+	// With nothing typed after "/", every command shows under its group's name.
+	if ms := c.popup(a); len(ms) > 0 && height-len(footer)-10 > 0 {
+		popup := slashWindow(ms, c.pick, min(12, height-len(footer)-9), c.input.Value() == "/")
+		for i, l := range popup {
+			popup[i] = ansi.Truncate(l, width-4, "…")
 		}
+		footer = append(footer, frame(strings.Join(popup, "\n"), width))
 	}
-	footer = append(footer, c.input.View(), c.status(a, t, width))
+	footer = append(footer, frame(c.input.View(), width), c.status(a, t, width))
+	foot := strings.Join(footer, "\n")
 
 	var content string
 	if c.id == 0 {
@@ -421,13 +505,13 @@ func (c *chat) view(a *app, width, height int) string {
 	}
 	atBottom := c.vp.AtBottom()
 	c.vp.SetWidth(width)
-	c.input.SetWidth(max(width-4, 10))
-	c.vp.SetHeight(max(height-2-len(footer), 1))
+	c.input.SetWidth(max(width-6, 10)) // inside the frame, after "> "
+	c.vp.SetHeight(max(height-2-lipgloss.Height(foot), 1))
 	c.vp.SetContent(content)
 	if atBottom {
 		c.vp.GotoBottom()
 	}
-	return ansi.Truncate(header, width, "…") + "\n" + faint.Render(strings.Repeat("─", width)) + "\n" + c.vp.View() + "\n" + strings.Join(footer, "\n")
+	return ansi.Truncate(header, width, "…") + "\n" + faint.Render(strings.Repeat("─", width)) + "\n" + c.vp.View() + "\n" + foot
 }
 
 // status is the line under the input: the next turn's provider and

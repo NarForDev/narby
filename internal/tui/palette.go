@@ -128,7 +128,7 @@ func (p *palette) view(a *app, width, height int) string {
 	if len(ms) == 0 {
 		b.WriteString(faint.Render("No match.") + "\n")
 	}
-	rows := max(height-6, 1)
+	rows := max(height-8, 1) // less the title, input, gaps, hint and frame
 	first := max(p.cursor-rows+1, 0)
 	for i := first; i < len(ms) && i < first+rows; i++ {
 		cursor := "  "
@@ -142,10 +142,10 @@ func (p *palette) view(a *app, width, height int) string {
 		if i == p.cursor {
 			line = bold.Render(line)
 		}
-		b.WriteString(ansi.Truncate(line, width, "…") + "\n")
+		b.WriteString(ansi.Truncate(line, width-4, "…") + "\n")
 	}
 	b.WriteString("\n" + faint.Render("↑↓ move · Enter run, or fill the input for a command · Esc close"))
-	return b.String()
+	return frame(b.String(), width)
 }
 
 // fuzzy reports whether query's characters appear in text in order, case

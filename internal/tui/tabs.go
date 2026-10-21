@@ -61,6 +61,22 @@ func (t *tabs) update(a *app, msg tea.Msg) tea.Cmd {
 			return a.c.refresh
 		}
 		return tea.Batch(a.c.refresh, a.openTab(msg.task))
+	case firstMsg:
+		cmds := []tea.Cmd{a.c.refresh, a.find()} // the repository may be newly registered
+		if msg.task == 0 {
+			t.focused().add(transcript.Line{Kind: transcript.Bad, Text: "✗ " + msg.err.Error()})
+			return tea.Batch(append(cmds, t.focused().prefill(msg.text))...)
+		}
+		cmds = append(cmds, a.openTab(msg.task))
+		if msg.err != nil { // the task exists; its first message was not sent
+			c := t.list[t.active]
+			if i := t.index(msg.task); i >= 0 {
+				c = t.list[i]
+			}
+			c.add(transcript.Line{Kind: transcript.Bad, Text: "✗ " + msg.err.Error()})
+			cmds = append(cmds, c.prefill(msg.text))
+		}
+		return tea.Batch(cmds...)
 	}
 	// Every chat sees the rest and keeps what is its own.
 	var cmds []tea.Cmd
@@ -229,7 +245,11 @@ func (a *app) launchTask() int64 {
 	return 0
 }
 
+// view shows the row of tabs only once there are several.
 func (t *tabs) view(a *app, width, height int) string {
+	if len(t.list) == 1 {
+		return t.focused().view(a, width, height)
+	}
 	return t.bar(a, width) + "\n" + t.focused().view(a, width, height-1)
 }
 

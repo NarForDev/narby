@@ -15,7 +15,7 @@ func TestChatShowsAndChoosesTheModel(t *testing.T) {
 		}
 	}
 	h := start(t, dir, repo)
-	h.until("[#1 Fix]")
+	h.until("Fix · idle")
 	h.key("ctrl+t")
 	h.typeLine("/model gpt-fake")
 	h.until("✗ open a task's tab to choose its model")
