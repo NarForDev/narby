@@ -56,7 +56,7 @@ The machine-readable source is `internal/roadmap/features.json`. Account integra
 | 48 | Tests/builds/lint | Native | planned | Named checks recording output, exit status, duration, and the workspace state tested. |
 | 49 | Shared repository config | Native | implemented | Versioned project configuration, with machine-specific and secret values kept local. |
 | 50 | Monorepo/multi-directory access | Native | planned | Select scoped roots and project commands; validate permissions separately for each root. |
-| 51 | Diff viewer | Native | planned | Unified diff first; optional side-by-side view on sufficiently wide terminals. |
+| 51 | Diff viewer | Native | implemented | Unified diff first; optional side-by-side view on sufficiently wide terminals. |
 | 52 | Commit-filtered diffs | Native | implemented | Select commits, ranges, task base, or working-tree changes. |
 | 53 | Inline comments → agent | Native | implemented | Select a diff line/hunk, add feedback, and send it with file and revision context. |
 | 54 | Mark files reviewed | Native | implemented | Persist reviewed content fingerprints; invalidate status when the content changes. |

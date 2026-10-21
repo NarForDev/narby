@@ -511,3 +511,36 @@ func TestPaletteShowsCommandOutputBeneathIt(t *testing.T) {
 		t.Fatalf("output beneath the palette: %v", under.lines)
 	}
 }
+
+// "/switch <provider>" moves the tab's task to another provider: a new chat
+// before there is a conversation, then a fork that continues it. The tab
+// keeps the transcript shown, with a note.
+func TestSwitchProvider(t *testing.T) {
+	dir, repo := serve(t), newRepo(t)
+	c := client{version: "test", dir: dir}
+	calls(t, c,
+		[2]any{"project.add", map[string]string{"path": repo}},
+		[2]any{"task.create", map[string]any{"project": 1, "title": "Fix"}},
+		[2]any{"task.start", map[string]int64{"id": 1}},
+	)
+	h := start(t, dir, repo)
+	h.until("Fix · idle")
+	h.typeLine("/switch")
+	h.until("✗ usage: /switch <provider>")
+	h.typeLine("/switch claude")
+	h.until("│ ran: chat new 1 --provider claude")
+	h.until("⇄ switched to claude")
+
+	h.typeLine("hello")
+	h.until("✓ turn completed")
+	h.typeLine("/switch ollama")
+	h.until("│ ran: chat fork 1 --provider ollama")
+	h.until("⇄ switched to ollama")
+	if v := h.view(); !strings.Contains(v, "› hello") {
+		t.Fatalf("the transcript did not stay:\n%s", v)
+	}
+
+	h.key("ctrl+t")
+	h.typeLine("/switch claude")
+	h.until("✗ open a task's tab to switch its provider")
+}

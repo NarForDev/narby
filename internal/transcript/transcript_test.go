@@ -32,15 +32,15 @@ func TestFormatKindsAndCleaning(t *testing.T) {
 		event store.Event
 		want  []Line
 	}{
-		{event("turn.started", map[string]any{"prompt": "fix it\x1b[2J"}), []Line{{Prompt, "› fix it"}}},
+		{event("turn.started", map[string]any{"prompt": "fix it\x1b[2J"}), []Line{{Prompt, "› fix it", ""}}},
 		{event("delta", map[string]any{"text": "partial"}), nil},
-		{event("message", map[string]any{"text": "one\ntwo\n"}), []Line{{Plain, "one"}, {Plain, "two"}}},
-		{event("command", map[string]any{"exit_code": 2, "duration_ms": 5, "output": "boom\n"}), []Line{{Bad, "  exit 2 in 5ms"}, {Plain, "  │ boom"}}},
-		{event("approval", map[string]any{"kind": "command", "detail": "curl x", "cwd": "/wt"}), []Line{{Warn, "? The agent asks to run: curl x"}, {Plain, "  in /wt"}}},
-		{event("usage", map[string]any{"input_tokens": 150, "cached_input_tokens": 30, "output_tokens": 15}), []Line{{Plain, "  150 tokens in (30 cached), 15 out"}}},
-		{event("usage", map[string]any{"input_tokens": 9, "output_tokens": 2, "session_cost_usd": 0.5}), []Line{{Plain, "  9 tokens in, 2 out · conversation ≈ $0.5000 (Claude Code's estimate)"}}},
-		{event("turn.completed", map[string]any{"state": "completed"}), []Line{{Good, "✓ turn completed"}}},
-		{event("turn.completed", map[string]any{"state": "failed", "error": "model down"}), []Line{{Bad, "✗ turn failed: model down"}}},
+		{event("message", map[string]any{"text": "one\ntwo\n"}), []Line{{Reply, "one", ""}, {Reply, "two", ""}}},
+		{event("command", map[string]any{"exit_code": 2, "duration_ms": 5, "output": "boom\n"}), []Line{{Bad, "  exit 2 in 5ms", ""}, {Plain, "  │ boom", ""}}},
+		{event("approval", map[string]any{"kind": "command", "detail": "curl x", "cwd": "/wt"}), []Line{{Warn, "? The agent asks to run: curl x", ""}, {Plain, "  in /wt", ""}}},
+		{event("usage", map[string]any{"input_tokens": 150, "cached_input_tokens": 30, "output_tokens": 15}), []Line{{Plain, "  150 tokens in (30 cached), 15 out", ""}}},
+		{event("usage", map[string]any{"input_tokens": 9, "output_tokens": 2, "session_cost_usd": 0.5}), []Line{{Plain, "  9 tokens in, 2 out · conversation ≈ $0.5000 (Claude Code's estimate)", ""}}},
+		{event("turn.completed", map[string]any{"state": "completed"}), []Line{{Good, "✓ turn completed", ""}}},
+		{event("turn.completed", map[string]any{"state": "failed", "error": "model down"}), []Line{{Bad, "✗ turn failed: model down", ""}}},
 	} {
 		got, err := Format(c.event)
 		if err != nil || len(got) != len(c.want) {

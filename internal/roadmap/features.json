@@ -354,7 +354,7 @@
     "name": "Diff viewer",
     "delivery": "Native",
     "description": "Unified diff first; optional side-by-side view on sufficiently wide terminals.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 52,

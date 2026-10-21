@@ -34,7 +34,7 @@ func TestChatNewListSelectAndFork(t *testing.T) {
 		t.Fatalf("send to chat 1: %v\n%s", err, out)
 	}
 	out, _, err = execute("chat", "fork", "1", "--chat", "1")
-	if err != nil || !strings.Contains(out, "Created chat 3 on task 1, forked from chat 1 at event ") || !strings.Contains(out, "(native fork)") {
+	if err != nil || !strings.Contains(out, "Created chat 3 (codex) on task 1, forked from chat 1 at event ") || !strings.Contains(out, "(native fork)") {
 		t.Fatalf("fork: %v\n%s", err, out)
 	}
 	if out, _, err := execute("chat", "select", "1", "2"); err != nil || out != "Selected chat 2 (codex) on task 1; it is now current.\n" {

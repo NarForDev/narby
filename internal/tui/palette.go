@@ -51,6 +51,7 @@ func (p *palette) entries(a *app) []entry {
 	es := []entry{
 		{"Sessions", "tasks and repositories (Ctrl+O)", "/sessions", true},
 		{"Attention", "what needs you", "/attention", true},
+		{"Review changes", "the open task's diff: mark files reviewed, comment for the agent", "/review", true},
 		{"Quit", "leave Suki; agents keep running", "/quit", true},
 	}
 	for _, t := range a.tasks {

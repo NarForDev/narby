@@ -95,6 +95,9 @@ func TestChatsOverIPC(t *testing.T) {
 	if err := call(t, dir, "chat.fork", chatForkParams{Task: id, Chat: 99999}, nil); errCode(err) != "not_found" {
 		t.Fatalf("fork of a missing chat: %v", err)
 	}
+	if err := call(t, dir, "chat.fork", chatForkParams{Task: id, Chat: first, Provider: "nope"}, nil); errCode(err) != "bad_request" {
+		t.Fatalf("fork to an unknown provider: %v", err)
+	}
 
 	var selected store.Session
 	must(t, call(t, dir, "chat.select", chatParams{Task: id, Chat: first}, &selected))

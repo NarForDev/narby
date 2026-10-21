@@ -72,6 +72,7 @@ type app struct {
 	cmdOut    func(transcript.Line) // where it prints: the screen it was typed on
 	cmdTask   int64                 // the tab's task it ran for, or 0
 	reopen    bool                  // the running command changes that task's current chat
+	switched  string                // and continues it with this provider
 }
 
 // Run starts the TUI and returns when the user quits.
@@ -150,6 +151,14 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, tea.Batch(cmds...)
 	case eventMsg, followDoneMsg, settingsMsg, sentMsg, firstMsg:
 		return a, a.tabs.update(a, msg) // a tab's, whatever is on top
+	case diffLoadedMsg, diffDoneMsg: // a review screen's, whatever is on top
+		var cmds []tea.Cmd
+		for _, s := range a.screens {
+			if v, ok := s.(*diffView); ok {
+				cmds = append(cmds, v.update(a, msg))
+			}
+		}
+		return a, tea.Batch(cmds...)
 	case tickMsg:
 		return a, a.c.poll
 	case outputMsg:
@@ -163,8 +172,8 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, a.c.refresh
 		}
 		a.cmdCancel = nil
-		reopen := a.reopen && msg.err == nil
-		a.reopen = false
+		reopen, switched := a.reopen && msg.err == nil, a.switched
+		a.reopen, a.switched = false, ""
 		if msg.err != nil {
 			a.cmdOut(transcript.Line{Kind: transcript.Bad, Text: "✗ " + msg.err.Error()})
 		}
@@ -172,6 +181,8 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, a.find())
 		}
 		switch {
+		case reopen && switched != "": // the new chat continues the shown one
+			cmds = append(cmds, a.tabs.carry(a, a.cmdTask, switched))
 		case reopen: // the tab's current chat changed: show that one
 			cmds = append(cmds, a.tabs.reload(a, a.cmdTask))
 		case a.cmdTask != 0: // the command may have changed its settings
@@ -241,6 +252,11 @@ func (a *app) command(line string, task int64) tea.Cmd {
 	if args[0] == "fork" {
 		args = append([]string{"chat", "fork"}, args[1:]...)
 	}
+	if args[0] == "switch" {
+		if args = a.switchCommand(args, task, out); args == nil {
+			return nil
+		}
+	}
 	switch args[0] {
 	case "quit", "exit":
 		return a.quit()
@@ -248,6 +264,10 @@ func (a *app) command(line string, task int64) tea.Cmd {
 		return a.sessions()
 	case "new":
 		return a.newTask(args[1:], out)
+	case "review":
+		if len(args) == 1 { // its subcommands still run the CLI's
+			return a.openReview(task, out)
+		}
 	case "chat":
 		if len(args) >= 2 && chatSubcommands[args[1]] {
 			// Managing chats is a CLI command; switching reopens this task's chat.
@@ -284,6 +304,7 @@ func (a *app) command(line string, task int64) tea.Cmd {
 		out(transcript.Line{Kind: transcript.Plain, Text: `Also /new "title", /sessions, /chat <task>, /attention, /quit. Commands in a tab use its task when none is given.`})
 		out(transcript.Line{Kind: transcript.Plain, Text: "/chat list, /chat new, /chat select <chat> and /chat fork (/fork) manage a task's chats; one at a time runs a turn."})
 		out(transcript.Line{Kind: transcript.Plain, Text: "In a tab, /model lists models; /model <id> [effort] and /effort <level> choose them for the next turn."})
+		out(transcript.Line{Kind: transcript.Plain, Text: "/switch <provider> (claude, codex, ollama) continues the tab's chat with another agent; it gets the conversation as text."})
 		out(transcript.Line{Kind: transcript.Plain, Text: "Alt+1..9 or Alt+←/→ switch tabs, Ctrl+T opens one, Ctrl+W closes one (its agent keeps running), Ctrl+O lists sessions."})
 	case "ui":
 		out(transcript.Line{Kind: transcript.Bad, Text: "✗ this is the UI"})
@@ -385,14 +406,25 @@ func (a *app) project() int64 {
 	return a.found.Project.ID
 }
 
-// render wraps and colors lines to width.
-func render(lines []transcript.Line, width int) string {
+// render wraps and colors lines to width. A reply takes its provider's
+// color, or reply when it names none.
+func render(lines []transcript.Line, width int, reply lipgloss.Style) string {
 	var b strings.Builder
 	for i, l := range lines {
 		if i > 0 {
 			b.WriteByte('\n')
 		}
-		b.WriteString(kindStyle[l.Kind].Render(lipgloss.Wrap(l.Text, width, " ")))
+		style := kindStyle[l.Kind]
+		if l.Kind == transcript.Reply {
+			style = reply
+			if s, ok := providerStyle[l.Provider]; ok {
+				style = s
+			}
+		}
+		if l.Kind == transcript.Plain {
+			style = diffStyle(l.Text, style)
+		}
+		b.WriteString(style.Render(lipgloss.Wrap(l.Text, width, " ")))
 	}
 	return b.String()
 }

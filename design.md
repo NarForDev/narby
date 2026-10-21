@@ -42,7 +42,13 @@ usage.
   provider, model and effort the next turn uses, the branch, `plan mode`
   while the task is planning, and `chat 2 of 3` when a task has several
   chats; on the right, key hints. `/model` lists the provider's models,
-  `/model <id> [effort]` and `/effort <level>` choose them.
+  `/model <id> [effort]` and `/effort <level>` choose them. `/switch
+  <provider>` continues the chat with another agent: it forks the chat to
+  that provider, which gets the conversation replayed as text (not the
+  first agent's hidden reasoning or tool output) and its own default
+  settings; before there is a conversation it is a new chat. The tab keeps
+  the transcript shown, with a `⇄ switched to claude` note; earlier replies
+  keep their provider's color, and the first chat is left as it was.
 - Typing `/` at the start of the input opens a popup above it listing every
   command with its description, under group names: Chat (`/new`, `/model`,
   `/effort`, `/plan`, `/fork`, …), Review & ship (`/diff`, `/review`, `/pr`,
@@ -76,7 +82,9 @@ usage.
 - Ctrl+C always exits. A small-terminal message replaces an unusable layout.
 - No background colors: the terminal's theme shows through, including its
   transparency or blur where the terminal has them. Color marks meaning only
-  (success, failure, attention, diff lines). The input, slash popup,
+  (success, failure, attention, diff lines, and which agent replied: Claude
+  magenta, Codex cyan, Ollama blue, also on the provider's name in the
+  status line). The input, slash popup,
   sessions overlay and palette sit in faint rounded frames, drawn in
   foreground only; the transcript is unframed so selected text copies
   cleanly. Structured output
@@ -91,9 +99,28 @@ asked once per run. Agent text, command output and diffs are sanitized of
 terminal control sequences. The transcript keeps its scroll position unless
 it is at the bottom. Supervisor calls never block rendering.
 
+## Review screen
+
+`/review` (or "Review changes" in the palette) in a task's tab opens its
+changes full screen: the changed files with their review mark (`✓`
+reviewed, green; `~` changed since review, yellow; `•` unreviewed) and line
+counts, and the selected file's unified patch with old and new line
+numbers, additions green and removals red. On terminals 100 columns or wider
+the list sits beside the patch; narrower, above it. ↑↓ move among files,
+Tab moves into the patch, where ↑↓ move by line and `n`/`p` by hunk; `]`/`[`
+change file from either. `m` marks the file reviewed; `c` comments on the
+selected line (an added or unchanged line in the worktree, a removed line
+in the commit the diff is from) for the agent; `s` sends the unsent
+comments after a `[y/N]`, starting a turn or waiting for the running one.
+`w` switches between the changes since the task started and the uncommitted
+ones; `r` reloads, and the screen reloads itself when the task's turn ends.
+Esc closes it. `/review <subcommand>` still runs the CLI's review commands,
+and `/diff` still prints a diff into the transcript. Binary files are named
+but not shown, and a patch cut at git's output limit says so.
+
 ## Future views
 
-Files, a diff viewer, checks, logs, settings and a multi-task dashboard are
+Files, checks, logs, settings and a multi-task dashboard are
 proposed screens on the same stack, added with working backend behavior. The
 attention queue distinguishes approvals, failures and review-ready work;
 agent questions to the user join it once the supervisor records them. Editor and media handoffs must show which

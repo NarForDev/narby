@@ -362,3 +362,38 @@ func TestForkOllamaCopiesTheHistory(t *testing.T) {
 		t.Fatalf("forked thread %q, parent %q", child, parent.ThreadID)
 	}
 }
+
+// renamed is a provider under another name, standing in for a second one.
+type renamed struct {
+	Provider
+	name string
+}
+
+func (r renamed) Name() string { return r.name }
+
+// Forking to another provider cannot copy the thread: the conversation is
+// replayed as text, and the new chat starts with that provider's defaults.
+func TestForkToAnotherProviderReplays(t *testing.T) {
+	e := setup(t, codextest.Options{})
+	e.m.cfg.Providers = append(e.m.cfg.Providers, renamed{e.m.cfg.Providers[0], "other"})
+	e.turn(t, "hello", nil)
+	must(t, e.m.SetSettings(e.task, Settings{Model: "gpt-fake-mini"}))
+
+	fork, err := e.m.ForkTo(e.task, 0, 0, "other")
+	must(t, err)
+	if fork.Provider != "other" || fork.Fork.Native || fork.Model != "" || !fork.Current {
+		t.Fatalf("fork: %+v", fork)
+	}
+	if !strings.Contains(e.chat(t, fork.ID).Fork.Replay, `{"role":"user","text":"hello"}`) {
+		t.Fatalf("replay: %q", e.chat(t, fork.ID).Fork.Replay)
+	}
+	if _, err := e.m.ForkTo(e.task, fork.Fork.From, 0, "nope"); err == nil {
+		t.Fatal("fork to a provider this suki cannot run")
+	}
+	// Naming the chat's own provider is a plain fork, copied natively.
+	same, err := e.m.ForkTo(e.task, fork.Fork.From, 0, e.m.cfg.Providers[0].Name())
+	must(t, err)
+	if !same.Fork.Native || same.Model != "gpt-fake-mini" {
+		t.Fatalf("fork to the same provider: %+v", same)
+	}
+}
