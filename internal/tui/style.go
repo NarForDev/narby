@@ -36,6 +36,22 @@ var kindStyle = map[transcript.Kind]lipgloss.Style{
 	transcript.Warn:   yellow,
 }
 
+// diffStyle colors a diff line shown in the transcript, as command output
+// ("│ +x") or in an approval ("  │ -x"): additions green, removals red.
+// File headers (+++, ---) and other lines keep style.
+func diffStyle(text string, style lipgloss.Style) lipgloss.Style {
+	body, ok := strings.CutPrefix(strings.TrimLeft(text, " "), "│ ")
+	switch {
+	case !ok || strings.HasPrefix(body, "+++") || strings.HasPrefix(body, "---"):
+		return style
+	case strings.HasPrefix(body, "+"):
+		return green
+	case strings.HasPrefix(body, "-"):
+		return red
+	}
+	return style
+}
+
 // frame draws a rounded hairline border around body, width columns wide.
 // The border is faint and the padding is plain spaces, so the terminal's
 // background still shows through. Lines too long for it wrap.

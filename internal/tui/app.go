@@ -421,6 +421,9 @@ func render(lines []transcript.Line, width int, reply lipgloss.Style) string {
 				style = s
 			}
 		}
+		if l.Kind == transcript.Plain {
+			style = diffStyle(l.Text, style)
+		}
 		b.WriteString(style.Render(lipgloss.Wrap(l.Text, width, " ")))
 	}
 	return b.String()

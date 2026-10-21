@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/NarForDev/suki/internal/store"
@@ -38,6 +39,34 @@ func TestFrame(t *testing.T) {
 // A chat's replies take its provider's color: the one its turns ran with,
 // or, before a turn names it, the one its next turn uses. Other lines, and
 // providers without a color, stay as they were.
+// Diff lines in command output and approvals are green when added and red
+// when removed; file headers and other lines stay plain.
+func TestDiffLinesAreColored(t *testing.T) {
+	for _, tc := range []struct {
+		text string
+		want lipgloss.Style
+	}{
+		{"│ +print('hi')", green},
+		{"│ -print('bye')", red},
+		{"  │ +added in an approval", green},
+		{"  │ -removed in an approval", red},
+		{"│ +++ b/greet.py", lipgloss.NewStyle()},
+		{"│ --- a/greet.py", lipgloss.NewStyle()},
+		{"│  unchanged", lipgloss.NewStyle()},
+		{"- not command output", lipgloss.NewStyle()},
+	} {
+		lines := []transcript.Line{{Kind: transcript.Plain, Text: tc.text}}
+		if got, want := render(lines, 80, lipgloss.NewStyle()), tc.want.Render(tc.text); got != want {
+			t.Errorf("%q: %q, want %q", tc.text, got, want)
+		}
+	}
+	// Only plain lines: an agent's reply starting with "│ -" keeps its color.
+	reply := []transcript.Line{{Kind: transcript.Reply, Text: "│ -x", Provider: "codex"}}
+	if got, want := render(reply, 80, lipgloss.NewStyle()), providerStyle["codex"].Render("│ -x"); got != want {
+		t.Errorf("reply: %q, want %q", got, want)
+	}
+}
+
 func TestReplyColorFollowsTheProvider(t *testing.T) {
 	c := newChat(1)
 	reply := []transcript.Line{{Kind: transcript.Reply, Text: "Done."}, {Kind: transcript.Bad, Text: "✗ no"}}
