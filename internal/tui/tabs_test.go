@@ -90,10 +90,11 @@ func TestLaunchOpensTheRepositorysLatestTask(t *testing.T) {
 	c := twoTasks(t, dir, repo)
 	calls(t, c, [2]any{"plan.start", map[string]int64{"task": 2}})
 	h := start(t, dir, repo)
-	h.until("[#2 Docs] +")
+	h.until("Docs · idle")
 	h.until("codex, its defaults · suki/2-docs · plan mode")
 	h.polls(1)
-	if bar := h.bar(); strings.Contains(bar, "#1") || strings.Contains(bar, "new") {
+	// One tab shows no tab bar: the first line is its header.
+	if bar := h.bar(); !strings.HasPrefix(bar, "Docs · ") {
 		t.Fatalf("only the latest task opens, without an empty tab: %q", bar)
 	}
 }
@@ -117,23 +118,25 @@ func TestTabBarKeepsTheFocusedTabInView(t *testing.T) {
 	}
 }
 
-func TestEmptyTabNeedsNewToCreateATask(t *testing.T) {
+func TestEmptyTabStartsATaskFromAMessage(t *testing.T) {
 	dir, repo := serve(t), newRepo(t)
 	c := client{version: "test", dir: dir}
 	calls(t, c, [2]any{"project.add", map[string]string{"path": repo}})
 	h := start(t, dir, repo)
-	h.until(`Type /new "title" to start a task in`)
-	h.until("[new] +")
+	h.until("Type a message to start a task in")
+	h.until("New chat in ")
 
-	// A plain message creates nothing; it repeats the hint.
+	// A first message asks before creating anything; n puts it back.
 	h.typeLine("fix the login")
-	if n := strings.Count(h.view(), `Type /new "title"`); n != 2 {
-		t.Fatalf("hint shown %d times:\n%s", n, h.view())
-	}
+	h.until("? Start a task in")
+	h.key("n")
+	h.untilGone("? Start a task in")
+	h.until("> fix the login")
 	var tasks []supervisor.TaskView
 	if err := c.call("task.list", nil, &tasks); err != nil || len(tasks) != 0 {
-		t.Fatalf("tasks after a plain message: %v %v", tasks, err)
+		t.Fatalf("tasks after declining: %v %v", tasks, err)
 	}
+	h.a.tabs.focused().input.Reset()
 
 	h.typeLine(`/new "Fix" --bogus 1`)
 	h.until("✗ /new does not take --bogus")
@@ -141,10 +144,40 @@ func TestEmptyTabNeedsNewToCreateATask(t *testing.T) {
 	h.until(`✗ usage: /new "title"`)
 
 	h.typeLine(`/new "Fix login" --provider codex --criterion "tests pass"`)
-	h.until("[#1 Fix login] +") // the empty tab became the task
+	h.until("Fix login · ") // the empty tab became the task
 	h.until("suki/1-fix-login")
 	if err := c.call("task.list", nil, &tasks); err != nil || len(tasks) != 1 || tasks[0].State != "active" {
 		t.Fatalf("tasks after /new: %+v %v", tasks, err)
+	}
+
+	// Yes starts a task titled from the message, and sends it.
+	h.key("ctrl+t")
+	h.typeLine("add a greeting")
+	h.until("? Start a task in")
+	h.key("enter")
+	h.until("[#2 add a greeting]")
+	h.until("› add a greeting")
+	h.until("suki/2-add-a-greeting")
+
+	// Asked once: later first messages start a task straight away.
+	h.key("ctrl+t")
+	h.typeLine("write the docs")
+	h.until("[#3 write the docs]")
+	if err := c.call("task.list", nil, &tasks); err != nil || len(tasks) != 3 {
+		t.Fatalf("tasks after first messages: %+v %v", tasks, err)
+	}
+}
+
+func TestTitleFrom(t *testing.T) {
+	for in, want := range map[string]string{
+		"fix the login":             "fix the login",
+		"  two\nlines  ":            "two",
+		"a  lot   of\tspace":        "a lot of space",
+		strings.Repeat("word ", 20): strings.TrimSpace(strings.Repeat("word ", 12)) + "…",
+	} {
+		if got := titleFrom(in); got != want {
+			t.Errorf("titleFrom(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 
@@ -154,7 +187,7 @@ func TestTabsFollowRunningTasks(t *testing.T) {
 	dir, repo := serve(t), newRepo(t)
 	c := twoTasks(t, dir, repo)
 	h := start(t, dir, repo)
-	h.until("[#2 Docs] +")
+	h.until("Docs · idle")
 
 	calls(t, c, [2]any{"turn.start", map[string]any{"task": 1, "text": "wait for me"}})
 	h.until(" ● #1 Fix ")
@@ -185,27 +218,28 @@ func TestSwitchingAndClosingTabs(t *testing.T) {
 	dir, repo := serve(t), newRepo(t)
 	c := twoTasks(t, dir, repo)
 	h := start(t, dir, repo)
-	h.until("[#2 Docs] +")
+	h.until("Docs · idle")
 	calls(t, c, [2]any{"turn.start", map[string]any{"task": 1, "text": "wait for me"}})
 	h.until(" ● #1 Fix ")
 
 	h.key("alt+2")
-	h.until("#1 Fix · 0")
+	h.until("Fix · running")
 	h.key("alt+right") // wraps around
-	h.until("#2 Docs · 0")
+	h.until("Docs · idle")
 	h.key("alt+left")
-	h.until("#1 Fix · 0")
+	h.until("Fix · running")
 	h.key("ctrl+pgdown")
-	h.until("#2 Docs · 0")
+	h.until("Docs · idle")
 	h.key("alt+9") // no such tab
-	h.until("#2 Docs · 0")
+	h.until("Docs · idle")
 
 	// Closing hides the tab; the agent keeps running, and the same turn does
 	// not bring the tab back.
 	h.key("alt+2")
 	h.until("[● #1 Fix]")
 	h.key("ctrl+w")
-	h.until("[#2 Docs] +")
+	h.untilGone("[● #1 Fix]") // one tab left: no tab bar
+	h.until("Docs · idle")
 	if !running(t, c, 1) {
 		t.Fatal("closing the tab stopped the turn")
 	}
@@ -230,14 +264,14 @@ func TestSwitchingAndClosingTabs(t *testing.T) {
 	h.untilGone("[new]")
 	h.key("ctrl+w")
 	h.key("ctrl+w")
-	h.until("[new] +")
+	h.until("New chat in ")
 }
 
 func TestSessionsOverlayFocusesATab(t *testing.T) {
 	dir, repo := serve(t), newRepo(t)
 	twoTasks(t, dir, repo)
 	h := start(t, dir, repo)
-	h.until("[#2 Docs] +")
+	h.until("Docs · idle")
 
 	h.key("ctrl+o")
 	h.until("▸ #2")
@@ -267,22 +301,31 @@ func TestSlashPopup(t *testing.T) {
 		[2]any{"task.start", map[string]int64{"id": 1}},
 	)
 	h := start(t, dir, repo)
-	h.until("[#1 Fix]")
+	h.until("Fix · idle")
 
-	// Curated commands first, then the rest.
+	// "/" alone lists every command under its group's name.
 	h.key("/")
 	h.until("▸ /new")
 	v := h.view()
-	if !(strings.Index(v, "/new") < strings.Index(v, "/diff") && strings.Index(v, "/diff") < strings.Index(v, "/model")) {
+	if !(strings.Index(v, "Chat") < strings.Index(v, "/new") && strings.Index(v, "/new") < strings.Index(v, "/model")) {
 		t.Fatalf("popup order:\n%s", v)
 	}
 	h.key("down")
-	h.until("▸ /diff")
+	h.until("▸ /model")
 	h.key("up")
+	h.until("▸ /new")
+	for range 40 { // past the Chat group
+		h.key("down")
+	}
+	h.until("Review & ship")
+	for range 40 {
+		h.key("up")
+	}
 	h.until("▸ /new")
 
 	// Typing filters; Tab completes into the input and the popup closes.
-	h.key("rep")
+	// ("rep" alone puts /repo, listing its subcommands, first.)
+	h.key("repo l")
 	h.until("▸ /repo list")
 	h.key("tab")
 	h.untilGone("▸ /repo list")
@@ -311,8 +354,8 @@ func TestSlashPopup(t *testing.T) {
 	h.update(tea.WindowSizeMsg{Width: 100, Height: 12})
 	h.key("/")
 	h.until("▸ /new")
-	if bar := h.bar(); !strings.HasPrefix(bar, "[#1 Fix]") {
-		t.Fatalf("popup over the tabs: %q", bar)
+	if bar := h.bar(); !strings.HasPrefix(bar, "Fix · ") {
+		t.Fatalf("popup over the header: %q", bar)
 	}
 	h.key("esc")
 	h.key("enter") // "/" alone is /help

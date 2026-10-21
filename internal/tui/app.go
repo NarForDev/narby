@@ -58,8 +58,9 @@ type app struct {
 	slash   []slashEntry // what the "/" popup offers
 	gen     int          // the latest follow's generation, unique among tabs
 
-	found  *supervisor.FoundProject // the cwd's repository; nil outside one
-	looked bool                     // found is known
+	found   *supervisor.FoundProject // the cwd's repository; nil outside one
+	looked  bool                     // found is known
+	started bool                     // the user agreed to start a task from a first message
 
 	tasks     []supervisor.TaskView
 	approvals []store.Approval
@@ -147,7 +148,7 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, tick())
 		}
 		return a, tea.Batch(cmds...)
-	case eventMsg, followDoneMsg, settingsMsg, sentMsg:
+	case eventMsg, followDoneMsg, settingsMsg, sentMsg, firstMsg:
 		return a, a.tabs.update(a, msg) // a tab's, whatever is on top
 	case tickMsg:
 		return a, a.c.poll

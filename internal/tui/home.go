@@ -213,8 +213,12 @@ func (h *home) create(a *app, title string) tea.Cmd {
 // newTask is "/new": it creates a task in the cwd's repository from the
 // title and `task new` flags in args, and starts it.
 func (a *app) newTask(args []string, out func(transcript.Line)) tea.Cmd {
-	if a.project() == 0 {
+	switch {
+	case a.found == nil:
 		out(transcript.Line{Kind: transcript.Bad, Text: "✗ " + a.emptyHint()})
+		return nil
+	case a.project() == 0:
+		out(transcript.Line{Kind: transcript.Bad, Text: "✗ /repo add . registers " + a.repoName() + " first; or type a message to start a task"})
 		return nil
 	}
 	params, err := newTaskParams(args)

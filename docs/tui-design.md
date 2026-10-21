@@ -29,7 +29,7 @@ until their full descriptions are met.
 
 ```
  [● #3 Fix login timeout]  ? #1 Add greeting   ✓ #2 Update docs   +
- #3 Fix login timeout · demo · running                 1 waiting in other tasks
+ Fix login timeout · running                           1 waiting in other tasks
  ────────────────────────────────────────────────────────────────────────────
  › add a --name flag to greet.py
  · Planning the change
@@ -53,12 +53,13 @@ until their full descriptions are met.
 Started inside a registered repository, the focused tab is that repository's
 most recent task that is not done or in the backlog (a backlog task has no
 worktree to chat in yet); tasks running a turn or needing the user get their
-own tabs beside it. With none, Suki opens one empty tab:
+own tabs beside it. The row of tabs shows only once there are two or more;
+one tab shows just its header. With none, Suki opens one empty tab:
 
 ```
- [new]  +
+ New chat in demo
  ────────────────────────────────────────────────────────────────────────────
- Type /new "title" to start a task in demo, or Ctrl+O to open one.
+ Type a message to start a task in demo, / for commands, or Ctrl+O to open one.
 
  ╭──────────────────────────────────────────────────────────────────────────╮
  │ > _                                                                      │
@@ -66,28 +67,42 @@ own tabs beside it. With none, Suki opens one empty tab:
                                    Ctrl+T new · Ctrl+O sessions · Ctrl+P palette
 ```
 
-Outside a registered repository the hint says to run `/repo add .` (or `r` in
-the sessions overlay). Suki never registers or creates anything without an
-explicit command or key press; a plain message in an empty tab only repeats
-the hint.
+A message typed there starts a task, after asking once per run:
+
+```
+ ? Start a task in demo with this message? It creates a worktree and branch.
+   Enter or y start · n or Esc edit the message
+```
+
+Enter registers the repository if it is not yet, creates a task titled from
+the message's first line (cut near 60 characters), starts it and sends the
+message as its first turn; the tab becomes the task's. `n` puts the message
+back in the input. Once agreed, later first messages in the run start a task
+without asking. Outside a git repository the hint says to start Suki in one.
 
 **Slash popup** (typing `/` at the start of the input)
 
 ```
  ╭──────────────────────────────────────────────────────────────────────────╮
+ │ Chat                                                                     │
  │ ▸ /new        Create a task in this repository and start it              │
+ │   /model      List the provider's models, or choose one                  │
+ │   /effort     Choose the next turns' reasoning effort                    │
  │   /plan       subcommands: approve, cancel, show, start                  │
- │   /review     subcommands: agent, agents, findings, mark, status         │
- │   /diff       Show a task's changes                                      │
+ │   …                                                                      │
+ │ Review & ship                                                            │
+ │   /diff       Show what changed in a task's worktree                     │
  ╰──────────────────────────────────────────────────────────────────────────╯
  ╭──────────────────────────────────────────────────────────────────────────╮
  │ > /_                                                                     │
  ╰──────────────────────────────────────────────────────────────────────────╯
 ```
 
-It lists the curated commands first, then every other command, fuzzy-filtered
-by what follows `/`; it is at most eight rows and sits above the input, never
-over the tabs. Up/Down move; Tab completes the highlighted command into the
+`/` alone lists every command under its group's name (Chat, Review & ship,
+Setup, More for any command not placed in a group); a command with
+subcommands but no action of its own is listed before them with their names.
+Typing after `/` fuzzy-filters them, best match first, without group names.
+It is at most twelve rows and sits above the input, never over the header. Up/Down move; Tab completes the highlighted command into the
 input; Enter completes it as well, or, when the input already is exactly the
 highlighted command, runs it (so `/quit` Enter quits and `/qu` Enter completes
 first). Esc closes the popup and keeps the input. With no popup, Tab queues
@@ -311,6 +326,7 @@ idle ──Enter──► running ──turn.completed──► idle (then the n
                  └─ Esc ─► stopping ─turn.completed (interrupted)─► idle, queue paused
 
 empty tab ──/new "title"──► task.create + task.start ─► the tab follows the task
+empty tab ──message, yes──► project.add (if needed) + task.create + task.start + turn.start ─► the same
 ```
 
 ## What changes elsewhere
@@ -336,7 +352,7 @@ empty tab ──/new "title"──► task.create + task.start ─► the tab fo
   repository and creating a task from the sessions overlay, a turn with an
   approval answered with `y`, Enter steering, Tab queuing, Esc stopping, and
   `/` commands with the task filled in. Tabs: the launch tab, `/new`, an
-  empty tab refusing a plain message, automatic tabs with `●` and `?`,
+  empty tab's first message asking once then starting a task, automatic tabs with `●` and `?`,
   Alt+N and Alt+→ switching, Ctrl+W closing without stopping and the tab
   returning on new attention, Ctrl+O focusing a tab, a background tab's
   transcript, and the slash popup. `/` commands run through a fake Exec
