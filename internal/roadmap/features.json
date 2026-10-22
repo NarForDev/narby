@@ -326,7 +326,7 @@
     "name": "Copy env/config files",
     "delivery": "Native",
     "description": "Explicit allowlist and preview; preserve permissions and avoid automatically exposing secrets to agents.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 48,

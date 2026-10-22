@@ -24,10 +24,13 @@ var taskCommands = [][]string{
 	{"review", "mark"}, {"review", "status"},
 	{"task", "show"}, {"task", "set"}, {"task", "note"}, {"task", "goal"}, {"task", "done"}, {"task", "start"},
 	{"workspace", "remove"},
-	{"run"},
+	{"run"}, {"copy"},
 	{"task", "instructions"},
 	{"plan", "start"}, {"plan", "show"}, {"plan", "approve"}, {"plan", "cancel"},
 }
+
+// notTask are subcommands of a taskCommands entry that do not take a task.
+var notTask = map[string]bool{"copy preview": true}
 
 // chatSubcommands manage a task's chats; "/chat" followed by any other word
 // opens a task's chat.
@@ -75,6 +78,9 @@ func splitArgs(line string) ([]string, error) {
 // withTask inserts task after a task command's name when the next argument
 // is not already a number.
 func withTask(args []string, task int64) []string {
+	if len(args) > 1 && notTask[args[0]+" "+args[1]] {
+		return args
+	}
 	for _, prefix := range taskCommands {
 		if len(args) < len(prefix) || !equal(args[:len(prefix)], prefix) {
 			continue

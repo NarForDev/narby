@@ -278,6 +278,25 @@ your privileges, plus the configured env and `SUKI_TASK`, `SUKI_REPO`,
 run until you trust them, and any change to them or the shared env needs
 trusting again.
 
+Files git ignores, such as `.env`, are not in a new worktree. List the ones
+tasks need under `copy`, as paths or globs relative to the repository:
+
+```json
+{"version": 1, "copy": [".env", ".env.local", "config/*.local.yml"]}
+```
+
+```sh
+suki copy preview 1                   # which files repo 1 copies, their sizes and permissions
+suki copy 7                           # copy them into task 7's worktree again; --force replaces existing ones
+```
+
+`task start` copies them from the repository's checkout into each new worktree,
+before `setup` runs, and says which. Only regular files git does not track are
+copied, with their permissions; links, directories and `.git` are skipped, and a
+file the worktree has already is kept unless `--force`. The agent can read
+copied files, so list secrets only if it needs them. The list is part of what
+`suki scripts trust` trusts: nothing is copied until you have reviewed it.
+
 ```sh
 suki commit 1                         # what is staged, modified and untracked in task 1's worktree
 suki commit 1 -m "Fix login" --all    # stage every change and commit; without --all, only what is staged

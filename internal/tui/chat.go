@@ -17,6 +17,7 @@ import (
 	"github.com/NarForDev/suki/internal/store"
 	"github.com/NarForDev/suki/internal/supervisor"
 	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/suki/internal/workspace"
 )
 
 // chat shows one task's session and talks to its agent; it is one tab. The
@@ -419,9 +420,10 @@ func (c *chat) send(a *app, text string) tea.Cmd {
 // firstMsg reports a task started from an empty tab's first message: its
 // tab opens, and a message that could not be sent goes back in its input.
 type firstMsg struct {
-	task int64
-	text string
-	err  error
+	task   int64
+	text   string
+	copied *workspace.CopyResult // files copied into the new worktree, if any
+	err    error
 }
 
 // first starts a task from an empty tab's first message: it registers the
@@ -442,10 +444,12 @@ func (c *chat) first(a *app, text string) tea.Cmd {
 		if err := a.c.call("task.create", map[string]any{"project": project, "title": titleFrom(text)}, &t); err != nil {
 			return firstMsg{text: text, err: err}
 		}
-		if err := a.c.call("task.start", map[string]int64{"id": t.ID}, nil); err != nil {
+		var started supervisor.TaskView
+		if err := a.c.call("task.start", map[string]int64{"id": t.ID}, &started); err != nil {
 			return firstMsg{task: t.ID, text: text, err: err}
 		}
-		return firstMsg{task: t.ID, text: text, err: a.c.call("turn.start", map[string]any{"task": t.ID, "text": text}, nil)}
+		err := a.c.call("turn.start", map[string]any{"task": t.ID, "text": text}, nil)
+		return firstMsg{task: t.ID, text: text, copied: started.Copied, err: err}
 	}
 }
 

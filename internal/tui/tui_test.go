@@ -309,6 +309,8 @@ func TestSplitArgsAndWithTask(t *testing.T) {
 		{[]string{"check"}, []string{"check"}},
 		{[]string{"chat", "list"}, []string{"chat", "list", "7"}},
 		{[]string{"chat", "fork", "--at", "9"}, []string{"chat", "fork", "7", "--at", "9"}},
+		{[]string{"copy", "--force"}, []string{"copy", "7", "--force"}},
+		{[]string{"copy", "preview", "1"}, []string{"copy", "preview", "1"}}, // takes a repository
 	} {
 		if got := withTask(c.in, 7); !slices.Equal(got, c.want) {
 			t.Errorf("withTask(%q) = %q, want %q", c.in, got, c.want)

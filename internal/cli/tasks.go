@@ -209,10 +209,14 @@ func taskCommand(version string) *cobra.Command {
 				id, err := parseID("task", args[0])
 				return map[string]any{"id": id, "base": base}, err
 			},
-			print: printLine("Task %d started on branch %s\n%s", func(r any) []any {
+			print: func(w io.Writer, r any) error {
 				t := r.(*supervisor.TaskView)
-				return []any{t.ID, t.Workspace.Branch, t.Workspace.Path}
-			}),
+				if _, err := fmt.Fprintf(w, "Task %d started on branch %s\n%s\n", t.ID, t.Workspace.Branch, t.Workspace.Path); err != nil || t.Copied == nil {
+					return err
+				}
+				_, err := fmt.Fprintln(w, capitalize(transcript.Clean(t.Copied.Summary()))+".")
+				return err
+			},
 		}.build(version),
 		command{
 			use: "done <task-id>", short: "Mark a task done (its workspace is kept)", args: cobra.ExactArgs(1),

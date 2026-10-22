@@ -132,3 +132,26 @@ func Worktrees(ctx context.Context, repo string) ([]Worktree, error) {
 	}
 	return list, nil
 }
+
+// Tracked returns which of paths, relative to dir and slash-separated, git
+// tracks in dir's index.
+func Tracked(ctx context.Context, dir string, paths []string) (map[string]bool, error) {
+	tracked := map[string]bool{}
+	if len(paths) == 0 {
+		return tracked, nil
+	}
+	args := []string{"ls-files", "-z", "--"}
+	for _, p := range paths {
+		args = append(args, ":(literal)"+p) // no pathspec magic in the name
+	}
+	out, err := Run(ctx, dir, DefaultTimeout, args...)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range strings.Split(out, "\x00") {
+		if p != "" {
+			tracked[p] = true
+		}
+	}
+	return tracked, nil
+}

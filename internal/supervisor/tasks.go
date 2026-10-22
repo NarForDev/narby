@@ -30,15 +30,16 @@ type ProjectView struct {
 // only by task.show. WorkspaceMissing is checked when read.
 type TaskView struct {
 	store.Task
-	Workspace        *store.Workspace  `json:"workspace"`
-	WorkspaceMissing bool              `json:"workspace_missing"`
-	Goal             *store.Goal       `json:"goal,omitempty"`
-	Progress         []store.Note      `json:"progress,omitempty"`
-	Running          bool              `json:"running"`            // a turn is running
-	Queued           int               `json:"queued"`             // messages queued; set by task.list
-	Blockers         []int64           `json:"blockers,omitempty"` // dependencies not done; set by task.list and task.show
-	Settings         *TaskSettings     `json:"settings,omitempty"` // set by task.show
-	Source           *store.TaskSource `json:"source,omitempty"`   // set by task.show
+	Workspace        *store.Workspace      `json:"workspace"`
+	WorkspaceMissing bool                  `json:"workspace_missing"`
+	Goal             *store.Goal           `json:"goal,omitempty"`
+	Progress         []store.Note          `json:"progress,omitempty"`
+	Running          bool                  `json:"running"`            // a turn is running
+	Queued           int                   `json:"queued"`             // messages queued; set by task.list
+	Blockers         []int64               `json:"blockers,omitempty"` // dependencies not done; set by task.list and task.show
+	Settings         *TaskSettings         `json:"settings,omitempty"` // set by task.show
+	Source           *store.TaskSource     `json:"source,omitempty"`   // set by task.show
+	Copied           *workspace.CopyResult `json:"copied,omitempty"`   // set by task.start, if the repository copies files
 }
 
 // FoundProject is the repository containing a directory: Root, and the
@@ -520,6 +521,10 @@ func (s *supervisor) startTask(p taskStartParams) (any, error) {
 	} else if src.Kind == "pr" {
 		return nil, badRequest("task %d starts from pull request #%d's head; --base does not apply", task.ID, src.Number)
 	}
+	copyFiles, err := s.prepareCopy(task)
+	if err != nil {
+		return nil, err
+	}
 	setup, err := s.lifecycle(task, config.Setup)
 	if err != nil {
 		return nil, err
@@ -535,10 +540,18 @@ func (s *supervisor) startTask(p taskStartParams) (any, error) {
 	if err := s.recordBase(task, p.Base); err != nil {
 		return nil, err
 	}
+	copied, err := copyFiles(false) // before setup, which may read them
+	if err != nil {
+		return nil, err
+	}
 	if err := setup(); err != nil {
 		return nil, err
 	}
-	return s.taskView(task.ID, false)
+	view, err := s.taskView(task.ID, false)
+	if err == nil {
+		view.Copied = copied
+	}
+	return view, err
 }
 
 func (s *supervisor) finishTask(p idParams) (any, error) {

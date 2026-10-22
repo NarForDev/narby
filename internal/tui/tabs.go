@@ -68,11 +68,14 @@ func (t *tabs) update(a *app, msg tea.Msg) tea.Cmd {
 			return tea.Batch(append(cmds, t.focused().prefill(msg.text))...)
 		}
 		cmds = append(cmds, a.openTab(msg.task))
+		c := t.list[t.active]
+		if i := t.index(msg.task); i >= 0 {
+			c = t.list[i]
+		}
+		if msg.copied != nil {
+			c.add(transcript.Line{Kind: transcript.Plain, Text: "  " + transcript.Clean(msg.copied.Summary())})
+		}
 		if msg.err != nil { // the task exists; its first message was not sent
-			c := t.list[t.active]
-			if i := t.index(msg.task); i >= 0 {
-				c = t.list[i]
-			}
 			c.add(transcript.Line{Kind: transcript.Bad, Text: "✗ " + msg.err.Error()})
 			cmds = append(cmds, c.prefill(msg.text))
 		}

@@ -82,17 +82,20 @@ func (s Script) check(name string) error {
 	return nil
 }
 
-// Digest identifies the scripts and shared environment exactly, so that
-// trusting them is tied to what was reviewed: env can change what a script
-// runs (PATH, for one). It is empty when there are no scripts.
+// Digest identifies the scripts, the shared environment and the files to
+// copy exactly, so that trusting them is tied to what was reviewed: env can
+// change what a script runs (PATH, for one), and a copied file is put where
+// the agent reads it. It is empty when there are no scripts and no files to
+// copy. Without copy, it is what it was before copy existed.
 func (s Shared) Digest() string {
-	if len(s.Scripts) == 0 {
+	if len(s.Scripts) == 0 && len(s.Copy) == 0 {
 		return ""
 	}
 	data, err := json.Marshal(struct {
 		Env     map[string]string `json:"env"`
 		Scripts map[string]Script `json:"scripts"`
-	}{s.Env, s.Scripts}) // map keys are sorted
+		Copy    []string          `json:"copy,omitempty"`
+	}{s.Env, s.Scripts, s.Copy}) // map keys are sorted
 	if err != nil {
 		panic(err) // strings and slices of strings always marshal
 	}

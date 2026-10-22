@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -122,6 +124,20 @@ func TestEmptyTabStartsATaskFromAMessage(t *testing.T) {
 	dir, repo := serve(t), newRepo(t)
 	c := client{version: "test", dir: dir}
 	calls(t, c, [2]any{"project.add", map[string]string{"path": repo}})
+	// The repository copies .env into new worktrees.
+	if err := os.MkdirAll(filepath.Join(repo, ".suki"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{".suki/config.json": `{"version": 1, "copy": [".env"]}`, ".env": "A=1\n"} {
+		if err := os.WriteFile(filepath.Join(repo, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var scripts supervisor.RepoScripts
+	if err := c.call("script.list", map[string]int64{"repo": 1}, &scripts); err != nil {
+		t.Fatal(err)
+	}
+	calls(t, c, [2]any{"script.trust", map[string]any{"repo": 1, "digest": scripts.Digest}})
 	h := start(t, dir, repo)
 	h.until("Type a message to start a task in")
 	h.until("New chat in ")
@@ -156,6 +172,7 @@ func TestEmptyTabStartsATaskFromAMessage(t *testing.T) {
 	h.until("? Start a task in")
 	h.key("enter")
 	h.until("[#2 add a greeting]")
+	h.until("copied 1 file (.env) into the worktree; the agent can read them")
 	h.until("› add a greeting")
 	h.until("suki/2-add-a-greeting")
 

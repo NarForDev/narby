@@ -35,7 +35,7 @@ var slashGroups = []struct {
 		"steer", "stop", "queue", "approvals", "approve", "deny", "snippet", "search", "export", "help", "quit"}},
 	{"Review & ship", []string{"diff", "review", "comment", "check", "run", "commit", "push", "update",
 		"pr", "ci", "todo", "stack"}},
-	{"Setup", []string{"repo", "task", "preset", "personality", "models", "config", "scripts", "workspace",
+	{"Setup", []string{"repo", "task", "preset", "personality", "models", "config", "scripts", "copy", "workspace",
 		"usage", "codex", "claude", "github", "doctor", "status", "supervisor", "roadmap", "version"}},
 }
 

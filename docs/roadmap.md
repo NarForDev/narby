@@ -52,7 +52,7 @@ The machine-readable source is `internal/roadmap/features.json`. Account integra
 | 44 | Setup/run/cleanup scripts | Native | implemented | Named project commands with working directory, environment, approval, and lifecycle rules. |
 | 45 | Concurrent/exclusive execution | Native | planned | Per-workspace execution coordination and named resource locks. |
 | 46 | Local port management | Native | planned | Allocate suggested ports, pass environment values, inspect conflicts, and track owned processes. |
-| 47 | Copy env/config files | Native | planned | Explicit allowlist and preview; preserve permissions and avoid automatically exposing secrets to agents. |
+| 47 | Copy env/config files | Native | implemented | Explicit allowlist and preview; preserve permissions and avoid automatically exposing secrets to agents. |
 | 48 | Tests/builds/lint | Native | planned | Named checks recording output, exit status, duration, and the workspace state tested. |
 | 49 | Shared repository config | Native | implemented | Versioned project configuration, with machine-specific and secret values kept local. |
 | 50 | Monorepo/multi-directory access | Native | planned | Select scoped roots and project commands; validate permissions separately for each root. |

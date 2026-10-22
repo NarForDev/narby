@@ -35,6 +35,9 @@ type Shared struct {
 	Env map[string]string `json:"env,omitempty"`
 	// Scripts are named project commands; see Setup and Cleanup.
 	Scripts map[string]Script `json:"scripts,omitempty"`
+	// Copy lists files to copy from the repository's checkout into each new
+	// worktree, such as .env files git ignores; see CheckCopy.
+	Copy []string `json:"copy,omitempty"`
 }
 
 // Local is the machine's own configuration for one repository.
@@ -75,6 +78,9 @@ func Load(root, localPath string) (Config, error) {
 	}
 	if err = checkEnv(c.Shared.Env); err == nil {
 		err = checkScripts(c.Shared.Scripts)
+	}
+	if err == nil {
+		err = checkCopy(c.Shared.Copy)
 	}
 	if err != nil {
 		return c, fmt.Errorf("%s: %w", filepath.Join(root, Path), err)
