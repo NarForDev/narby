@@ -1,10 +1,12 @@
 package workspace
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/NarForDev/suki/internal/git"
@@ -152,7 +154,118 @@ func TestApplyCopyKeepsWhatTheWorktreeHas(t *testing.T) {
 	if read(".env.local") != "PORT=3000\n" {
 		t.Fatal("not replaced")
 	}
-	if got := (CopyResult{}).Summary(); got != "copied no files: none of the listed files exist" {
+	if got := (CopyResult{}).Summary(); got != "copied no files: the list finds no untracked files to copy in the repository's checkout" {
 		t.Errorf("empty summary %q", got)
+	}
+}
+
+// A forced copy replaces a read-only file and does not write through a hard
+// link; a file that fails is reported and the others are still copied.
+func TestApplyCopyForcedReplacesAndContinues(t *testing.T) {
+	repo := copyRepo(t)
+	plan, err := PlanCopy(ctx, repo, []string{".env", ".env.local", "config/*.local.yml"})
+	must(t, err)
+	worktree := t.TempDir()
+	_, err = ApplyCopy(repo, worktree, plan.Files, false)
+	must(t, err)
+	wtEnv := filepath.Join(worktree, ".env")
+	must(t, os.Chmod(wtEnv, 0o400))
+	outside := filepath.Join(t.TempDir(), "outside")
+	must(t, os.WriteFile(outside, []byte("OUTSIDE\n"), 0o644))
+	must(t, os.Remove(filepath.Join(worktree, "config", "app.local.yml")))
+	must(t, os.Link(outside, filepath.Join(worktree, "config", "app.local.yml")))
+	must(t, os.WriteFile(filepath.Join(repo, ".env"), []byte("TOKEN=new\n"), 0o600))
+	must(t, os.Remove(filepath.Join(repo, ".env.local"))) // gone since the plan
+
+	result, err := ApplyCopy(repo, worktree, plan.Files, true)
+	if err == nil || !strings.Contains(err.Error(), "could not copy 1 file: .env.local (") {
+		t.Fatalf("error %v", err)
+	}
+	if !slices.Equal(result.Copied, []string{".env", "config/app.local.yml"}) || len(result.Failed) != 1 || result.Failed[0].Path != ".env.local" {
+		t.Fatalf("result %+v", result)
+	}
+	if data, _ := os.ReadFile(wtEnv); string(data) != "TOKEN=new\n" {
+		t.Fatalf("read-only .env not replaced: %q", data)
+	}
+	if data, _ := os.ReadFile(outside); string(data) != "OUTSIDE\n" {
+		t.Fatalf("wrote through a hard link: %q", data)
+	}
+	if !strings.HasSuffix(result.Summary(), "could not copy 1 file (.env.local)") {
+		t.Errorf("summary %q", result.Summary())
+	}
+	entries, _ := os.ReadDir(worktree)
+	for _, e := range entries {
+		if strings.Contains(e.Name(), ".suki-") {
+			t.Errorf("left a temporary file: %s", e.Name())
+		}
+	}
+}
+
+// A file that grew past the limit since the plan fails rather than being cut.
+func TestApplyCopyRefusesAFileThatGrew(t *testing.T) {
+	if testing.Short() {
+		t.Skip("writes a 64 MB file")
+	}
+	repo := copyRepo(t)
+	plan, err := PlanCopy(ctx, repo, []string{".env"})
+	must(t, err)
+	must(t, os.WriteFile(filepath.Join(repo, ".env"), make([]byte, MaxCopySize+1), 0o600))
+	worktree := t.TempDir()
+	result, err := ApplyCopy(repo, worktree, plan.Files, false)
+	if err == nil || len(result.Copied) != 0 || !strings.Contains(err.Error(), "larger than") {
+		t.Fatalf("copied a grown file: %+v %v", result, err)
+	}
+	if _, err := os.Stat(filepath.Join(worktree, ".env")); !os.IsNotExist(err) {
+		t.Fatalf("left a partial file: %v", err)
+	}
+}
+
+// A plain path typed in another case finds the file by its real name, so a
+// tracked file is known to be tracked on a case-insensitive file system.
+func TestPlanCopyUsesNamesAsOnDisk(t *testing.T) {
+	repo := copyRepo(t)
+	if _, err := os.Stat(filepath.Join(repo, "CONFIG", "APP.YML")); err != nil {
+		t.Skip("case-sensitive file system")
+	}
+	plan, err := PlanCopy(ctx, repo, []string{"CONFIG/APP.YML", ".ENV"})
+	must(t, err)
+	if !slices.Equal(paths(plan.Files), []string{".env"}) {
+		t.Fatalf("files %v", paths(plan.Files))
+	}
+	if !slices.Equal(plan.Skipped, []CopySkip{{"config/app.yml", "tracked by git, so the worktree has it"}}) {
+		t.Fatalf("skipped %+v", plan.Skipped)
+	}
+}
+
+// Files in a .git directory anywhere, or under a name that may stand for
+// one, are skipped; too many files is an error.
+func TestPlanCopySkipsGitDirsAndLimitsFiles(t *testing.T) {
+	repo := copyRepo(t)
+	for _, name := range []string{"sub/.git/x", "sub/git~9/x", "sub/ok/x"} {
+		must(t, os.MkdirAll(filepath.Join(repo, filepath.Dir(name)), 0o755))
+		must(t, os.WriteFile(filepath.Join(repo, filepath.FromSlash(name)), []byte("x"), 0o644))
+	}
+	plan, err := PlanCopy(ctx, repo, []string{"sub/*/x"})
+	must(t, err)
+	if !slices.Equal(paths(plan.Files), []string{"sub/ok/x"}) {
+		t.Fatalf("files %v", paths(plan.Files))
+	}
+	if !slices.Equal(plan.Skipped, []CopySkip{{"sub/.git/x", "in .git"}, {"sub/git~9/x", "in .git"}}) {
+		t.Fatalf("skipped %+v", plan.Skipped)
+	}
+
+	many := filepath.Join(repo, "many")
+	must(t, os.Mkdir(many, 0o755))
+	for i := range maxCopyFiles + 1 {
+		must(t, os.WriteFile(filepath.Join(many, fmt.Sprintf("f%d", i)), nil, 0o644))
+	}
+	if _, err := PlanCopy(ctx, repo, []string{"many/*"}); err == nil || !strings.Contains(err.Error(), "more than 1000 files") {
+		t.Fatalf("many files: %v", err)
+	}
+	// Up to the limit, paths too long for one command line are checked.
+	must(t, os.Remove(filepath.Join(many, "f0")))
+	plan, err = PlanCopy(ctx, repo, []string{"many/*"})
+	if err != nil || len(plan.Files) != maxCopyFiles {
+		t.Fatalf("1000 files: %d %v", len(plan.Files), err)
 	}
 }

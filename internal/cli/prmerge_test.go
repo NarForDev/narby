@@ -10,7 +10,8 @@ import (
 )
 
 func TestTodoBlocksPRMergeAndMergeNeedsYes(t *testing.T) {
-	activeTask(t)
+	fake := ghtest.Install(t)
+	activeTask(t, fakeGH(fake))
 	task := shownTask(t)
 	gitCmd(t, task.ProjectRoot, "remote", "add", "origin", "https://github.com/acme/widget.git")
 	rev, err := exec.Command("git", "-C", task.ProjectRoot, "rev-parse", task.Workspace.Branch).Output()
@@ -21,7 +22,7 @@ func TestTodoBlocksPRMergeAndMergeNeedsYes(t *testing.T) {
 	pull := map[string]any{"number": 5, "url": "https://github.com/acme/widget/pull/5", "state": "OPEN", "mergeable": "MERGEABLE",
 		"mergeStateStatus": "BLOCKED", "reviewDecision": "REVIEW_REQUIRED", "headRefName": task.Workspace.Branch, "headRefOid": head, "baseRefName": "main",
 		"headRepositoryOwner": map[string]string{"login": "acme"}}
-	fake := ghtest.Install(t, ghtest.SignedIn("octo"), ghtest.JSON(t, []any{pull}, "pr", "list"), ghtest.JSON(t, pull, "pr", "view", "5"),
+	fake.Script(t, ghtest.SignedIn("octo"), ghtest.JSON(t, []any{pull}, "pr", "list"), ghtest.JSON(t, pull, "pr", "view", "5"),
 		ghtest.Response{Args: []string{"pr", "checks"}, Exit: 1, Stderr: "no checks reported on the 'x' branch"},
 		ghtest.Response{Args: []string{"pr", "merge"}})
 

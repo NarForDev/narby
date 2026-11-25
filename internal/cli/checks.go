@@ -129,8 +129,14 @@ func checkRunCommand(version string) *cobra.Command {
 				return err
 			}
 			out := cmd.OutOrStdout()
-			warnIfFork(cmd, version, task)
-			if !asJSON {
+			var t supervisor.TaskView
+			known := callSupervisor(cmd, version, quickTimeout, "task.show", map[string]int64{"id": task}, &t) == nil
+			if known {
+				printForkNotice(cmd.ErrOrStderr(), t.Source)
+			}
+			// Say what runs only if the supervisor will run it: it refuses unknown
+			// names, or a repository without checks, before running any.
+			if !asJSON && known && hasChecks(cmd, version, t.ProjectID, args[1:]) {
 				which := "every check"
 				if len(args) > 1 {
 					which = strings.Join(args[1:], ", ")
@@ -163,6 +169,25 @@ func checkRunCommand(version string) *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Write one JSON result per line")
 	return cmd
+}
+
+// hasChecks reports whether the repository has checks, including every one
+// named.
+func hasChecks(cmd *cobra.Command, version string, repo int64, names []string) bool {
+	var checks []store.Check
+	if callSupervisor(cmd, version, quickTimeout, "check.list", map[string]int64{"repo": repo}, &checks) != nil {
+		return false
+	}
+	have := map[string]bool{}
+	for _, c := range checks {
+		have[c.Name] = true
+	}
+	for _, name := range names {
+		if !have[name] {
+			return false
+		}
+	}
+	return len(checks) > 0
 }
 
 func printRun(w io.Writer, run store.CheckRun) error {

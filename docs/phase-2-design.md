@@ -2,9 +2,12 @@
 
 Implements the foundations of features 8 (repository import), 9 (isolated task
 workspaces), 10 (worktrees and branches), 13 (local backlog), 19 (persistent
-goals) and 64 (task status), CLI only. All six stay `planned` in the catalog:
-their full descriptions (for example backlog priorities, labels, and
-dependencies) are not yet met.
+goals) and 64 (task status), CLI only. Features 9, 10 and 13 have since been
+marked `implemented` (priorities, labels and dependencies came with `suki
+task edit`, provider preferences with `--provider` and `--preset`). Features
+8 (no clone command), 19 (no constraints or next steps, and criteria cannot be
+marked met) and 64 (`task list --json` lacks provider, activity and check
+status) stay `planned`.
 
 ## Decisions
 

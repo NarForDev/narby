@@ -26,6 +26,11 @@ func TestCopyPatterns(t *testing.T) {
 		"config/":     "trailing",
 		".git/config": ".git",
 		".GIT/hooks":  ".git",
+		"sub/.git/x":  ".git",
+		"sub/.Git":    ".git",
+		".git./HEAD":  ".git",
+		"GIT~1/HEAD":  ".git",
+		"a/.git /b":   ".git",
 		"[":           "invalid glob",
 	} {
 		if err := checkCopyPattern(p); err == nil || !strings.Contains(err.Error(), want) {

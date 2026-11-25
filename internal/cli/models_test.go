@@ -35,7 +35,7 @@ func TestModelsAndTaskSettings(t *testing.T) {
 	}{
 		{[]string{"task", "set", "1"}, "nothing to change"},
 		{[]string{"task", "set", "1", "--model", "gpt-9"}, "choose one of: gpt-fake, gpt-fake-mini"},
-		{[]string{"task", "set", "1", "--personality", "friendly"}, "it offers none"},
+		{[]string{"task", "set", "1", "--personality", "friendly"}, `personality profile "friendly" not found`},
 		{[]string{"task", "new", "1", "Other", "--effort", "ultra"}, "choose one of: low, medium, high"},
 	} {
 		if _, _, err := execute(c.args...); err == nil || !strings.Contains(err.Error(), c.want) {

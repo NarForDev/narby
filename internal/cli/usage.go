@@ -70,6 +70,8 @@ func authLabel(provider, auth, plan string) string {
 		}
 	case provider == "claude" && auth == "none":
 		label = "no API key" // a Claude login, bearer token or cloud provider
+	case provider == "ollama" && auth == "local":
+		label = "local Ollama server"
 	default:
 		label = transcript.Clean(auth)
 	}

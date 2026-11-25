@@ -47,7 +47,14 @@ func githubWatchCommands(version string) []*cobra.Command {
 				id, err := repoID(args)
 				return map[string]int64{"repo": id}, err
 			},
-			print: func(w io.Writer, _ any) error { _, err := fmt.Fprintln(w, "Stopped polling"); return err },
+			print: func(w io.Writer, r any) error {
+				if watched, _ := (*r.(*map[string]any))["watched"].(bool); !watched {
+					_, err := fmt.Fprintln(w, "The repository was not being polled.")
+					return err
+				}
+				_, err := fmt.Fprintln(w, "Stopped polling")
+				return err
+			},
 		}.build(version),
 		command{
 			use: "watches", short: "List polled repositories and how polling is going", args: cobra.NoArgs, timeout: quickTimeout,

@@ -183,7 +183,7 @@ func TestPersonalityProfilesReachCodex(t *testing.T) {
 	}
 
 	// Removed, the profile no longer reaches Codex, which has no
-	// personalities of its own: the turn fails rather than ignoring it.
+	// personalities of its own: the turn is refused rather than ignoring it.
 	must(t, call(t, dir, "personality.remove", personalityParams{Name: "terse"}, nil))
 	turns := func() (n int) {
 		for _, l := range codextest.ReadLog(t, log) {
@@ -194,9 +194,10 @@ func TestPersonalityProfilesReachCodex(t *testing.T) {
 		return n
 	}
 	before := turns()
-	must(t, call(t, dir, "turn.start", turnStartParams{Task: id, Text: "hello"}, nil))
-	if out := latestTurn(t, dir, id); !strings.Contains(out, "turn.completed") {
-		t.Fatalf("turn: %s", out)
+	missing := `personality profile "terse" not found`
+	if err := call(t, dir, "turn.start", turnStartParams{Task: id, Text: "hello"}, nil); errCode(err) != "not_found" ||
+		!strings.Contains(err.Error(), missing) {
+		t.Fatalf("turn with a removed profile: %v", err)
 	}
 	if turns() != before {
 		t.Fatal("a turn started with a personality that is no longer a profile")
@@ -204,7 +205,8 @@ func TestPersonalityProfilesReachCodex(t *testing.T) {
 	if err := call(t, dir, "personality.show", personalityParams{Name: "terse"}, nil); errCode(err) != "not_found" {
 		t.Fatalf("show removed: %v", err)
 	}
-	if err := call(t, dir, "task.settings.set", settingsSetParams{Task: id, Personality: &terse}, nil); errCode(err) != "bad_request" {
+	if err := call(t, dir, "task.settings.set", settingsSetParams{Task: id, Personality: &terse}, nil); errCode(err) != "not_found" ||
+		!strings.Contains(err.Error(), missing) || strings.Contains(err.Error(), "does not offer") {
 		t.Fatalf("set a removed profile: %v", err)
 	}
 }

@@ -2,7 +2,9 @@ package supervisor
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/NarForDev/suki/internal/ipc"
 	"github.com/NarForDev/suki/internal/store"
@@ -68,7 +70,7 @@ func (s *supervisor) runCopy(p copyRunParams) (any, error) {
 	defer s.track()()
 	result, err := copyFiles(p.Force)
 	if err != nil {
-		return nil, err
+		return nil, copyFailed(result, err, fmt.Sprintf("fix it and run `suki copy %d` again", task.ID))
 	}
 	if result == nil {
 		return nil, ipc.Errorf("conflict", "repo %d copies no files; list them under \"copy\" in .suki/config.json", task.ProjectID)
@@ -80,8 +82,9 @@ func (s *supervisor) runCopy(p copyRunParams) (any, error) {
 // files to copy can be copied: the configuration is valid and trusted, as
 // the list arrives with the repository and copied files are put where the
 // agent reads them. The returned function copies them into the task's
-// worktree; it returns nil if the repository copies nothing. The caller
-// holds the task.
+// worktree; it returns nil if the repository copies nothing, and with an
+// error, what it copied before failing, if anything. The caller holds the
+// task.
 func (s *supervisor) prepareCopy(task store.Task) (func(force bool) (*workspace.CopyResult, error), error) {
 	c, err := s.repoConfig(task.ProjectID, task.ProjectRoot)
 	if err != nil {
@@ -99,12 +102,34 @@ func (s *supervisor) prepareCopy(task store.Task) (func(force bool) (*workspace.
 			return nil, err
 		}
 		plan, err := workspace.PlanCopy(s.ops, task.ProjectRoot, c.Shared.Copy)
-		if err == nil {
-			var result workspace.CopyResult
-			if result, err = workspace.ApplyCopy(task.ProjectRoot, w.Path, plan.Files, force); err == nil {
-				return &result, nil
-			}
+		if err != nil {
+			return nil, err
 		}
-		return nil, ipc.Errorf("copy_failed", "%v; the worktree is ready; fix it and run `suki copy %d`", err, task.ID)
+		result, err := workspace.ApplyCopy(task.ProjectRoot, w.Path, plan.Files, force)
+		return &result, err
 	}, nil
+}
+
+// copyFailed is the error for a copy that failed: what was copied anyway,
+// what was not and why, then what to do next.
+func copyFailed(result *workspace.CopyResult, err error, next string) error {
+	var ipcErr *ipc.Error
+	if errors.As(err, &ipcErr) {
+		return err
+	}
+	msg := err.Error()
+	if result != nil && len(result.Copied) > 0 {
+		msg = fmt.Sprintf("copied %s; %s", strings.Join(result.Copied, ", "), msg)
+	}
+	return ipc.Errorf("copy_failed", "%s; %s", msg, next)
+}
+
+// copyPatterns is the repository's copy list, or none if its configuration
+// cannot be read: copies then block removal like other ignored files.
+func (s *supervisor) copyPatterns(task store.Task) []string {
+	c, err := s.repoConfig(task.ProjectID, task.ProjectRoot)
+	if err != nil {
+		return nil
+	}
+	return c.Shared.Copy
 }

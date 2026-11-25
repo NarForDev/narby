@@ -18,6 +18,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/NarForDev/suki/internal/codex/codextest"
+	"github.com/NarForDev/suki/internal/ipc"
 	"github.com/NarForDev/suki/internal/store"
 	"github.com/NarForDev/suki/internal/supervisor"
 	"github.com/NarForDev/suki/internal/transcript"
@@ -42,7 +43,9 @@ func serve(t *testing.T) string {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- supervisor.Run(ctx, supervisor.Config{Dir: dir, Version: "test", Codex: codextest.Command(t, codextest.Options{})})
+		// No real Claude Code, Ollama or gh: only the fake Codex answers.
+		done <- supervisor.Run(ctx, supervisor.Config{Dir: dir, Version: "test", Codex: codextest.Command(t, codextest.Options{}),
+			Claude: []string{"suki-no-such-claude"}, Ollama: "http://127.0.0.1:1", GH: "suki-no-such-gh"})
 	}()
 	t.Cleanup(func() { cancel(); <-done; os.RemoveAll(dir) })
 	conn, err := supervisor.Connect(ctx, dir, "test", func() error { return nil })
@@ -311,6 +314,14 @@ func TestSplitArgsAndWithTask(t *testing.T) {
 		{[]string{"chat", "fork", "--at", "9"}, []string{"chat", "fork", "7", "--at", "9"}},
 		{[]string{"copy", "--force"}, []string{"copy", "7", "--force"}},
 		{[]string{"copy", "preview", "1"}, []string{"copy", "preview", "1"}}, // takes a repository
+		{[]string{"review", "agent"}, []string{"review", "agent", "7"}},
+		{[]string{"pr", "merge", "--squash"}, []string{"pr", "merge", "7", "--squash"}},
+		{[]string{"todo", "done", "3"}, []string{"todo", "done", "3"}},            // a todo id: give the task too
+		{[]string{"plan", "approve", "3"}, []string{"plan", "approve", "7", "3"}}, // a plan id
+		{[]string{"plan", "approve", "2", "3"}, []string{"plan", "approve", "2", "3"}},
+		{[]string{"steer", "42"}, []string{"steer", "7", "42"}}, // a message
+		{[]string{"steer", "2", "42"}, []string{"steer", "2", "42"}},
+		{[]string{"task", "note", "3 files left"}, []string{"task", "note", "7", "3 files left"}},
 	} {
 		if got := withTask(c.in, 7); !slices.Equal(got, c.want) {
 			t.Errorf("withTask(%q) = %q, want %q", c.in, got, c.want)
@@ -545,4 +556,304 @@ func TestSwitchProvider(t *testing.T) {
 	h.key("ctrl+t")
 	h.typeLine("/switch claude")
 	h.until("✗ open a task's tab to switch its provider")
+}
+
+func TestChatShowsLiveSteps(t *testing.T) {
+	a := newApp(Options{Version: "test", StateDir: t.TempDir()})
+	c := newChat(1)
+	ev := func(typ string, data any) {
+		raw, _ := json.Marshal(data)
+		c.event(store.Event{TaskID: 1, Type: typ, At: time.Now(), Data: raw})
+	}
+	view := func() string { return ansi.Strip(c.view(a, 100, 40)) }
+
+	ev("turn.started", map[string]string{"prompt": "go", "provider": "codex"})
+	if v := view(); !strings.Contains(v, "working · ") {
+		t.Fatalf("no activity line:\n%s", v)
+	}
+	ev("reasoning.delta", map[string]string{"text": "Reading the handler\nPlann"})
+	if v := view(); !strings.Contains(v, "· Plann") || strings.Contains(v, "Reading the handler") || !strings.Contains(v, "thinking · ") {
+		t.Fatalf("live thinking is not its latest line:\n%s", v)
+	}
+	ev("reasoning", map[string]string{"text": "Reading the handler\nPlanning"})
+	ev("command.started", map[string]string{"command": "go test"})
+	ev("output.delta", map[string]string{"text": "1\n2\n3\n4\n5\n6\n7\n"})
+	v := view()
+	if !strings.Contains(v, "· Reading the handler  (Ctrl+R)") || strings.Contains(v, "Planning") {
+		t.Fatalf("finished reasoning is not one line:\n%s", v)
+	}
+	if !strings.Contains(v, "│ … +2 lines") || !strings.Contains(v, "│ 3") || !strings.Contains(v, "│ 7") ||
+		strings.Contains(v, "│ 1") || strings.Contains(v, "│ 2") || !strings.Contains(v, "running a command · ") {
+		t.Fatalf("live output:\n%s", v)
+	}
+	ev("command", map[string]any{"command": "go test", "status": "completed", "exit_code": 0, "output": "7\n"})
+	if v := view(); strings.Contains(v, "running a command") || strings.Contains(v, "+2 lines") {
+		t.Fatalf("command still live:\n%s", v)
+	}
+	ev("turn.completed", map[string]string{"state": "completed"})
+	if v := view(); strings.Contains(v, "working · ") || !strings.Contains(v, "✓ turn completed") {
+		t.Fatalf("turn still shown running:\n%s", v)
+	}
+}
+
+func TestReasoningCollapsesUntilCtrlR(t *testing.T) {
+	a := newApp(Options{Version: "test", StateDir: t.TempDir()})
+	c := newChat(1)
+	raw, _ := json.Marshal(map[string]string{"text": "First thought\nSecond thought"})
+	c.event(store.Event{TaskID: 1, Seq: 1, Type: "reasoning", At: time.Now(), Data: raw})
+	view := func() string { return ansi.Strip(c.view(a, 100, 40)) }
+	ctrlR := tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl}
+
+	if v := view(); !strings.Contains(v, "· First thought  (Ctrl+R)") || strings.Contains(v, "Second thought") {
+		t.Fatalf("collapsed:\n%s", v)
+	}
+	c.key(a, ctrlR)
+	if v := view(); !strings.Contains(v, "Second thought") || strings.Contains(v, "(Ctrl+R)") {
+		t.Fatalf("expanded:\n%s", v)
+	}
+	c.key(a, ctrlR)
+	if v := view(); strings.Contains(v, "Second thought") {
+		t.Fatalf("collapsed again:\n%s", v)
+	}
+}
+
+// liveChat is a chat fed events directly, without a supervisor.
+func liveChat(t *testing.T, id int64) (*app, *chat, func(typ string, data any)) {
+	a := newApp(Options{Version: "test", StateDir: t.TempDir()})
+	c := newChat(id)
+	return a, c, func(typ string, data any) {
+		raw, _ := json.Marshal(data)
+		c.event(store.Event{TaskID: id, Type: typ, At: time.Now(), Data: raw})
+	}
+}
+
+func press(r rune) tea.KeyPressMsg { return tea.KeyPressMsg{Code: r, Text: string(r)} }
+
+// An approval that arrives while the user types does not take their keys:
+// "y" stays text until the input is emptied and Tab moves to the approval.
+func TestApprovalWaitsWhileTyping(t *testing.T) {
+	a, c, ev := liveChat(t, 1)
+	view := func() string { return ansi.Strip(c.view(a, 100, 40)) }
+	ev("turn.started", map[string]string{"prompt": "go", "provider": "codex"})
+	c.key(a, press('h'))
+	ev("approval", map[string]any{"approval_id": 4, "kind": "command", "detail": "rm -rf build"})
+	c.key(a, press('y'))
+	if c.input.Value() != "hy" || c.asking || c.approval == nil {
+		t.Fatalf("input %q, asking %v, approval %v", c.input.Value(), c.asking, c.approval)
+	}
+	if v := view(); !strings.Contains(v, "empty the input, then Tab to answer") {
+		t.Fatalf("no hint:\n%s", v)
+	}
+	c.input.SetValue("")
+	if v := view(); !strings.Contains(v, "Tab to answer") {
+		t.Fatalf("no hint once empty:\n%s", v)
+	}
+	c.key(a, tea.KeyPressMsg{Code: tea.KeyTab})
+	if !c.asking || !strings.Contains(view(), "y accept · n decline") {
+		t.Fatalf("Tab did not move to the approval:\n%s", view())
+	}
+	if cmd := c.key(a, press('y')); cmd == nil || c.asking || c.input.Value() != "" {
+		t.Fatalf("y did not answer: cmd %v, asking %v, input %q", cmd != nil, c.asking, c.input.Value())
+	}
+
+	// With nothing typed, the approval has the keys at once.
+	_, c, ev = liveChat(t, 1)
+	ev("approval", map[string]any{"approval_id": 5, "kind": "command", "detail": "ls"})
+	if !c.asking {
+		t.Fatal("an approval with an empty input does not have the keys")
+	}
+}
+
+// Command output is kept bounded: carriage returns rewrite their line, a line
+// without newlines is cut to the last liveBytes, and lines shown are cut to
+// the width.
+func TestLiveOutputIsBounded(t *testing.T) {
+	a, c, ev := liveChat(t, 1)
+	ev("turn.started", map[string]string{"prompt": "go", "provider": "codex"})
+	ev("command.started", map[string]string{"item_id": "a", "command": "make"})
+	ev("output.delta", map[string]string{"item_id": "a", "text": "building\n"})
+	for i := range 2000 {
+		ev("output.delta", map[string]string{"item_id": "a", "text": fmt.Sprintf("\r%3d%%", i%100)})
+	}
+	o := c.outputOf("a")
+	if strings.Contains(o.text, "\r") || o.text != "building\n 99%" || o.lines != 1 {
+		t.Fatalf("progress output: %q, %d lines", o.text, o.lines)
+	}
+	for range 2000 {
+		ev("output.delta", map[string]string{"item_id": "a", "text": strings.Repeat("x", 100)})
+	}
+	if len(o.text) > liveBytes+len("…") {
+		t.Fatalf("output kept %d bytes", len(o.text))
+	}
+	v := ansi.Strip(c.view(a, 60, 40))
+	for _, l := range strings.Split(v, "\n") {
+		if ansi.StringWidth(l) > 60 {
+			t.Fatalf("line wider than 60: %q", l)
+		}
+	}
+	if !strings.Contains(v, "  │ …xxx") {
+		t.Fatalf("cut line:\n%s", v)
+	}
+
+	// A line ending split between \r and \n is one line ending.
+	ev("output.delta", map[string]string{"item_id": "a", "text": "\nok\r"})
+	ev("output.delta", map[string]string{"item_id": "a", "text": "\nnext"})
+	if !strings.HasSuffix(o.text, "\nok\nnext") {
+		t.Fatalf("split CRLF: %q", o.text)
+	}
+}
+
+// An escape sequence split between chunks is removed whole, not shown in part.
+func TestSplitEscapeSequences(t *testing.T) {
+	_, c, ev := liveChat(t, 1)
+	ev("turn.started", map[string]string{"prompt": "go", "provider": "codex"})
+	ev("command.started", map[string]string{"item_id": "a", "command": "go test"})
+	ev("output.delta", map[string]string{"item_id": "a", "text": "ok \x1b[3"})
+	ev("output.delta", map[string]string{"item_id": "a", "text": "2mPASS\x1b]0;ti"})
+	ev("output.delta", map[string]string{"item_id": "a", "text": "tle\x07\n"})
+	ev("reasoning.delta", map[string]string{"text": "think \x1b"})
+	ev("reasoning.delta", map[string]string{"text": "[1mhard"})
+	ev("delta", map[string]string{"text": "reply \x1b[0"})
+	ev("delta", map[string]string{"text": ";1mdone"})
+	if o := c.outputOf("a"); o.text != "ok PASS\n" {
+		t.Fatalf("output: %q", o.text)
+	}
+	if c.thinking != "think hard" || c.live != "reply done" {
+		t.Fatalf("thinking %q, reply %q", c.thinking, c.live)
+	}
+}
+
+// Commands running at once keep their own output: one ending leaves the
+// other's.
+func TestParallelCommandsKeepTheirOutput(t *testing.T) {
+	a, c, ev := liveChat(t, 1)
+	ev("turn.started", map[string]string{"prompt": "go", "provider": "codex"})
+	ev("command.started", map[string]string{"item_id": "a", "command": "make a"})
+	ev("command.started", map[string]string{"item_id": "b", "command": "make b"})
+	ev("output.delta", map[string]string{"item_id": "a", "text": "from a\n"})
+	ev("output.delta", map[string]string{"item_id": "b", "text": "from b\n"})
+	ev("command", map[string]any{"item_id": "a", "command": "make a", "status": "completed", "exit_code": 0})
+	v := ansi.Strip(c.view(a, 100, 40))
+	if !strings.Contains(v, "│ from b") || strings.Contains(v, "│ from a") || !strings.Contains(v, "running a command · ") {
+		t.Fatalf("after a ended:\n%s", v)
+	}
+}
+
+// The live reasoning line marks the earlier lines it hides, and a narrow
+// width never overflows.
+func TestLiveReasoningMarksHiddenLines(t *testing.T) {
+	a, c, ev := liveChat(t, 1)
+	ev("turn.started", map[string]string{"prompt": "go", "provider": "codex"})
+	ev("reasoning.delta", map[string]string{"text": "first\nsecond"})
+	if v := ansi.Strip(c.view(a, 100, 40)); !strings.Contains(v, "· second  (Ctrl+R)") || strings.Contains(v, "first") {
+		t.Fatalf("live reasoning:\n%s", v)
+	}
+	for width := 1; width <= 14; width++ {
+		if got := oneLine("· a long line of reasoning", true, width); ansi.StringWidth(got) > width {
+			t.Errorf("oneLine at width %d: %q", width, got)
+		}
+	}
+}
+
+// A follow that ends while the chat still shows a running turn re-syncs: a
+// clean end means no turn runs; after an error the next refresh follows again.
+func TestFollowEndResyncsTheTurn(t *testing.T) {
+	a, c, ev := liveChat(t, 1)
+	ev("turn.started", map[string]string{"prompt": "go", "provider": "codex"})
+	ev("reasoning.delta", map[string]string{"text": "partial"})
+	c.following, c.gen = true, 7
+
+	c.update(a, followDoneMsg{gen: 7, err: &ipc.Error{Code: "lagged"}})
+	if c.thinking != "" || !c.following {
+		t.Fatalf("lagged: thinking %q, following %v", c.thinking, c.following)
+	}
+	c.stop()
+
+	c.following, c.gen = true, 8
+	c.update(a, followDoneMsg{gen: 8, err: errors.New("connection reset")})
+	if !c.running || c.following {
+		t.Fatalf("after an error: running %v, following %v", c.running, c.following)
+	}
+	a.tasks = []supervisor.TaskView{{Task: store.Task{ID: 1}}} // the task no longer runs
+	if cmd := c.update(a, refreshMsg{}); cmd == nil || !c.following {
+		t.Fatal("the refresh did not follow again")
+	}
+	c.stop()
+
+	c.update(a, followDoneMsg{gen: c.gen, err: nil})
+	if c.running {
+		t.Fatal("a clean end left the turn running")
+	}
+}
+
+// Only Codex can be steered: for other agents Enter queues, and the hints say so.
+func TestEnterQueuesForAgentsThatCannotSteer(t *testing.T) {
+	for provider, want := range map[string]string{"codex": "Enter steer · Tab queue · Esc stop", "claude": "Enter queue · Esc stop", "ollama": "Enter queue · Esc stop"} {
+		a, c, ev := liveChat(t, 1)
+		ev("turn.started", map[string]string{"prompt": "go", "provider": provider})
+		if c.steers() != (provider == "codex") {
+			t.Errorf("%s: steers %v", provider, c.steers())
+		}
+		if v := ansi.Strip(c.view(a, 100, 40)); !strings.Contains(v, want) {
+			t.Errorf("%s: hints do not say %q:\n%s", provider, want, v)
+		}
+	}
+}
+
+// Esc cancels a running "/" command only in the tab it was typed in.
+func TestEscCancelsOnlyThisTabsCommand(t *testing.T) {
+	a := newApp(Options{Version: "test", StateDir: t.TempDir(), Exec: func(context.Context, []string, io.Writer) error { return nil }})
+	a.tabs.list = append(a.tabs.list, newChat(2))
+	first, second := a.tabs.list[0], a.tabs.list[1]
+	if a.command("/repo list", 0) == nil {
+		t.Fatal("the command did not run")
+	}
+	a.tabs.active = 1
+	second.key(a, tea.KeyPressMsg{Code: tea.KeyEscape})
+	if a.cmdCancel == nil || slices.ContainsFunc(second.lines, func(l transcript.Line) bool { return l.Text == "■ cancelled" }) {
+		t.Fatal("Esc in another tab cancelled the command")
+	}
+	a.tabs.active = 0
+	first.key(a, tea.KeyPressMsg{Code: tea.KeyEscape})
+	if a.cmdCancel != nil || first.lines[len(first.lines)-1].Text != "■ cancelled" {
+		t.Fatalf("Esc in its tab did not cancel it: %v", first.lines)
+	}
+}
+
+// A command reading standard input ("-") is refused: commands here get none.
+func TestStdinCommandsAreRefused(t *testing.T) {
+	ran := false
+	a := newApp(Options{Version: "test", StateDir: t.TempDir(), Exec: func(context.Context, []string, io.Writer) error { ran = true; return nil }})
+	if cmd := a.command("/pr reply 12 -", 7); cmd != nil || ran {
+		t.Fatal("ran a command that reads standard input")
+	}
+	if l := a.tabs.focused().lines; !strings.Contains(l[len(l)-1].Text, "run suki pr reply 7 12 - in a terminal") {
+		t.Fatalf("refusal: %v", l)
+	}
+	if readsStdin([]string{"check", "add", "1", "t", "--", "cat", "-"}) {
+		t.Fatal("a - after -- is the check's own argument")
+	}
+}
+
+// After "/task archive" succeeds, the archived task's tab closes: the task is
+// no longer listed, so its tab would be blank.
+func TestArchiveClosesTheTab(t *testing.T) {
+	dir, repo := serve(t), newRepo(t)
+	c := twoTasks(t, dir, repo)
+	h := start(t, dir, repo)
+	h.until("Docs · idle")
+	h.typeLine("/chat 1")
+	h.until("[#1 Fix]")
+	calls(t, c, [2]any{"task.archive", map[string]int64{"id": 1}}) // what the CLI command does
+	h.typeLine("/task archive")
+	h.until("Task 1 archived; its tab closed.")
+	if v := h.view(); strings.Contains(v, "#1 Fix") || !strings.Contains(v, "Docs · idle") {
+		t.Fatalf("the tab stayed:\n%s", v)
+	}
+}
+
+func TestErrorsAreCleaned(t *testing.T) {
+	if got := errLine(errors.New("bad \x1b[31mred\x1b[0m")).Text; got != "✗ bad red" {
+		t.Fatalf("errLine: %q", got)
+	}
 }

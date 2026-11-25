@@ -33,7 +33,7 @@ func commentCommand(version string) *cobra.Command {
 			timeout: gitTimeout, method: "comment.add", result: func() any { return &supervisor.CommentView{} },
 			flags: func(cmd *cobra.Command) {
 				add = cmd
-				cmd.Flags().StringVar(&file, "file", "", "The file, relative to the worktree, as `suki diff` shows it")
+				cmd.Flags().StringVar(&file, "file", "", "The `path` of the file, relative to the worktree, as suki diff shows it")
 				cmd.Flags().StringVar(&lines, "line", "", "The line, or lines as `start-end`, counted from 1")
 				cmd.Flags().StringVar(&rev, "rev", "", "Where the lines are from: a commit, or base (default: the worktree)")
 				cmd.MarkFlagRequired("file")

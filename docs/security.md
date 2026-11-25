@@ -1,10 +1,12 @@
 # Security and provider access
 
-## Current scaffold
+## Current implementation
 
-No credential storage or public control endpoint is implemented. The only
-provider process is `codex app-server`, started for `suki codex` commands and for
-each agent turn inside a process tree the supervisor kills on exit. A turn runs
+No credential storage or public control endpoint is implemented. Provider
+processes are `codex app-server` (for `suki codex` commands and Codex turns)
+and `claude -p` (for Claude Code turns), each started inside a process tree the
+supervisor kills on exit; Ollama turns are HTTP requests to the Ollama server,
+with Suki running the tools. A Codex turn runs
 in the task's worktree with Codex's `workspace-write` sandbox and network access
 off; Suki never requests full access or the `never` approval policy. Codex asks
 before leaving the sandbox, and nothing runs until the user approves; requests
@@ -27,7 +29,9 @@ text, which on Windows could pass through cmd.exe. Transcripts and command outpu
 are stored locally in the database and may contain secrets that commands
 printed. `suki export` replaces secret-shaped values (named API keys, tokens and
 passwords, bearer tokens, private keys, URL credentials, known token formats)
-with `[redacted]` (on Unix, `-o` files are readable only by the user); it cannot recognise
+with `[redacted]`, matching names without regard to case and covering `name:
+value` pairs, HTTP headers, names containing PASS or PWD, and `--token` or
+`--password` arguments (on Unix, `-o` files are readable only by the user); it cannot recognise
 every secret, and other private content is kept. Agent text is stripped of terminal escape sequences before display. Codex runs the sign-in and keeps the credentials; Suki receives
 only the account type, plan and email, and never reads `~/.codex`. An OpenAI API
 key given to `suki codex login --with-api-key` is read from stdin, sent over the
@@ -37,7 +41,17 @@ it is scrubbed. For Claude Code, Suki reports only whether `ANTHROPIC_API_KEY`
 and the variables that outrank it are set in the supervisor's environment, never
 a value, length or prefix. A browser is
 opened only for an `https` sign-in URL, without a shell. The supervisor serves a socket whose
-access comes from its per-user state directory. The only commands it runs are
+access comes from its per-user state directory. Suki refuses a state
+directory that anyone but the user (and SYSTEM and Administrators on Windows)
+owns or can write to; read-only grants, such as Codex's sandbox group on
+`%LOCALAPPDATA%`, are allowed. A directory Suki creates, or finds empty, gets a
+protected DACL for the user, SYSTEM and Administrators when its inherited
+access would fail that check. Clients check the directory before connecting,
+and the socket file is limited to the user. On Unix the directory must be
+owned by the user, not group- or other-writable, and not a symbolic link. That keeps other users out, not the user's own agents: Codex
+and Claude Code turns can usually read the state directory, including other
+tasks' transcripts in the database and their worktrees, because their
+sandboxes allow broad reads. Ollama's tools cannot leave the task's worktree. The only commands it runs are
 git operations the user requests explicitly: it creates branches and worktrees
 under its state directory and removes clean worktrees; it never deletes branches
 or modifies the main checkout. `suki commit`, `push` and `update` change only the
@@ -60,10 +74,26 @@ and review comments to one agent turn, cleaned, bounded and between random
 untrusted markers, and posts nothing.
 Merge-blocking todos bind only Suki's merge, not GitHub. `suki github watch`
 polling only reads, records no comment bodies, keeps only logins that look like
-GitHub logins, and waits out the rate limit. Repository git hooks run during these operations,
-exactly as they would for plain git, with the user's privileges. Checks are
+GitHub logins, and waits out the rate limit. The user's own `.git/hooks` run
+during these operations exactly as they would for plain git, with the user's
+privileges. A hooks directory that resolves inside a task's worktree (a
+relative `core.hooksPath` such as `.husky/_` or `.githooks`) is content the
+agent can write, so when a file directly in it (for husky's `.husky/_`, also
+in `.husky`) differs from the repository checkout's, `suki commit`, `push`,
+`update` and `stack restack` refuse (`hooks_changed`), and `git worktree add`
+for a new task runs with hooks from a relative `core.hooksPath` disabled. This
+covers the hook scripts only: an unchanged hook that runs linters, tests or
+package scripts still runs code the agent may have written, and an agent that
+sets an absolute `core.hooksPath` is not detected. Checks are
 commands the user adds with `suki check add` and runs with `suki check run`;
 they run with the user's privileges, without a shell, outside Codex's sandbox.
+On Windows, a check, script or approved Ollama command that resolves to a
+`.bat` or `.cmd` file runs through cmd.exe, which would interpret some
+characters, so an argument containing `"&|<>^%!` or a newline is refused.
+Files a repository lists under `copy` are copied only after `suki scripts
+trust`, never through a path with `.git` in any segment (names Windows opens
+as `.git`, such as `GIT~1` or `.git.`, included), and never over a file git
+tracks.
 A repository script's directory must lead, through `os.Root`, to a directory
 inside the task's worktree, and the script runs in its resolved real path. On
 Windows that directory is held open without delete sharing while the script
@@ -82,7 +112,7 @@ too: any existing part of a path that is the same file as the worktree's
 like `GIT~1`, is refused and left out of listings, and on Windows so is any
 name ending in a dot or space (`.git.` opens `.git`). A file is replaced only with the
 hash of the whole content the model last read; files shown only in part
-cannot be replaced.
+cannot be replaced, and `write_file` never writes through a hard link.
 Writes need no approval, like Codex's `workspace-write`, and are shown as file
 changes. Every command needs the user's approval and then runs with the user's
 privileges, without a shell and with a timeout. Suki talks only to the Ollama
@@ -115,7 +145,9 @@ or made visible. `doctor`
 resolves PATH entries and queries only an already running local supervisor; its
 `--export` zip redacts secret-shaped text and the home directory but cannot
 recognise every secret. Do not treat an installed executable as trusted or
-authenticated. The TUI currently renders only the embedded catalog and fixed status.
+authenticated. The TUI is a client like the CLI: it shows supervisor state,
+sends the same supervisor requests, and runs `/` commands through the CLI's
+own command tree.
 
 ## Required boundaries for later milestones
 

@@ -96,14 +96,14 @@ func (h *home) update(a *app, msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case foundMsg:
 		if msg.err != nil {
-			h.note = transcript.Line{Kind: transcript.Bad, Text: "✗ " + msg.err.Error()}
+			h.note = errLine(msg.err)
 		}
 		h.place(a)
 	case refreshMsg:
 		h.place(a)
 	case openMsg:
 		if msg.err != nil {
-			h.note = transcript.Line{Kind: transcript.Bad, Text: "✗ " + msg.err.Error()}
+			h.note = errLine(msg.err)
 			return a.c.refresh
 		}
 		return tea.Batch(a.c.refresh, a.openTab(msg.task))
@@ -223,7 +223,7 @@ func (a *app) newTask(args []string, out func(transcript.Line)) tea.Cmd {
 	}
 	params, err := newTaskParams(args)
 	if err != nil {
-		out(transcript.Line{Kind: transcript.Bad, Text: "✗ " + err.Error()})
+		out(errLine(err))
 		return nil
 	}
 	params["project"] = a.project()
@@ -342,7 +342,7 @@ func (h *home) view(a *app, width, height int) string {
 			cursor = "▸ "
 		}
 		if t == nil {
-			fmt.Fprintf(&b, "%s+   New task in %s\n", cursor, a.found.Project.Name)
+			fmt.Fprintf(&b, "%s+   New task in %s\n", cursor, transcript.Clean(a.found.Project.Name))
 			continue
 		}
 		state := t.State
@@ -360,7 +360,7 @@ func (h *home) view(a *app, width, height int) string {
 		}
 		title := transcript.Clean(t.Title)
 		title += strings.Repeat(" ", titleWidth-lipgloss.Width(title))
-		line := fmt.Sprintf("%s#%-3d %s  %s  %s", cursor, t.ID, title, faint.Render(t.ProjectName), state)
+		line := fmt.Sprintf("%s#%-3d %s  %s  %s", cursor, t.ID, title, faint.Render(transcript.Clean(t.ProjectName)), state)
 		if d := a.details(*t, now); d != "" {
 			line += faint.Render(" · ") + d
 		}
@@ -378,7 +378,7 @@ func (h *home) view(a *app, width, height int) string {
 		fmt.Fprintf(&b, "%s is not registered. %s\n", transcript.Clean(a.found.Root), bold.Render("r registers it"))
 	}
 	if a.err != nil {
-		b.WriteString(red.Render("✗ "+a.err.Error()) + "\n")
+		b.WriteString(red.Render(errLine(a.err).Text) + "\n")
 	}
 	if h.note.Text != "" {
 		b.WriteString(render([]transcript.Line{h.note}, width-4, lipgloss.NewStyle()) + "\n")

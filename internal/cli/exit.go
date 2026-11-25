@@ -32,7 +32,7 @@ func ExitCode(err error) int {
 		switch ipcErr.Code {
 		case "bad_request":
 			return ExitUsage
-		case "conflict", "dirty", "ignored_files", "busy":
+		case "conflict", "dirty", "ignored_files", "busy", "untrusted", "hooks_changed":
 			return ExitConflict
 		case "not_found":
 			return ExitNotFound
@@ -66,6 +66,24 @@ func markUsageErrors(c *cobra.Command) {
 	}
 	if args := c.Args; args != nil {
 		c.Args = func(cmd *cobra.Command, a []string) error { return usage(args(cmd, a)) }
+	}
+	// Cobra checks required flags and flag groups after PreRunE, returning
+	// plain errors; checking them here first makes them usage errors.
+	preRunE, preRun := c.PreRunE, c.PreRun
+	c.PreRunE = func(cmd *cobra.Command, a []string) error {
+		if err := cmd.ValidateRequiredFlags(); err != nil {
+			return usage(err)
+		}
+		if err := cmd.ValidateFlagGroups(); err != nil {
+			return usage(err)
+		}
+		if preRunE != nil {
+			return preRunE(cmd, a)
+		}
+		if preRun != nil {
+			preRun(cmd, a)
+		}
+		return nil
 	}
 	for _, sub := range c.Commands() {
 		markUsageErrors(sub)

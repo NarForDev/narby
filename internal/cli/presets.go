@@ -31,10 +31,10 @@ func presetCommand(version string) *cobra.Command {
 			use: "add <name>", short: "Save a preset", args: cobra.ExactArgs(1),
 			timeout: quickTimeout, method: "preset.add", result: newPreset,
 			flags: func(cmd *cobra.Command) {
-				cmd.Flags().StringVar(&add.Provider, "provider", "", "The agent: codex or claude (required)")
+				cmd.Flags().StringVar(&add.Provider, "provider", "", "The agent: codex, claude or ollama (required)")
 				cmd.Flags().StringVar(&add.Model, "model", "", "Model; the provider's default if unset")
 				cmd.Flags().StringVar(&add.Effort, "effort", "", "Reasoning effort; the model's default if unset")
-				cmd.Flags().StringVar(&add.Personality, "personality", "", "Personality; the default if unset")
+				cmd.Flags().StringVar(&add.Personality, "personality", "", "A personality profile (see suki personality list); none if unset")
 				cmd.Flags().StringVar(&add.Description, "description", "", "A short note on what the preset is for")
 				cmd.MarkFlagRequired("provider")
 			},

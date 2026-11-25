@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bytes"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -379,20 +380,16 @@ func (r *ollamaRun) writeFile(id string, in toolArgs) string {
 	case !exists && in.SHA256 != "":
 		return fmt.Sprintf("error: %s does not exist; omit sha256 to create it", rel)
 	}
-	kind, flags := "update", os.O_WRONLY|os.O_TRUNC
-	if !exists {
-		kind, perm, flags = "add", 0o644, os.O_WRONLY|os.O_CREATE|os.O_EXCL
+	kind := "update"
+	if exists {
+		err = replaceFile(root, name, *in.Content, perm)
+	} else {
+		kind = "add"
 		if dir := filepath.Dir(name); dir != "." {
 			err = root.MkdirAll(dir, 0o755)
 		}
-	}
-	if err == nil {
-		var f *os.File
-		if f, err = root.OpenFile(name, flags, perm); err == nil {
-			_, err = f.WriteString(*in.Content)
-			if cerr := f.Close(); err == nil {
-				err = cerr
-			}
+		if err == nil {
+			err = writeNew(root, name, *in.Content, 0o644)
 		}
 	}
 	status := "completed"
@@ -405,6 +402,34 @@ func (r *ollamaRun) writeFile(id string, in toolArgs) string {
 		return fmt.Sprintf("error: cannot write %s: %v", rel, err)
 	}
 	return toolJSON(map[string]any{"path": rel, "sha256": digest([]byte(*in.Content)), "written": kind})
+}
+
+// writeNew writes data to name in root, which must not exist yet.
+func writeNew(root *os.Root, name, data string, perm os.FileMode) error {
+	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(data)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
+// replaceFile writes data beside name and renames it over name, rather than
+// writing into name: os.Root cannot tell a hard link from a file, and writing
+// into one would change its other names, which may be outside the worktree.
+func replaceFile(root *os.Root, name, data string, perm os.FileMode) error {
+	tmp := name + "." + rand.Text()[:8] + ".suki-tmp"
+	if err := writeNew(root, tmp, data, perm); err != nil {
+		return err
+	}
+	err := root.Rename(tmp, name)
+	if err != nil {
+		root.Remove(tmp)
+	}
+	return err
 }
 
 // lineDiff shows the lines that differ between old and new, between the
@@ -467,11 +492,16 @@ func (r *ollamaRun) runCommand(id string, in toolArgs) (string, bool) {
 	}), false
 }
 
-// displayArgv shows argv as one line, quoting arguments that need it.
+// displayArgv shows argv as one line, quoting arguments that need it: those
+// with spaces or quotes, and those with characters that would not show as
+// themselves (Unicode spaces, control and format characters, invalid UTF-8),
+// which strconv.Quote escapes, so an approval prompt shows what will run.
 func displayArgv(argv []string) string {
 	parts := make([]string, len(argv))
 	for i, a := range argv {
-		if a == "" || strings.ContainsAny(a, " \t\n\"'") {
+		if a == "" || !utf8.ValidString(a) || strings.ContainsFunc(a, func(c rune) bool {
+			return c == ' ' || c == '"' || c == '\'' || !strconv.IsPrint(c)
+		}) {
 			a = strconv.Quote(a)
 		}
 		parts[i] = a

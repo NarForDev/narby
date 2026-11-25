@@ -4,16 +4,20 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/NarForDev/suki/internal/claude/claudetest"
+	"github.com/NarForDev/suki/internal/codex"
 	"github.com/NarForDev/suki/internal/codex/codextest"
+	"github.com/NarForDev/suki/internal/ollama"
 	"github.com/NarForDev/suki/internal/store"
 )
 
@@ -115,6 +119,55 @@ func outcome(t *testing.T, events []store.Event) string {
 		t.Fatalf("last event %q in %s", last.Type, types(events))
 	}
 	return field[string](t, last, "state")
+}
+
+func TestTurnStreamsReasoningAndCommandOutput(t *testing.T) {
+	e := setup(t, codextest.Options{})
+	events := e.turn(t, "narrate", nil)
+	var reasoning, output string
+	for _, ev := range events {
+		switch ev.Type {
+		case "reasoning.delta":
+			reasoning += field[string](t, ev, "text")
+		case "output.delta":
+			output += field[string](t, ev, "text")
+		}
+	}
+	if reasoning != "Look\nTest" || output != "go1\n" {
+		t.Fatalf("reasoning %q, output %q in %s", reasoning, output, types(events))
+	}
+	session, _, err := e.store.TaskSession(e.task)
+	must(t, err)
+	stored, err := e.store.Events(session.ID, 0)
+	must(t, err)
+	for _, ev := range stored {
+		if strings.HasSuffix(ev.Type, "delta") {
+			t.Fatalf("stored %s", types(stored))
+		}
+	}
+}
+
+// TestReasoningSummaryPartsStartLines: a summary's first part starts no
+// line, so streamed reasoning matches the stored parts joined by newlines.
+func TestReasoningSummaryPartsStartLines(t *testing.T) {
+	h := &recorder{}
+	r := &codexRun{h: h}
+	for _, n := range []struct{ method, params string }{
+		{"item/reasoning/summaryPartAdded", `{"itemId":"r1","summaryIndex":0}`},
+		{"item/reasoning/summaryTextDelta", `{"itemId":"r1","delta":"Look"}`},
+		{"item/reasoning/summaryPartAdded", `{"itemId":"r1","summaryIndex":1}`},
+		{"item/reasoning/summaryTextDelta", `{"itemId":"r1","delta":"Test"}`},
+	} {
+		r.notify(codex.Notification{Method: n.method, Params: json.RawMessage(n.params)})
+	}
+	want := []string{
+		`reasoning.delta {"item_id":"r1","text":"Look"}`,
+		`reasoning.delta {"item_id":"r1","text":"\n"}`,
+		`reasoning.delta {"item_id":"r1","text":"Test"}`,
+	}
+	if !slices.Equal(h.events, want) {
+		t.Fatalf("events:\n%s", strings.Join(h.events, "\n"))
+	}
 }
 
 func TestTurnStreamsStoresAndResumesItsThread(t *testing.T) {
@@ -358,6 +411,38 @@ func TestLaggingFollowerIsDropped(t *testing.T) {
 	})
 	if !errors.Is(err, ErrLagged) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// TestDeltasDoNotDropAFollower: a follower behind by most of its buffer
+// misses deltas, which are not stored, rather than every later event.
+func TestDeltasDoNotDropAFollower(t *testing.T) {
+	defer func(n int) { subscriberBuffer = n }(subscriberBuffer)
+	subscriberBuffer = 8
+	f := newFakeOllama(t, func(w http.ResponseWriter, _ *http.Request, _ int, _ ollama.ChatRequest) {
+		for range 50 {
+			send(w, say("x"))
+		}
+		send(w, finished())
+	})
+	e := setupOllama(t, f, llama)
+	started, err := e.m.Start(e.task, e.cwd, "hello")
+	must(t, err)
+	release := make(chan struct{})
+	go func() { e.m.Wait(); close(release) }() // the turn ends while the follower is stuck
+	var events []store.Event
+	err = e.m.Follow(context.Background(), e.task, started.After, func(ev store.Event) error {
+		<-release
+		events = append(events, ev)
+		return nil
+	})
+	must(t, err)
+	deltas := strings.Count(types(events), "delta")
+	if !strings.HasSuffix(types(events), "message turn.completed") || deltas == 0 || deltas >= 50 {
+		t.Fatalf("events: %s", types(events))
+	}
+	if msg, _ := find(events, "message"); field[string](t, msg, "text") != strings.Repeat("x", 50) {
+		t.Fatalf("message: %s", msg.Data)
 	}
 }
 

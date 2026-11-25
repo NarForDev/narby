@@ -208,8 +208,8 @@ func (s *supervisor) pushTask(p pushParams) (any, error) {
 	case plan.RemoteHead != "" && plan.RemoteHead == plan.Head:
 		return nil, ipc.Errorf("conflict", "%s on %s is already up to date", plan.Branch, plan.Remote)
 	case plan.Behind > 0 && !p.Force:
-		return nil, ipc.Errorf("conflict", "%s on %s has %d commit(s) the task branch lacks (as of the last fetch); run `suki update %d` or push with --force (with a lease)",
-			plan.Branch, plan.Remote, plan.Behind, p.Task)
+		return nil, ipc.Errorf("conflict", "%s on %s has %d commit(s) the task branch lacks (as of the last fetch); merge them in the worktree (git merge %s/%s) and push again, or replace them with --force (with a lease)",
+			plan.Branch, plan.Remote, plan.Behind, plan.Remote, plan.Branch)
 	}
 	if err := git.Push(s.ops, w.Path, plan.Remote, plan.Branch, p.Force, plan.RemoteHead); err != nil {
 		return nil, err

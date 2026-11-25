@@ -72,6 +72,8 @@ func TestReadAttachmentStaysInTheWorktree(t *testing.T) {
 		"reversed":     {attachParams{Path: "src/a.go", Start: 3, End: 2}, "bad_request"},
 		"unknown task": {attachParams{Task: 999, Path: "src/a.go"}, "not_found"},
 		"link outside": {attachParams{Path: "link.txt"}, "bad_request"},
+		".git file":    {attachParams{Path: ".git"}, "bad_request"},
+		".git alias":   {attachParams{Path: ".GIT."}, "bad_request"},
 	} {
 		if name == "link outside" && !symlinks {
 			continue // creating symbolic links needs a privilege on Windows
@@ -82,6 +84,13 @@ func TestReadAttachmentStaysInTheWorktree(t *testing.T) {
 		if err := call(t, dir, "attachment.read", c.p, nil); errCode(err) != c.code {
 			t.Errorf("%s: %v, want %s", name, err, c.code)
 		}
+	}
+	if err := call(t, dir, "attachment.read", attachParams{Task: task.ID, Path: ".git"}, nil); err == nil || !strings.Contains(err.Error(), "in .git") {
+		t.Errorf(".git: %v", err)
+	}
+	// On Windows a colon is no file name: a range written wrong says so.
+	if err := call(t, dir, "attachment.read", attachParams{Task: task.ID, Path: "src/a.go:abc"}, nil); runtime.GOOS == "windows" && (err == nil || !strings.Contains(err.Error(), "a line range is")) {
+		t.Errorf("bad range: %v", err)
 	}
 	// The big file can be attached a line range at a time.
 	must(t, call(t, dir, "attachment.read", attachParams{Task: task.ID, Path: "big.txt", Start: 1, End: 1}, nil))

@@ -56,7 +56,7 @@ func taskEditCommand(version string) *cobra.Command {
 				return nil, err
 			}
 			if edit.Flags().NFlag() == 0 {
-				return nil, fmt.Errorf("nothing to change; see `suki task edit --help`")
+				return nil, usage(fmt.Errorf("nothing to change; see `suki task edit --help`"))
 			}
 			p := map[string]any{"id": id, "add_labels": addLabels, "remove_labels": removeLabels,
 				"add_depends_on": addDeps, "remove_depends_on": removeDeps}
@@ -68,7 +68,7 @@ func taskEditCommand(version string) *cobra.Command {
 			}
 			if edit.Flags().Changed("priority") {
 				if p["priority"], err = parsePriority(priority); err != nil {
-					return nil, err
+					return nil, usage(err)
 				}
 			}
 			return p, nil

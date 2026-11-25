@@ -3,7 +3,8 @@
 ## Prerequisites
 
 - Go 1.26 or newer and Git.
-- An interactive terminal for `suki ui`; command/JSON output works without one.
+- An interactive terminal for `suki` with no arguments (the TUI); command/JSON
+  output works without one.
 - Claude, Codex, Ollama, GitHub CLI, and ripgrep are optional discovery targets.
   No provider account, key, or running model is required for tests or the scaffold.
 
@@ -59,7 +60,21 @@ proof that it runs on that platform.
 - `internal/tui`: terminal navigation and rendering.
 - `internal/runtimecheck`: nonexecuting PATH discovery.
 - `internal/roadmap`: embedded product catalog and searching.
-- `internal/supervisor`: supervisor lifecycle, instance lock, launch and stop.
+- `internal/supervisor`: the request layer behind every client: request
+  validation and task rules for every supervisor method, wiring of the
+  providers, git, checks, scripts and GitHub, plus its own lifecycle, instance
+  lock, launch and stop.
+- `internal/agent`: sessions, chats, turns, stored events, approvals and
+  followers for every provider, and the Codex, Claude Code and Ollama adapters.
+- `internal/codex` (+ `codextest`): the Codex app-server JSON-RPC client, and a
+  scripted fake app-server for tests.
+- `internal/claude` (+ `claudetest`): running `claude -p`, its stream and its
+  approval bridge (a loopback MCP permission-prompt server), and a
+  scripted fake for tests.
+- `internal/ollama`: the Ollama HTTP client.
+- `internal/github` (+ `ghtest`): running the `gh` CLI, and a scripted fake `gh`.
+- `internal/checks`: running a check in a worktree with time and output limits.
+- `internal/transcript`: decoding, formatting, cleaning and redacting events.
 - `internal/ipc`: local socket protocol, handshake, client and server.
 - `internal/store`: SQLite database, migrations and queries.
 - `internal/proc`: owned process trees that cannot outlive their owner.
@@ -70,9 +85,11 @@ proof that it runs on that platform.
 - `docs`: approved direction, planned implementation, and developer guidance.
 
 The machine-readable source of feature definitions is
-`internal/roadmap/features.json`. Generate or update the Markdown table from that
-catalog when a feature's status changes. Do not mark a feature implemented until
-its documented acceptance checks pass.
+`internal/roadmap/features.json`. Generate or update the Markdown table in
+`docs/roadmap.md` from that catalog when a feature changes;
+`TestRoadmapTableMatchesCatalog` fails, printing the expected rows, when they
+differ. Do not mark a feature implemented until its documented acceptance
+checks pass.
 
 ## Test boundaries
 

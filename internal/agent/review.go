@@ -122,6 +122,8 @@ func (h *reviewHandler) Event(typ string, data any) {
 
 func (h *reviewHandler) Delta(string, string) {}
 
+func (h *reviewHandler) StepDelta(string, string, string) {}
+
 func (h *reviewHandler) Thread(id string) {
 	h.mu.Lock()
 	h.thread = id

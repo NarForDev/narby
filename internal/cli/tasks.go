@@ -211,8 +211,16 @@ func taskCommand(version string) *cobra.Command {
 			},
 			print: func(w io.Writer, r any) error {
 				t := r.(*supervisor.TaskView)
-				if _, err := fmt.Fprintf(w, "Task %d started on branch %s\n%s\n", t.ID, t.Workspace.Branch, t.Workspace.Path); err != nil || t.Copied == nil {
+				if _, err := fmt.Fprintf(w, "Task %d started on branch %s\n%s\n", t.ID, t.Workspace.Branch, t.Workspace.Path); err != nil {
 					return err
+				}
+				if t.Notice != "" {
+					if _, err := fmt.Fprintln(w, capitalize(transcript.Clean(t.Notice))+"."); err != nil {
+						return err
+					}
+				}
+				if t.Copied == nil {
+					return nil
 				}
 				_, err := fmt.Fprintln(w, capitalize(transcript.Clean(t.Copied.Summary()))+".")
 				return err
@@ -324,7 +332,7 @@ func printTask(w io.Writer, t *supervisor.TaskView) error {
 	if t.Workspace != nil {
 		fmt.Fprintf(w, "Workspace: %s on %s\n           %s\n", workspaceLabel(*t), t.Workspace.Branch, t.Workspace.Path)
 		if t.Workspace.Error != "" {
-			fmt.Fprintf(w, "Error:     %s\n", t.Workspace.Error)
+			fmt.Fprintf(w, "Error:     %s\n", transcript.Clean(t.Workspace.Error)) // git's output
 		}
 	}
 	if t.Goal != nil {

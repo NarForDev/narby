@@ -4,21 +4,25 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os/exec"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/NarForDev/suki/internal/codex/codextest"
+	"github.com/NarForDev/suki/internal/ipc"
 	"github.com/NarForDev/suki/internal/store"
 	"github.com/NarForDev/suki/internal/transcript"
 )
 
-// activeTask serves a supervisor with the fake Codex and returns a started
-// task's id ("1") in a fresh repository.
-func activeTask(t *testing.T) {
+// activeTask serves a supervisor with the fake Codex (and gh, a fakeGH, if
+// given) and returns a started task's id ("1") in a fresh repository.
+func activeTask(t *testing.T, gh ...string) {
 	t.Helper()
-	serveWithCodex(t, codextest.Options{})
+	serveWithCodex(t, codextest.Options{}, gh...)
 	repo := t.TempDir()
 	for _, args := range [][]string{
 		{"init", "-q", "-b", "main"},
@@ -67,6 +71,21 @@ func TestChatStreamsATurnAndShowsItAgain(t *testing.T) {
 	}
 	if last.Type != "turn.completed" || last.TaskID != 1 {
 		t.Fatalf("last event: %+v", last)
+	}
+}
+
+func TestChatJSONWritesLiveStepsOnlyWithPartial(t *testing.T) {
+	activeTask(t)
+	out, _, err := execute("chat", "1", "narrate", "--json")
+	if err != nil || strings.Contains(out, `"reasoning.delta"`) || strings.Contains(out, `"output.delta"`) {
+		t.Fatalf("without --partial: %v\n%s", err, out)
+	}
+	out, _, err = execute("chat", "1", "narrate again", "--json", "--partial")
+	if err != nil || !strings.Contains(out, `"reasoning.delta"`) || !strings.Contains(out, `"output.delta"`) {
+		t.Fatalf("with --partial: %v\n%s", err, out)
+	}
+	if _, _, err := execute("chat", "1", "hi", "--partial"); ExitCode(err) != ExitUsage {
+		t.Fatalf("--partial without --json: %v", err)
 	}
 }
 
@@ -121,6 +140,64 @@ func TestApproveAndDenyFromOtherCommands(t *testing.T) {
 	}
 	if out, _, _ := execute("approvals"); out != "No approvals are waiting.\n" {
 		t.Fatalf("approvals: %q", out)
+	}
+}
+
+func TestFollowRetriesLagsThatMakeProgress(t *testing.T) {
+	follow := func(lags, stored int) (calls int, err error) {
+		real := followStream
+		t.Cleanup(func() { followStream = real })
+		seq := int64(0)
+		followStream = func(_ *cobra.Command, _, _ string, params any, onEvent func(json.RawMessage) error) error {
+			calls++
+			if after := params.(map[string]int64)["after"]; after != seq {
+				return fmt.Errorf("resumed after %d, want %d", after, seq)
+			}
+			for range stored {
+				seq++
+				if err := onEvent(json.RawMessage(fmt.Sprintf(`{"seq":%d,"type":"notice","data":{}}`, seq))); err != nil {
+					return err
+				}
+			}
+			if calls <= lags {
+				return ipc.Errorf("lagged", "too slow")
+			}
+			return nil
+		}
+		r := &renderer{json: true, out: &strings.Builder{}, printed: map[string]string{}}
+		return calls, r.follow(1, 0)
+	}
+	// A long turn that lags often but keeps receiving events is followed to the end.
+	if calls, err := follow(8, 1); err != nil || calls != 9 {
+		t.Fatalf("lags with progress: %d calls, %v", calls, err)
+	}
+	// Lags in a row with nothing received give up.
+	if calls, err := follow(8, 0); errCode(err) != "lagged" || calls != 5 {
+		t.Fatalf("lags without progress: %d calls, %v", calls, err)
+	}
+}
+
+func errCode(err error) string {
+	if e, ok := err.(*ipc.Error); ok {
+		return e.Code
+	}
+	return ""
+}
+
+func TestApprovalsShowTheWholeRequest(t *testing.T) {
+	long := "go test ./... -run '" + strings.Repeat("TestSomethingQuiteLong|", 8) + "TheEnd'"
+	var b strings.Builder
+	err := printApprovals(&b, []store.Approval{{ID: 3, TaskID: 1, TaskTitle: "Fix\x1b[2J login", Kind: "command", Detail: long, Cwd: "/wt", Reason: "run the tests", CreatedAt: time.Now()}})
+	out := b.String()
+	if err != nil || !strings.HasPrefix(out, "Approval 3: task 1 Fix login, command, waiting ") ||
+		!strings.Contains(strings.ReplaceAll(out, "\n  ", ""), long) ||
+		!strings.Contains(out, "  in /wt\n  because: run the tests\n") {
+		t.Fatalf("approvals: %v\n%s", err, out)
+	}
+	for _, line := range strings.Split(strings.TrimRight(out, "\n"), "\n")[1:] {
+		if len(line) > 80 {
+			t.Fatalf("line not wrapped: %q", line)
+		}
 	}
 }
 

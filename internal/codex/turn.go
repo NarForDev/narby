@@ -176,10 +176,18 @@ type ItemNotification struct {
 	Item Item `json:"item"`
 }
 
-// Delta is item/agentMessage/delta: more text of a message.
+// Delta is item/agentMessage/delta, item/reasoning/summaryTextDelta or
+// item/commandExecution/outputDelta: more text of an item.
 type Delta struct {
 	ItemID string `json:"itemId"`
 	Delta  string `json:"delta"`
+}
+
+// SummaryPart is item/reasoning/summaryPartAdded: a reasoning summary's
+// next part begins.
+type SummaryPart struct {
+	ItemID       string `json:"itemId"`
+	SummaryIndex int    `json:"summaryIndex"`
 }
 
 // TurnNotification is turn/completed.

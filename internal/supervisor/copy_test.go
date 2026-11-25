@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -91,4 +92,52 @@ func TestStartWithoutCopyListCopiesNothing(t *testing.T) {
 	if task.Copied != nil || !missing(filepath.Join(task.Workspace.Path, ".env")) {
 		t.Fatalf("copied without a list: %+v", task.Copied)
 	}
+}
+
+// A copy that fails partway says what was copied, what was not, and what
+// to run next; setup does not run. Unchanged copies do not stop removal.
+func TestCopyFailureSaysWhatToRunNext(t *testing.T) {
+	dir := stateDir(t)
+	startServing(t, dir)
+	repo := newRepo(t, "")
+	// On branch "other", cfg is a file, so cfg/local.env cannot be copied there.
+	gitIn(t, repo, "checkout", "-q", "-b", "other")
+	commitFile(t, repo, "cfg", "a file\n", "cfg is a file")
+	gitIn(t, repo, "checkout", "-q", "main")
+	must(t, os.MkdirAll(filepath.Join(repo, "cfg"), 0o755))
+	must(t, os.WriteFile(filepath.Join(repo, "cfg", "local.env"), []byte("A=1\n"), 0o600))
+	must(t, os.WriteFile(filepath.Join(repo, ".env"), []byte("B=2\n"), 0o600))
+	must(t, os.WriteFile(filepath.Join(repo, ".git", "info", "exclude"), []byte("*.env\n"), 0o600))
+	project := addProject(t, dir, repo)
+	var c RepoConfig
+	must(t, call(t, dir, "config.show", repoParams{Repo: project}, &c))
+	writeConfig(t, c.SharedPath, `{"version": 1, "copy": [".env", "cfg/local.env"], "scripts": {"setup": {"command": ["git", "tag", "setup-ran"]}}}`)
+	var scripts RepoScripts
+	must(t, call(t, dir, "script.list", repoParams{Repo: project}, &scripts))
+	must(t, call(t, dir, "script.trust", scriptTrustParams{Repo: project, Digest: scripts.Digest}, nil))
+
+	task := newTaskIn(t, dir, project, "Fix")
+	err := call(t, dir, "task.start", taskStartParams{ID: task.ID, Base: "other"}, nil)
+	for _, want := range []string{"copied .env; could not copy 1 file: cfg/local.env (", "setup did not run",
+		fmt.Sprintf("run `suki copy %d` and `suki run %d setup`", task.ID, task.ID)} {
+		if errCode(err) != "copy_failed" || !strings.Contains(err.Error(), want) {
+			t.Fatalf("start: want %q in %v", want, err)
+		}
+	}
+	if got := tags(t, repo); got != "" {
+		t.Fatalf("setup ran after a failed copy: tags %q", got)
+	}
+	err = call(t, dir, "copy.run", copyRunParams{Task: task.ID}, nil)
+	if errCode(err) != "copy_failed" || strings.Contains(err.Error(), "worktree is ready") ||
+		!strings.Contains(err.Error(), fmt.Sprintf("fix it and run `suki copy %d` again", task.ID)) {
+		t.Fatalf("copy again: %v", err)
+	}
+
+	// From main, both files copy; unchanged, they do not block removal.
+	other := newTaskIn(t, dir, project, "Other")
+	must(t, call(t, dir, "task.start", taskStartParams{ID: other.ID}, &other))
+	if other.Copied == nil || len(other.Copied.Copied) != 2 {
+		t.Fatalf("copied %+v", other.Copied)
+	}
+	must(t, call(t, dir, "workspace.remove", workspaceRemoveParams{ID: other.ID}, nil))
 }

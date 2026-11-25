@@ -46,8 +46,11 @@ func attachment(cmd *cobra.Command, version string, task int64, spec string) (st
 		if m[3] != "" {
 			end, _ = strconv.Atoi(m[3])
 		}
-		if start < 1 || end < start {
+		if start < 1 {
 			return "", usage(fmt.Errorf("invalid line range in --attach %s: lines start at 1", spec))
+		}
+		if end < start {
+			return "", usage(fmt.Errorf("invalid line range in --attach %s: the end line is before the start", spec))
 		}
 		params["path"], params["start"], params["end"] = m[1], start, end
 	}

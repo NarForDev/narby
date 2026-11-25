@@ -30,6 +30,9 @@ func TestSnippetCommandsAndChatWithASnippet(t *testing.T) {
 	if err != nil || out != "Saved snippet tests\n" {
 		t.Fatalf("add from stdin: %v %q", err, out)
 	}
+	if out, _, err := execute("snippet", "list", "zzz"); err != nil || out != "No snippets match \"zzz\".\n" {
+		t.Fatalf("list without a match: %v %q", err, out)
+	}
 	out, _, err = execute("snippet", "list", "BUGS")
 	if err != nil || !strings.Contains(out, "review  file, kind") || strings.Contains(out, "tests") {
 		t.Fatalf("list: %v\n%s", err, out)

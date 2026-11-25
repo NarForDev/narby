@@ -48,6 +48,10 @@ func Ollama(host, dir string) Provider {
 	return ollamaProvider{client: ollama.New(host), dir: dir}
 }
 
+// ollamaAuth labels Ollama's usage: Suki signs in to nothing, it calls the
+// Ollama server, local unless OLLAMA_HOST names another.
+const ollamaAuth = "local"
+
 type ollamaProvider struct {
 	client *ollama.Client
 	dir    string
@@ -60,7 +64,7 @@ func (ollamaProvider) Name() string { return "ollama" }
 func (p ollamaProvider) Models(ctx context.Context) ([]Model, error) {
 	infos, err := p.client.Models(ctx)
 	if err != nil {
-		return nil, err
+		return nil, ollamaError(err)
 	}
 	models := make([]Model, len(infos))
 	for i, m := range infos {
@@ -99,7 +103,7 @@ func (p ollamaProvider) Open(_ context.Context, cwd string, h Handler) (Run, err
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &ollamaRun{client: p.client, dir: p.dir, cwd: cwd, root: root, h: h,
+	return &ollamaRun{client: p.client, dir: p.dir, cwd: cwd, root: root, h: h, usage: Usage{Auth: ollamaAuth},
 		ctx: ctx, cancel: cancel, exited: make(chan struct{}), waiting: map[string]chan string{}}, nil
 }
 
@@ -117,6 +121,7 @@ type ollamaRun struct {
 
 	exited chan struct{} // closed when the loop returns
 	opts   TurnOptions   // set before Begin
+	usage  Usage         // the turn's tokens so far; only the loop uses it
 
 	mu          sync.Mutex
 	running     bool // the loop is running the turn and has not yet ended it
@@ -190,7 +195,7 @@ func (r *ollamaRun) begin(ctx context.Context, thread, from, prompt string, sett
 	}
 	infos, err := r.client.Models(ctx)
 	if err != nil {
-		return "", err
+		return "", ollamaError(err)
 	}
 	var names []string
 	found := false
@@ -232,12 +237,24 @@ func (r *ollamaRun) begin(ctx context.Context, thread, from, prompt string, sett
 	go func() {
 		defer close(r.exited)
 		state, message := r.converse(thread, settings.Model, system, history, prompt)
+		if r.usage.InputTokens+r.usage.OutputTokens > 0 {
+			r.h.Event("usage", r.usage)
+		}
 		r.mu.Lock()
 		r.running = false
 		r.mu.Unlock()
 		r.h.Done(state, message) // which calls Close on this goroutine
 	}()
 	return "", nil
+}
+
+// ollamaError marks err as ErrUnavailable if the server could not be
+// reached.
+func ollamaError(err error) error {
+	if errors.Is(err, ollama.ErrUnreachable) {
+		return marked{err, ErrUnavailable}
+	}
+	return err
 }
 
 var ollamaThread = regexp.MustCompile(`^ollama-[0-9a-f]{16}$`)
@@ -337,10 +354,13 @@ func (r *ollamaRun) converse(thread, model, system string, msgs []ollama.Message
 		id := fmt.Sprintf("ollama-%s-%d", tag, round)
 		req := ollama.ChatRequest{Model: model, Tools: tools,
 			Messages: append([]ollama.Message{{Role: "system", Content: system}}, msgs...)}
-		reply, err := r.client.Chat(r.ctx, req, func(text string) { r.h.Delta(id, text) })
+		reply, used, err := r.client.Chat(r.ctx, req, func(text string) { r.h.Delta(id, text) })
 		if err != nil {
 			return r.stopped(err)
 		}
+		// Each round reads the whole conversation again, so it counts again.
+		r.usage.InputTokens += used.PromptTokens
+		r.usage.OutputTokens += used.ReplyTokens
 		if reply.Thinking != "" {
 			r.h.Event("reasoning", map[string]string{"text": reply.Thinking})
 		}

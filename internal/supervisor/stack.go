@@ -24,6 +24,7 @@ type retargetParams struct {
 type StackView struct {
 	Task    int64        `json:"task"`
 	Entries []StackEntry `json:"entries"`
+	Base    string       `json:"base,omitempty"` // set by an unstack that changed the branch the task updates from
 }
 
 // StackEntry is one task in a stack. Behind counts the commits on its
@@ -130,10 +131,56 @@ func (s *supervisor) setStack(p stackSetParams) (any, error) {
 			id = next
 		}
 	}
+	var newBase string
+	if p.Parent == 0 {
+		base, reset, err := s.unstackBase(task.ID)
+		if err != nil {
+			return nil, err
+		}
+		if reset { // before unstacking: while stacked, the parent's branch wins anyway
+			if err := s.store.ReplaceTaskBase(task.ID, base); err != nil {
+				return nil, err
+			}
+			newBase = base
+		}
+	}
 	if err := s.store.SetStackParent(task.ID, p.Parent); err != nil {
 		return nil, err
 	}
-	return s.showStack(task.ID)
+	view, err := s.showStack(task.ID)
+	view.Base = newBase
+	return view, err
+}
+
+// unstackBase is the branch a stacked task updates from once unstacked. A
+// task that started from its parent recorded the parent's branch as its
+// base; it takes instead the base of the first ancestor that is not
+// stacked. reset is false if the recorded base stays.
+func (s *supervisor) unstackBase(task int64) (base string, reset bool, err error) {
+	parent, ok, err := s.store.StackParent(task)
+	if err != nil || !ok {
+		return "", false, err
+	}
+	branch, started, err := s.taskBranch(parent)
+	if err != nil || !started {
+		return "", false, err
+	}
+	if src, _, err := s.store.TaskSource(task); err != nil || src.BaseRef != branch {
+		return "", false, err
+	}
+	root := parent
+	for {
+		next, ok, err := s.store.StackParent(root)
+		if err != nil {
+			return "", false, err
+		}
+		if !ok {
+			break
+		}
+		root = next
+	}
+	src, _, err := s.store.TaskSource(root)
+	return src.BaseRef, err == nil, err
 }
 
 func (s *supervisor) showStack(taskID int64) (StackView, error) {

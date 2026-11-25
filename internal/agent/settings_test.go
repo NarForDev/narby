@@ -27,6 +27,11 @@ func TestCodexListsModelsAcrossPages(t *testing.T) {
 	if !reflect.DeepEqual(models, want) {
 		t.Fatalf("models %+v", models)
 	}
+	// Codex failing to list them is the provider being unavailable.
+	_, err = Codex(codextest.Command(t, codextest.Options{ModelCursor: "again"}), "test").Models(ctx)
+	if !errors.Is(err, ErrUnavailable) || err.Error() != `list codex models: model/list repeated the page cursor "again"` {
+		t.Fatalf("listing fails: %v", err)
+	}
 }
 
 // turnStarts returns the turn/start requests the fake Codex received.

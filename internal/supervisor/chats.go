@@ -2,7 +2,6 @@ package supervisor
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"time"
 
@@ -97,7 +96,7 @@ func (s *supervisor) forkChat(p chatForkParams) (any, error) {
 		}
 	}
 	chat, err := s.agents.ForkTo(p.Task, p.Chat, p.At, p.Provider)
-	if errors.Is(err, store.ErrNotFound) {
+	if err == store.ErrNotFound { // the chat itself; a missing event says which
 		return nil, fmt.Errorf("chat %d of task %d: %w", p.Chat, p.Task, err)
 	}
 	return chat, err

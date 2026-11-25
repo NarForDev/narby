@@ -5,6 +5,8 @@ import (
 	"io/fs"
 	"path"
 	"strings"
+
+	"github.com/NarForDev/suki/internal/git"
 )
 
 const maxCopy = 100
@@ -12,7 +14,7 @@ const maxCopy = 100
 // checkCopy validates the patterns of files to copy into worktrees. Each is
 // a slash-separated path or glob (path.Match syntax, one directory level per
 // *) relative to the repository: not absolute, without "." or ".." steps,
-// and not in .git.
+// and with no step that is, or that Windows may open as, .git.
 func checkCopy(patterns []string) error {
 	if len(patterns) > maxCopy {
 		return fmt.Errorf("copy: at most %d entries", maxCopy)
@@ -36,8 +38,8 @@ func checkCopyPattern(p string) error {
 	case !fs.ValidPath(p):
 		return fmt.Errorf(`must not contain "." or ".." steps, empty steps or a trailing "/"`)
 	}
-	if first, _, _ := strings.Cut(p, "/"); strings.EqualFold(first, ".git") {
-		return fmt.Errorf("must not be in .git")
+	if git.GitPath(p) {
+		return fmt.Errorf(`must not be in .git or a name Windows opens as .git (such as ".git." or GIT~1)`)
 	}
 	if _, err := path.Match(p, ""); err != nil {
 		return fmt.Errorf("invalid glob")

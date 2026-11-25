@@ -15,10 +15,10 @@ import (
 func modelsCommand(version string) *cobra.Command {
 	var provider string
 	return command{
-		use: "models", short: "List the models, efforts and personalities each provider offers", args: cobra.NoArgs,
+		use: "models", short: "List the models and reasoning efforts each provider offers", args: cobra.NoArgs,
 		timeout: quickTimeout, method: "provider.models", result: func() any { return &[]supervisor.ProviderModels{} },
 		flags: func(cmd *cobra.Command) {
-			cmd.Flags().StringVar(&provider, "provider", "", "Only this provider: codex or claude")
+			cmd.Flags().StringVar(&provider, "provider", "", "Only this provider: codex, claude or ollama")
 		},
 		params: func([]string) (any, error) { return map[string]string{"provider": provider}, nil },
 		print:  func(w io.Writer, r any) error { return printModels(w, *r.(*[]supervisor.ProviderModels)) },
@@ -77,9 +77,9 @@ func orDash(s string) string {
 type settingFlags struct{ model, effort, personality string }
 
 func (f *settingFlags) add(cmd *cobra.Command, empty string) {
-	cmd.Flags().StringVar(&f.model, "model", "", "Model for the task's turns (see `suki models`)"+empty)
+	cmd.Flags().StringVar(&f.model, "model", "", "The `model` for the task's turns (see suki models)"+empty)
 	cmd.Flags().StringVar(&f.effort, "effort", "", "Reasoning effort the model accepts"+empty)
-	cmd.Flags().StringVar(&f.personality, "personality", "", "Personality, where the provider offers one"+empty)
+	cmd.Flags().StringVar(&f.personality, "personality", "", "A personality profile (see suki personality list)"+empty)
 }
 
 func taskSetCommand(version string) *cobra.Command {

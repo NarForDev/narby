@@ -148,7 +148,7 @@ func TestPushShowsThePlanAndForcesOnlyWithALease(t *testing.T) {
 		t.Fatalf("diverged plan: %+v", plan)
 	}
 	err := call(t, dir, "git.push", pushParams{Task: task.ID}, nil)
-	if errCode(err) != "conflict" || !strings.Contains(err.Error(), "--force") {
+	if errCode(err) != "conflict" || !strings.Contains(err.Error(), "--force") || !strings.Contains(err.Error(), "git merge origin/"+branch) {
 		t.Fatalf("diverged push without force: %v", err)
 	}
 	must(t, call(t, dir, "git.push", pushParams{Task: task.ID, Force: true}, &plan))
@@ -253,5 +253,28 @@ func TestPushSendsABranchMovedOntoCommitsPushedElsewhere(t *testing.T) {
 	}
 	if got, want := gitIn(t, bare, "rev-parse", "refs/heads/"+branch), gitIn(t, wt, "rev-parse", "HEAD"); got != want {
 		t.Fatalf("origin's %s = %s, want %s", branch, got, want)
+	}
+}
+
+// Hooks inside a task worktree that differ from the checkout's are refused
+// with their own code; a start says it ran none of the branch's hooks.
+func TestChangedWorktreeHooksAreRefused(t *testing.T) {
+	dir := stateDir(t)
+	startServing(t, dir)
+	repo := newRepo(t, "")
+	gitIn(t, repo, "config", "core.autocrlf", "false")
+	must(t, os.MkdirAll(filepath.Join(repo, ".githooks"), 0o755))
+	commitFile(t, repo, filepath.Join(".githooks", "pre-commit"), "#!/bin/sh\nexit 0\n", "hooks")
+	gitIn(t, repo, "config", "core.hooksPath", ".githooks")
+	project := addProject(t, dir, repo)
+	task := newTaskIn(t, dir, project, "Fix")
+	must(t, call(t, dir, "task.start", taskStartParams{ID: task.ID}, &task))
+	if !strings.Contains(task.Notice, ".githooks") {
+		t.Fatalf("start notice %q", task.Notice)
+	}
+	must(t, os.WriteFile(filepath.Join(task.Workspace.Path, ".githooks", "pre-commit"), []byte("#!/bin/sh\necho changed\n"), 0o755))
+	err := call(t, dir, "git.commit", commitParams{Task: task.ID, Message: "x", All: true}, nil)
+	if errCode(err) != "hooks_changed" || !strings.Contains(err.Error(), ".githooks/pre-commit") {
+		t.Fatalf("commit with a changed hook: %v", err)
 	}
 }

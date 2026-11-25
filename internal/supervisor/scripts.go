@@ -81,7 +81,7 @@ func (s *supervisor) trusted(repo int64, digest string) bool {
 // untrusted is the error for scripts, or files to copy, not yet trusted.
 func untrusted(repo int64) error {
 	return ipc.Errorf("untrusted",
-		"repo %d's scripts or files to copy are new or changed; review them with `suki scripts %d` and trust them with `suki scripts trust %d`",
+		"repo %d's scripts or files to copy are new or changed; review them with `suki scripts %d`, then trust them with `suki scripts trust %d <digest>`, quoting the digest it shows",
 		repo, repo, repo)
 }
 
@@ -278,8 +278,11 @@ func (s *supervisor) lifecycle(task store.Task, name string) (func() error, erro
 			next = "the worktree was not removed"
 		}
 		took := (time.Duration(run.DurationMS) * time.Millisecond).Round(time.Second)
-		return ipc.Errorf("script_failed", "%s %s after %s; %s:\n%s", name, run.Outcome(), took, next,
-			lastLines(run.Output, failureTail))
+		msg := fmt.Sprintf("%s %s after %s; %s", name, run.Outcome(), took, next)
+		if tail := lastLines(run.Output, failureTail); strings.TrimSpace(tail) != "" {
+			msg += ":\n" + tail
+		}
+		return ipc.Errorf("script_failed", "%s", msg)
 	}, nil
 }
 

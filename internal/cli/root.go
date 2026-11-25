@@ -25,9 +25,11 @@ func NewCommand(version string) *cobra.Command {
 
 func newRoot(version string) *cobra.Command {
 	root := &cobra.Command{
-		Use:           "suki",
-		Short:         "A local-first coding-agent workspace (foundation build)",
-		Long:          "Suki is a Go CLI/TUI foundation for personal coding agents.\nCodex agents run in task worktrees with `suki chat`; sign-in goes through Codex itself.",
+		Use:   "suki",
+		Short: "A local-first coding-agent workspace",
+		Long: "Suki runs your own coding agents in isolated task worktrees: Codex, Claude Code\n" +
+			"or local Ollama models. Talk to a task's agent with `suki chat`. Sign-in stays with\n" +
+			"each provider's own tools. Run `suki` with no arguments in a terminal for the interface.",
 		Args:          cobra.NoArgs,
 		SilenceErrors: true,
 		SilenceUsage:  true,
@@ -126,7 +128,7 @@ func roadmapCommand() *cobra.Command {
 	var asJSON bool
 	var query string
 	command := &cobra.Command{
-		Use: "roadmap", Short: "Inspect the 74 planned product features", Args: cobra.NoArgs,
+		Use: "roadmap", Short: "Inspect the 74 product features and their status", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			features, err := roadmap.Search(query)
 			if err != nil {

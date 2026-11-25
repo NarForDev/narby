@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -178,7 +179,7 @@ func TestForkAtAnEarlierEventReplaysHistory(t *testing.T) {
 	parent, _, err := e.store.TaskSession(e.task)
 	must(t, err)
 	msg, _ := find(first, "message")
-	if _, err := e.m.Fork(e.task, 0, 999999); !errors.Is(err, ErrConflict) {
+	if _, err := e.m.Fork(e.task, 0, 999999); !errors.Is(err, store.ErrNotFound) || err.Error() != fmt.Sprintf("event 999999 is not in chat %d", parent.ID) {
 		t.Fatalf("fork at a missing event: %v", err)
 	}
 	fork, err := e.m.Fork(e.task, 0, msg.Seq)

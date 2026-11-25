@@ -49,10 +49,11 @@ func BranchCommit(ctx context.Context, dir, branch string) (string, bool, error)
 	return strings.TrimSpace(out), err == nil, err
 }
 
-// AddWorktree creates a new branch at base and checks it out at path.
+// AddWorktree creates a new branch at base and checks it out at path. Hooks
+// the checkout would take from the branch itself do not run (see
+// CheckoutHooksPath).
 func AddWorktree(ctx context.Context, repo, path, branch, base string) error {
-	_, err := Run(ctx, repo, WorktreeTimeout, "worktree", "add", "-b", branch, "--", path, base)
-	return err
+	return addWorktree(ctx, repo, "worktree", "add", "-b", branch, "--", path, base)
 }
 
 // RemoveWorktree removes a worktree. Without force, git refuses if it has
@@ -72,10 +73,10 @@ func PruneWorktrees(ctx context.Context, repo string) error {
 	return err
 }
 
-// CheckoutWorktree checks out an existing branch at path.
+// CheckoutWorktree checks out an existing branch at path, with hooks as for
+// AddWorktree.
 func CheckoutWorktree(ctx context.Context, repo, path, branch string) error {
-	_, err := Run(ctx, repo, WorktreeTimeout, "worktree", "add", "--", path, branch)
-	return err
+	return addWorktree(ctx, repo, "worktree", "add", "--", path, branch)
 }
 
 // Dirty reports whether dir has modified, staged, or untracked files.
@@ -133,24 +134,28 @@ func Worktrees(ctx context.Context, repo string) ([]Worktree, error) {
 	return list, nil
 }
 
+// maxPathspecBytes bounds the paths one command line carries: Windows
+// allows 32 KiB in all, and ls-files cannot read pathspecs from stdin.
+const maxPathspecBytes = 16 << 10
+
 // Tracked returns which of paths, relative to dir and slash-separated, git
-// tracks in dir's index.
+// tracks in dir's index. Many paths take several git commands.
 func Tracked(ctx context.Context, dir string, paths []string) (map[string]bool, error) {
 	tracked := map[string]bool{}
-	if len(paths) == 0 {
-		return tracked, nil
-	}
-	args := []string{"ls-files", "-z", "--"}
-	for _, p := range paths {
-		args = append(args, ":(literal)"+p) // no pathspec magic in the name
-	}
-	out, err := Run(ctx, dir, DefaultTimeout, args...)
-	if err != nil {
-		return nil, err
-	}
-	for _, p := range strings.Split(out, "\x00") {
-		if p != "" {
-			tracked[p] = true
+	for len(paths) > 0 {
+		args := []string{"ls-files", "-z", "--"}
+		for size := 0; len(paths) > 0 && (size == 0 || size+len(paths[0]) < maxPathspecBytes); paths = paths[1:] {
+			args = append(args, ":(literal)"+paths[0]) // no pathspec magic in the name
+			size += len(args[len(args)-1]) + 1
+		}
+		out, err := Run(ctx, dir, DefaultTimeout, args...)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range strings.Split(out, "\x00") {
+			if p != "" {
+				tracked[p] = true
+			}
 		}
 	}
 	return tracked, nil

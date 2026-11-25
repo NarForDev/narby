@@ -124,8 +124,16 @@ func (s *supervisor) unwatchRepo(p repoIDParams) (any, error) {
 	if _, err := s.store.Project(p.Repo); err != nil {
 		return nil, fmt.Errorf("repo %d: %w", p.Repo, err)
 	}
+	stored, err := s.store.GitHubWatches()
+	if err != nil {
+		return nil, err
+	}
+	watched := false
+	for _, w := range stored {
+		watched = watched || w.ProjectID == p.Repo
+	}
 	s.stopWatch(p.Repo)
-	return struct{}{}, s.store.RemoveGitHubWatch(p.Repo)
+	return map[string]bool{"watched": watched}, s.store.RemoveGitHubWatch(p.Repo)
 }
 
 func (s *supervisor) watches() ([]WatchStatus, error) {

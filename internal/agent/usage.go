@@ -7,8 +7,9 @@ package agent
 type Usage struct {
 	// Auth is how the provider said this turn was authenticated, as it
 	// reports it: Codex's account type ("chatgpt", "apiKey", ...) or Claude
-	// Code's apiKeySource ("none", "ANTHROPIC_API_KEY", ...). Empty when the
-	// provider did not say.
+	// Code's apiKeySource ("none", "ANTHROPIC_API_KEY", ...), or "local" for
+	// Ollama, which Suki calls without signing in. Empty when the provider
+	// did not say.
 	Auth string `json:"auth,omitempty"`
 	// Plan is the ChatGPT plan Codex reported, if any.
 	Plan              string `json:"plan,omitempty"`

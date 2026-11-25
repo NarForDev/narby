@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -19,22 +20,42 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// serveWithCodex runs a supervisor whose app-server is the fake.
-func serveWithCodex(t *testing.T, opts codextest.Options) {
+// serveWithCodex runs a supervisor whose app-server is the fake and whose gh
+// is gh (a fakeGH), if given.
+func serveWithCodex(t *testing.T, opts codextest.Options, gh ...string) {
 	t.Helper()
 	dir := shortStateDir(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	command := codextest.Command(t, opts)
-	go func() {
-		done <- supervisor.Run(ctx, supervisor.Config{Dir: dir, Version: "test-version", Codex: command})
-	}()
+	cfg := offline(t, supervisor.Config{Dir: dir, Version: "test-version", Codex: codextest.Command(t, opts)})
+	if len(gh) > 0 {
+		cfg.GH = gh[0]
+	}
+	go func() { done <- supervisor.Run(ctx, cfg) }()
 	t.Cleanup(func() { cancel(); <-done })
 	ready, err := supervisor.Connect(context.Background(), dir, "test-version", func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
 	ready.Close()
+}
+
+// offline points cfg's Ollama, Claude Code and gh where nothing answers, so
+// tests never reach a developer's real ones.
+func offline(t *testing.T, cfg supervisor.Config) supervisor.Config {
+	missing := t.TempDir()
+	cfg.Ollama = "http://127.0.0.1:1"
+	cfg.Claude = []string{filepath.Join(missing, "claude")}
+	cfg.GH = filepath.Join(missing, "gh")
+	return cfg
+}
+
+// fakeGH is the path of the gh executable fake answers as.
+func fakeGH(fake *ghtest.Fake) string {
+	if runtime.GOOS == "windows" {
+		return filepath.Join(fake.Dir, "gh.exe")
+	}
+	return filepath.Join(fake.Dir, "gh")
 }
 
 func TestCodexCommands(t *testing.T) {

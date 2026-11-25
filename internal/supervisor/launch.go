@@ -11,7 +11,7 @@ const maxLogBytes = 1 << 20
 // process. Its stdout and stderr, including any Go runtime crash trace, go to
 // supervisor.log, which is truncated once it exceeds 1 MiB.
 func Launch(dir string) error {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := ensureStateDir(dir); err != nil {
 		return err
 	}
 	exe, err := os.Executable()

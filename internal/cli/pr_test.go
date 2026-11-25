@@ -9,7 +9,8 @@ import (
 )
 
 func TestPRCommentsReplyAndFixCommands(t *testing.T) {
-	activeTask(t)
+	fake := ghtest.Install(t)
+	activeTask(t, fakeGH(fake))
 	task := shownTask(t)
 	gitCmd(t, task.ProjectRoot, "remote", "add", "origin", "https://github.com/acme/widget.git")
 	comment := map[string]any{"databaseId": 10, "author": map[string]string{"login": "alice"},
@@ -19,7 +20,7 @@ func TestPRCommentsReplyAndFixCommands(t *testing.T) {
 	pr := map[string]any{"number": 7, "url": "https://github.com/acme/widget/pull/7",
 		"comments": map[string]any{"nodes": []any{comment}}, "reviews": map[string]any{"nodes": []any{}},
 		"reviewThreads": map[string]any{"nodes": []any{thread}}}
-	fake := ghtest.Install(t, ghtest.SignedIn("octo"),
+	fake.Script(t, ghtest.SignedIn("octo"),
 		ghtest.JSON(t, []map[string]any{{"number": 7, "url": "https://github.com/acme/widget/pull/7", "state": "OPEN",
 			"headRefName": task.Workspace.Branch, "headRepositoryOwner": map[string]string{"login": "acme"}}}, "pr", "list"),
 		ghtest.JSON(t, map[string]any{"data": map[string]any{"repository": map[string]any{"pullRequest": pr}}}, "api", "--hostname", "github.com", "graphql"),

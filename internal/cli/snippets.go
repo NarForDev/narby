@@ -29,6 +29,7 @@ func snippetCommand(version string) *cobra.Command {
 		Args: cobra.NoArgs,
 	}
 	var add *cobra.Command // to read its standard input
+	var query string
 	snippet.AddCommand(
 		command{
 			use: "add <name> <text>", short: "Save a snippet (text - reads standard input)", args: cobra.ExactArgs(2),
@@ -55,10 +56,15 @@ func snippetCommand(version string) *cobra.Command {
 			use: "list [query]", short: "List snippets, or those whose name or text contains query", args: cobra.MaximumNArgs(1),
 			timeout: quickTimeout, method: "snippet.list", result: func() any { return &[]store.Snippet{} },
 			params: func(args []string) (any, error) {
-				return map[string]string{"query": strings.Join(args, "")}, nil
+				query = strings.Join(args, "")
+				return map[string]string{"query": query}, nil
 			},
 			print: func(w io.Writer, r any) error {
 				snippets := *r.(*[]store.Snippet)
+				if len(snippets) == 0 && query != "" {
+					_, err := fmt.Fprintf(w, "No snippets match %q.\n", query)
+					return err
+				}
 				if len(snippets) == 0 {
 					_, err := fmt.Fprintln(w, "No snippets. Save one with `suki snippet add <name> <text>`.")
 					return err
@@ -187,5 +193,9 @@ func (p *promptFlags) message(cmd *cobra.Command, version string, task int64, te
 		}
 		parts = append(parts, a)
 	}
-	return strings.Join(parts, "\n\n"), p.snippet != "" || len(text) > 0 || len(p.attach) > 0, nil
+	msg, send = strings.Join(parts, "\n\n"), p.snippet != "" || len(text) > 0 || len(p.attach) > 0
+	if send && strings.TrimSpace(msg) == "" {
+		return "", false, usage(errors.New("the message is empty"))
+	}
+	return msg, send, nil
 }

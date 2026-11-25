@@ -3,17 +3,21 @@
 Suki is a local-first Go CLI and terminal interface for personal coding agents,
 isolated task workspaces, and review workflows.
 
-**Status: Phases 1 to 6 shipped.** The executable, read-only runtime
-discovery, searchable 74-feature product catalog, the local supervisor with its
-SQLite state, CLI repository/task/worktree management, and agent turns in task
-worktrees with streaming output, approvals and stopping, steering and queuing
-are implemented, with three providers: Codex, Claude Code (your own `claude`
-sign-in) and local Ollama models. Model and effort choice, presets, plan mode,
-diffs, checks, file and agent reviews, pull requests and GitHub polling
-through your own `gh` sign-in, and a tabbed interactive TUI work too. Many
-catalog features are still planned and stay marked `planned` (`suki roadmap`);
-the interface does not pretend they work. See the [Phase 1](docs/phase-1-design.md),
-[Phase 2](docs/phase-2-design.md) and [Phase 3](docs/phase-3-design.md) designs.
+**Status: in development.** The checkable record of what works is the
+74-feature catalog: `suki roadmap` (or [docs/roadmap.md](docs/roadmap.md))
+marks each feature `implemented` only once its acceptance checks pass, and
+the rest stay `planned`; the interface does not pretend they work. Implemented
+today: the local supervisor with its SQLite state, repositories, tasks and
+their worktrees and branches, and agent turns in task worktrees with
+streaming output, approvals, stopping, steering and queuing, with three
+providers: Codex, Claude Code (your own `claude` sign-in) and local Ollama
+models. Model and effort choice, presets, plan mode, diffs, checks, file and
+agent reviews, pull requests and GitHub polling through your own `gh` sign-in,
+and a tabbed interactive TUI work too. The [Phase 1](docs/phase-1-design.md)
+(core runtime), [Phase 2](docs/phase-2-design.md) (repositories and tasks)
+and [Phase 3](docs/phase-3-design.md) (Codex end to end) designs cover the
+foundations; later work is described here and in the catalog, not in phase
+documents.
 
 The repository is private during development. Making it public, selecting a
 public license, and releasing binaries are separate decisions.
@@ -35,18 +39,28 @@ go run ./cmd/suki
 `suki status [--json]` starts the per-user supervisor if needed and reports its
 health. `suki supervisor stop [--force]` stops it; it also exits after 10 minutes
 without clients. State lives in `%LOCALAPPDATA%\suki` (or `SUKI_STATE_DIR`).
+Keep a custom `SUKI_STATE_DIR` short: the supervisor's socket path inside it
+must fit in 108 bytes (103 on macOS and the BSDs). Suki refuses a state
+directory that other users own or can write to (on Windows, anyone but your
+user, SYSTEM and Administrators; read-only access is allowed), makes one it
+creates or finds empty private when it would otherwise inherit such access,
+and on Unix requires it to be yours and not group- or other-writable. `suki completion
+<shell>` prints a shell completion script.
 Use a built binary for these commands: `go run` binaries are temporary.
 
 ```sh
-suki repo add .                       # register the repository you are in
+suki repo add .                       # register the repository you are in; also repo list, repo remove <id>
 suki task new 1 "Fix login timeout" --objective "Login works on slow networks" --criterion "tests pass"
 suki task start 1                     # new worktree on branch suki/1-fix-login-timeout
 suki task list                        # every task, its state, and its workspace
+suki task show 1                      # its goal, progress notes and workspace; task done 1 marks it done
+suki task goal 1 --objective "..." --criterion "..."   # replace the goal; task note 1 "text" adds progress
 suki task archive 1                   # hide it from lists (worktree and chat kept); list --archived, task restore 1
 suki task edit 1 --priority high --label bug --depends-on 2   # also --description, --unlabel, --no-depends-on
 suki task list --label bug --sort priority
 suki workspace remove 1               # remove a clean worktree; the branch is kept
-                                      # (add --discard-ignored to also delete .env, build output)
+                                      # (add --discard-ignored to also delete .env, build output;
+                                      # not needed for copied files identical to the repository's)
 ```
 
 ```sh
@@ -68,6 +82,7 @@ limits Codex reports: percent used of each window and when it resets.
 suki chat 1 "add a test for the login timeout"   # Codex works in task 1's worktree; output streams
 suki chat 1                           # show the latest turn; follow it if still running
 suki chat 1 "..." --detach            # send and return; --json streams one event per line
+suki chat 1 "..." --json --partial    # also live reasoning and command output (not with --detach or --queue)
 suki stop 1                           # interrupt the running turn (killed after 10 seconds)
 suki steer 1 "also cover the error path"   # add to the running turn
 suki chat 1 "then update the docs" --queue # start after the running turn completes
@@ -79,13 +94,14 @@ suki diff 1 --worktree                # uncommitted changes only
 suki review mark 1 fix.go             # record that you reviewed fix.go as it is now
 suki review status 1                  # reviewed, changed since review, or unreviewed
 suki comment add 1 --file fix.go --line 10-12 "handle the timeout"  # --rev base|<commit>; text - reads stdin
-suki comment list 1                   # marks comments whose lines have changed as outdated
+suki comment list 1                   # marks comments whose lines have changed as outdated; --pending: unsent only
+suki comment remove 4                 # delete comment 4
 suki comment send 1                   # every unsent comment, with file, lines and revision, in one message
 suki review agent 1                   # the task's provider reviews the diff read-only, in its own conversation
 suki review agents 1                  # past agent reviews, stale once the worktree changes; review findings <id>
 suki approvals                        # requests waiting for an answer
 suki approve 3                        # allow; or: suki deny 3 [--cancel-turn]
-suki search "login timeout"           # every conversation, newest first; --task, --repo, --since 7d
+suki search "login timeout"           # every conversation, newest first; --task, --repo, --provider, --since 7d, --limit
 suki export 1 -o fix.md              # the conversation as Markdown; --format json|ndjson, --no-tool-output
 suki snippet add review "Review {{file}} for bugs"   # also: snippet list [query], show, rm
 suki chat 1 --snippet review --set file=login.go     # text after the snippet is appended
@@ -96,6 +112,7 @@ suki chat 1 "..." --chat 2            # send to (or show) chat 2 instead of the 
 suki chat select 1 2                  # make chat 2 current
 suki chat fork 1                      # copy the current chat (--chat 2 for another) into a new, current chat
 suki chat fork 1 --at 40              # as of event 40: its messages are replayed as text, not copied natively
+suki chat fork 1 --provider claude    # continue with another agent; it gets the history as text
 ```
 
 A task can have several chats sharing its worktree. Only one runs a turn at a
@@ -165,8 +182,9 @@ Ollama server (`OLLAMA_HOST`, or `http://127.0.0.1:11434`). Ollama has no
 default model, so a turn fails until the task names an installed one:
 `suki models --provider ollama` lists them and `suki task set <id> --model M`
 chooses one. The model gets four tools confined to the task's worktree: read a file, list a directory, write a file (replacing one only with the hash
-of the content it last read) and run a command (without a shell, only after
-you approve it, with its real exit code and output returned). Each turn allows
+of the content it last read, and never through a hard link) and run a command
+(without a shell, only after you approve it, with its real exit code and
+output returned). Turns record the token counts Ollama reports. Each turn allows
 at most 25 rounds of tool calls. Ollama keeps no conversations, so Suki keeps a
 bounded history per task under its state directory's `ollama` folder. `steer`
 is not supported (use `--queue`); `stop` ends the turn at once. Ollama
@@ -202,7 +220,8 @@ A personality is a named profile of instructions, delivered through the
 provider's supported instruction channel: Codex's developer instructions,
 Claude Code's appended system prompt (from a file, never a command argument), or
 the Ollama model's system prompt. A task naming a profile that was removed fails
-to start turns until its personality is changed.
+to start turns ("personality profile X not found", exit code 4) until its
+personality is changed.
 
 Repository instructions keep each provider's own rules. Codex reads
 `AGENTS.override.md`, or else `AGENTS.md`, itself; Suki only reports them.
@@ -240,10 +259,14 @@ suki check list 1
 suki check run 1                      # every check, in task 1's worktree; fails if any fails
 suki check run 1 test                 # only the named checks
 suki check results 1                  # latest result of each; stale once the worktree changes
+suki check remove 2                   # delete check 2 and its results
 ```
 
 Checks run with your privileges, not in Codex's sandbox: only add commands you
-would run yourself. No agent turn starts while checks run.
+would run yourself. No agent turn starts while checks run. On Windows, a check,
+script or approved Ollama command that resolves to a `.bat` or `.cmd` file is
+refused if an argument contains `"`, `&`, `|`, `<`, `>`, `^`, `%`, `!` or a
+newline, which cmd.exe would interpret.
 
 ```sh
 suki config 1                         # repo 1's shared .suki/config.json and local settings
@@ -292,23 +315,38 @@ suki copy 7                           # copy them into task 7's worktree again; 
 
 `task start` copies them from the repository's checkout into each new worktree,
 before `setup` runs, and says which. Only regular files git does not track are
-copied, with their permissions; links, directories and `.git` are skipped, and a
-file the worktree has already is kept unless `--force`. The agent can read
-copied files, so list secrets only if it needs them. The list is part of what
-`suki scripts trust` trusts: nothing is copied until you have reviewed it.
+copied, with their permissions; links and directories are skipped, and a path
+with `.git` in any segment (including Windows aliases such as `GIT~1` or a
+trailing dot) is refused. Case-insensitive matching uses the names on disk, so
+a tracked file is never overwritten. A file the worktree has already is kept
+unless `--force`, which replaces it atomically (a temporary file, then a
+rename), read-only files included, and carries on past a file that fails. If
+copying fails when a task starts, the error names the files copied and failed
+and says to run `suki copy N`, then `suki run N setup`. `workspace remove`
+needs no `--discard-ignored` when the only ignored files are copied files
+identical to the repository's. The agent can read copied files, so list
+secrets only if it needs them. The list is part of what `suki scripts trust`
+trusts: nothing is copied until you have reviewed it.
 
 ```sh
 suki commit 1                         # what is staged, modified and untracked in task 1's worktree
 suki commit 1 -m "Fix login" --all    # stage every change and commit; without --all, only what is staged
 suki push 1 --dry-run                 # remote, branch and the commits origin lacks (as of the last fetch)
-suki push 1                           # show that, then push to the branch of the same name on origin
+suki push 1                           # show that, then push to the branch of the same name on origin (--remote for another)
 suki push 1 --force                   # replace a diverged remote branch, only with --force-with-lease
 suki update 1                         # merge the task's base branch into its branch; --base to choose
 ```
 
 These run only when you ask, never during the task's agent turn, and only with
-the worktree on the task's branch. Repository hooks run as for plain git. An
-empty commit is refused. `update` merges rather than rebases, so a pushed task
+the worktree on the task's branch. Your own `.git/hooks` run as for plain git.
+A hooks directory that resolves inside the task's worktree (a relative
+`core.hooksPath` such as `.husky/_` or `.githooks`) is worktree content the
+agent can change: if a file in it (for husky, also in `.husky` beside `_`)
+differs from the repository checkout's, `commit`, `push`, `update` and
+`stack restack` refuse (`hooks_changed`, exit code 3), and new task worktrees
+are created with hooks from a relative `core.hooksPath` disabled. Unchanged
+hooks still run whatever they call, such as linters and tests, on the
+worktree's code. An empty commit is refused. `update` merges rather than rebases, so a pushed task
 branch keeps its commits and the next push needs no force; it needs a clean
 worktree, and a conflicting merge is aborted, leaving the worktree as it was,
 with the conflicting files listed. A task's base is the branch it started from
@@ -344,11 +382,11 @@ is found.
 
 ```sh
 suki pr create 1 --dry-run            # title and description generated from the branch's commits, files and checks
-suki pr create 1 --push --draft       # push the branch first if needed, show the preview, then open a draft
+suki pr create 1 --push --draft       # push the branch first if needed, show the preview, then open a draft; --title, --base
 suki pr comments 1                    # conversation (c…), reviews (v…) and review threads (r…)
-echo "Fixed in abc123." | suki pr reply 1 r456 -   # reply in a thread; the text is read from stdin
+echo "Fixed in abc123." | suki pr reply 1 r456 -   # reply in a thread; the text is read from stdin (--dry-run shows where)
 suki pr fix 1 --dry-run               # the corrective message: failing checks and unresolved review feedback
-suki pr fix 1                         # start that turn (--checks or --comments for only one kind)
+suki pr fix 1                         # start that turn (--checks or --comments for only one kind; --queue after a running turn)
 ```
 
 `suki pr create` opens a pull request only from a branch pushed to origin as it
@@ -368,12 +406,12 @@ suki todo add 1 "update the changelog"   # a todo that blocks Suki's merge; --no
 suki todo list 1                      # and: suki todo done 1 <id>, suki todo rm 1 <id>
 suki pr merge 1                       # preview: state, mergeability, review, CI and open todos
 suki pr merge 1 --squash --yes        # ask GitHub to merge it; --merge/--rebase, --auto, --delete-branch
-suki task stack 2 --on 1              # task 2 builds on task 1's branch; --off to unstack
+suki task stack 2 --on 1              # task 2 builds on task 1's branch; --off unstacks it onto its parent's base
 suki stack show 2                     # the stack, and which tasks are behind their parent
 suki stack restack 1                  # merge each parent into the tasks above it, in order
 suki stack retarget 2 --yes           # after task 1's PR merged: move task 2's PR to its base (preview without --yes)
-suki github watch 1 --interval 5m     # poll repository 1's task pull requests for changes
-suki github events 2                  # what polling recorded for task 2
+suki github watch 1 --interval 5m     # poll repository 1's task pull requests for changes; github unwatch 1 stops
+suki github events 2                  # what polling recorded for task 2, newest first (--limit, default 50)
 ```
 
 Blocking todos stop only Suki's own merge: a merge on GitHub, or with gh
@@ -409,8 +447,10 @@ Polling runs only while the supervisor does, which exits after 10 minutes with
 no clients; `suki github poll 1` polls once, now, and `suki github watches`
 shows how polling is going.
 
-Worktrees live under `%LOCALAPPDATA%\suki\wt`. Your main checkout is never
-modified. Repository git hooks run as they would for plain git.
+Worktrees live under `%LOCALAPPDATA%\suki\wt`, one per task. Your main
+checkout is never modified. A worktree isolates files only: tasks still share
+ports, databases, caches, services and anything else outside the worktree, so
+two tasks' dev servers or tests can collide.
 
 Run `suki` with no arguments in a terminal for the interactive interface. It
 opens straight into a chat, with a tab per task across the top: the
@@ -418,13 +458,21 @@ repository's latest task, plus every task that is running or needs you
 (marked `●` running, `?` approval, `✗` failure, `!` GitHub change, `✓`
 finished). Alt+1..9, Alt+←/→ (or Ctrl+Tab, Ctrl+PgUp/PgDn) switch tabs, Ctrl+T
 opens an empty one and Ctrl+W closes one without stopping its agent. In an
-empty tab, `/new "Fix login"` creates a task in the repository you started in
-and starts it. Ctrl+O opens the sessions overlay: what needs you, every task
+empty tab, typing a message offers to start a task with it (registering the
+repository you started in if needed); `/new "Fix login"` creates and starts
+one with flags. Ctrl+O opens the sessions overlay: what needs you, every task
 (Enter opens it in a tab, `n` creates one) and `r` to register the repository.
-In a tab, Enter sends a message (or adds it to a running turn), Tab queues it,
-`y`/`n`/`c` answer approvals and Esc stops the turn. Type `/` for a popup of
-commands, then any command above, such as `/diff` or `/check run`; the tab's
-task is filled in. With redirected input or output, `suki` prints help.
+Ctrl+P opens the command palette. In a tab, Enter sends a message; during a
+running turn it steers Codex turns and queues for Claude Code and Ollama,
+which cannot be steered. Tab queues a message, `y`/`n`/`c` answer an approval
+while the input box is empty, Ctrl+R expands or collapses the agent's
+reasoning and Esc stops the turn. `/review` opens a review screen of the
+task's changed files (mark them reviewed, comment on lines), `/switch
+<provider>` continues the chat with another agent, and `/model` lists and
+chooses models. Type `/` for a popup of commands, then any command
+above, such as `/diff` or `/check run`; the tab's task is filled in. Commands
+that read standard input (`-`), such as `/pr reply`, need the CLI. With
+redirected input or output, `suki` prints help.
 
 `doctor` resolves installed executable paths and, if a Suki supervisor is
 already running, reports its version, uptime, database schema, running turns
@@ -433,7 +481,9 @@ run providers, read credentials, verify authentication, contact a remote
 server, or start Ollama. An installed runtime is not a connected account.
 `doctor --export diagnostics.zip` also writes that report and the end of the
 supervisor log, with secret-shaped text and the home directory redacted, for
-sharing in a bug report; redaction is best effort, so read it first.
+sharing in a bug report. Redaction (here and in `suki export`) ignores case and
+covers `name: value` pairs, HTTP headers, names with PASS or PWD and
+`--token`/`--password` arguments, but it is best effort, so read it first.
 
 ## Build and verify
 
@@ -448,7 +498,7 @@ See [development](docs/development.md) for the race detector and CI details.
 
 ## Product commitments
 
-- Go CLI/TUI with one local supervisor, introduced when its milestone is built.
+- Go CLI/TUI with one local supervisor per user.
 - Users bring their own provider accounts, API keys, Ollama models, GitHub access,
   and MCP servers. Requests go directly to those services from their machine.
 - Tasks, chats, goals, and workspace metadata stay local. No Suki-hosted inference
@@ -468,6 +518,7 @@ See [development](docs/development.md) for the race detector and CI details.
 - [Security and provider access](docs/security.md)
 - [Terminal design](design.md)
 
-Only dependencies used by the current scaffold are included. SQLite, MCP, terminal
-process bindings, schedulers, and provider SDKs will be introduced with their
-features after the required review and approval.
+Only dependencies the code uses are included, among them the pure-Go SQLite
+driver (`modernc.org/sqlite`). MCP, terminal process bindings, schedulers and
+provider SDKs will be introduced with their features after the required
+review and approval.

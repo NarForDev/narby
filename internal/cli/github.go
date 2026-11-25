@@ -42,15 +42,6 @@ func printForkNotice(w io.Writer, src *store.TaskSource) error {
 	return err
 }
 
-// warnIfFork writes the fork notice to stderr before running task's code;
-// a failure to look the task up is left to the command itself.
-func warnIfFork(cmd *cobra.Command, version string, task int64) {
-	var t supervisor.TaskView
-	if callSupervisor(cmd, version, quickTimeout, "task.show", map[string]int64{"id": task}, &t) == nil {
-		printForkNotice(cmd.ErrOrStderr(), t.Source)
-	}
-}
-
 func printCI(w io.Writer, ci *supervisor.CIStatus) error {
 	fmt.Fprintf(w, "CI for %s (%s): %s\n", ci.Branch, short(ci.Head), ci.State)
 	if ci.Reason != "" {

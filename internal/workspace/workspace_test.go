@@ -143,13 +143,13 @@ func TestRemoveRefusesDirtyThenKeepsBranchAndResumesIt(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(w.Path, "work.txt"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.m.Remove(ctx, task, false); !errors.Is(err, ErrDirty) {
+	if err := f.m.Remove(ctx, task, false, nil); !errors.Is(err, ErrDirty) {
 		t.Fatalf("dirty remove: %v", err)
 	}
 	f.gitRun(w.Path, "add", "work.txt")
 	f.gitRun(w.Path, "commit", "-q", "-m", "work")
 	committed := f.gitRun(w.Path, "rev-parse", "HEAD")
-	if err := f.m.Remove(ctx, task, false); err != nil {
+	if err := f.m.Remove(ctx, task, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(w.Path); !os.IsNotExist(err) {
@@ -177,7 +177,7 @@ func TestRemoveForgetsWorktreeDeletedByHand(t *testing.T) {
 	if err := os.RemoveAll(w.Path); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.m.Remove(ctx, task, false); err != nil {
+	if err := f.m.Remove(ctx, task, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if list, _ := git.Worktrees(ctx, task.ProjectRoot); len(list) != 1 {
@@ -310,14 +310,14 @@ func TestRemoveRefusesIgnoredFilesUnlessDiscarded(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(w.Path, "local.env"), []byte("SECRET=1"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	err = f.m.Remove(ctx, task, false)
+	err = f.m.Remove(ctx, task, false, nil)
 	if !errors.Is(err, ErrIgnored) || !strings.Contains(err.Error(), "local.env") {
 		t.Fatalf("ignored file not protected: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(w.Path, "local.env")); err != nil {
 		t.Fatal("ignored file deleted")
 	}
-	if err := f.m.Remove(ctx, task, true); err != nil {
+	if err := f.m.Remove(ctx, task, true, nil); err != nil {
 		t.Fatalf("explicit discard: %v", err)
 	}
 }
@@ -355,5 +355,69 @@ func TestInterruptedReconcileLeavesWorkPending(t *testing.T) {
 	}
 	if _, state := f.state(task.ID); state != "removing" {
 		t.Fatalf("removing workspace became %s", state)
+	}
+}
+
+// Unchanged copies of the checkout's ignored files do not block removal;
+// a changed copy, or any other ignored file, still does.
+func TestRemoveAllowsUnchangedCopies(t *testing.T) {
+	f := setup(t)
+	task := f.task("Fix login")
+	if err := os.WriteFile(filepath.Join(task.ProjectRoot, ".git", "info", "exclude"), []byte("*.env\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"local.env", filepath.Join("secrets", "a.env")} {
+		if err := os.MkdirAll(filepath.Join(task.ProjectRoot, filepath.Dir(name)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(task.ProjectRoot, name), []byte("SECRET=1"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w, err := f.m.Create(ctx, task, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	patterns := []string{"*.env", "secrets/*.env"} // git lists secrets/ as one ignored directory
+	plan, err := PlanCopy(ctx, task.ProjectRoot, patterns)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ApplyCopy(task.ProjectRoot, w.Path, plan.Files, false); err != nil {
+		t.Fatal(err)
+	}
+	copied := filepath.Join(w.Path, "local.env")
+	if err := os.WriteFile(copied, []byte("SECRET=2"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.m.CheckRemovable(ctx, task, false, patterns); !errors.Is(err, ErrIgnored) || !strings.Contains(err.Error(), "local.env") {
+		t.Fatalf("a changed copy did not block: %v", err)
+	}
+	if err := os.WriteFile(copied, []byte("SECRET=1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(w.Path, "notes.env"), []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.m.Remove(ctx, task, false, patterns); !errors.Is(err, ErrIgnored) || !strings.Contains(err.Error(), "notes.env") || strings.Contains(err.Error(), "local.env") {
+		t.Fatalf("another ignored file did not block, or the copy did: %v", err)
+	}
+	if err := os.Rename(filepath.Join(w.Path, "notes.env"), filepath.Join(w.Path, "secrets", "notes.env")); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.m.CheckRemovable(ctx, task, false, patterns); !errors.Is(err, ErrIgnored) || !strings.Contains(err.Error(), "secrets/") {
+		t.Fatalf("an ignored directory with another file did not block: %v", err)
+	}
+	if err := os.Remove(filepath.Join(w.Path, "secrets", "notes.env")); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.m.Remove(ctx, task, false, nil); !errors.Is(err, ErrIgnored) {
+		t.Fatalf("without the copy list the copy blocks: %v", err)
+	}
+	if err := f.m.Remove(ctx, task, false, patterns); err != nil {
+		t.Fatalf("unchanged copy blocked removal: %v", err)
+	}
+	if _, err := os.Stat(w.Path); !os.IsNotExist(err) {
+		t.Fatalf("worktree still there: %v", err)
 	}
 }
