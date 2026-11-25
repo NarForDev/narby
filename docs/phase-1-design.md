@@ -42,8 +42,9 @@ required for correctness.
 | `internal/supervisor` | Instance lock, lifecycle, idle exit, status, connect/launch/stop |
 | `internal/cli` | `status`, `supervisor run`, `supervisor stop [--force]` |
 
-`internal/proc` is not yet used by the supervisor; tasks and commands arrive in
-Phase 3 behind the approval boundary. No command execution is exposed over IPC.
+When Phase 1 shipped, `internal/proc` was not yet used by the supervisor. It
+now runs every agent process, check, script and git command the supervisor
+starts, behind the approval boundary Phase 3 introduced.
 
 ## Flows
 
@@ -61,6 +62,8 @@ Phase 3 behind the approval boundary. No command execution is exposed over IPC.
   is not claimed. Windows is the tested platform.
 - A descendant created between process creation and Job Object assignment would
   escape the job; the window is microseconds before the child runs.
-- The socket's access control comes from its directory. The default directory is
-  per-user; a custom `SUKI_STATE_DIR` must be private to the user.
+- The socket's access control comes from its directory. Suki refuses a state
+  directory that anyone but the user (and SYSTEM and Administrators on
+  Windows) owns or can write to, makes one it creates private, and clients
+  check it before connecting. Read-only grants are allowed.
 - `stop --force` trusts the PID recorded by the lock holder.

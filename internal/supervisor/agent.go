@@ -76,8 +76,11 @@ func (s *supervisor) agentHandlers() map[string]func(json.RawMessage) (any, erro
 
 func message(text string) (string, error) {
 	text = strings.TrimSpace(text)
-	if text == "" || len(text) > maxPrompt {
-		return "", badRequest("message must be 1 to %d bytes", maxPrompt)
+	if text == "" {
+		return "", badRequest("the message is empty")
+	}
+	if len(text) > maxPrompt {
+		return "", badRequest("message must be at most %d bytes", maxPrompt)
 	}
 	return text, nil
 }
@@ -190,6 +193,11 @@ func (s *supervisor) clearQueue(p taskParams) (any, error) {
 		return nil, fmt.Errorf("task %d: %w", p.Task, err)
 	}
 	n, err := s.store.ClearQueue(p.Task)
+	if err == nil && n > 0 {
+		// Shown after the turn's "queued" lines; with no turn running there
+		// is no turn to note it in.
+		s.agents.Note(p.Task, "queue.cleared", map[string]int64{"cleared": n})
+	}
 	return map[string]int64{"cleared": n}, err
 }
 
@@ -271,6 +279,9 @@ func (s *supervisor) decide(p decideParams) (any, error) {
 		return nil, badRequest("decision must be accept, decline or cancel")
 	}
 	a, err := s.agents.Decide(p.ID, p.Decision)
+	if errors.Is(err, agent.ErrConflict) {
+		return nil, err // which names the approval
+	}
 	if err != nil {
 		return nil, fmt.Errorf("approval %d: %w", p.ID, err)
 	}

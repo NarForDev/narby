@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 )
 
@@ -19,7 +20,7 @@ func (s *supervisor) usageHandlers() map[string]func(json.RawMessage) (any, erro
 func (s *supervisor) usage(p usageParams) (any, error) {
 	if p.Task != 0 {
 		if _, err := s.store.Task(p.Task); err != nil {
-			return nil, translate(err)
+			return nil, translate(fmt.Errorf("task %d: %w", p.Task, err))
 		}
 	}
 	return s.store.Usage(p.Task)

@@ -124,7 +124,7 @@ func TestSettingsOverIPC(t *testing.T) {
 		t.Fatalf("bad effort: %v", err)
 	}
 	friendly := "friendly"
-	if err := call(t, dir, "task.settings.set", settingsSetParams{Task: task.ID, Personality: &friendly}, nil); errCode(err) != "bad_request" {
+	if err := call(t, dir, "task.settings.set", settingsSetParams{Task: task.ID, Personality: &friendly}, nil); errCode(err) != "not_found" {
 		t.Fatalf("personality: %v", err)
 	}
 	must(t, call(t, dir, "task.settings", taskParams{Task: task.ID}, &got))

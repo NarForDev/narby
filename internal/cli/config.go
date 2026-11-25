@@ -24,8 +24,13 @@ func configCommand(version string) *cobra.Command {
 	cmd.Long = "Suki reads .suki/config.json from the repository's checkout (never from a task's\n" +
 		"worktree, where an agent could change it). Commit it to share it. Machine-specific\n" +
 		"and secret values go in the local file in Suki's state directory, which overrides\n" +
-		"the shared one. Local values are never shown.\n\n" +
-		"  {\"version\": 1, \"env\": {\"NODE_ENV\": \"development\"}}"
+		"the shared one. Local values are never shown. Scripts and copied files need\n" +
+		"`suki scripts trust` before they run or are copied.\n\n" +
+		"  {\"version\": 1,\n" +
+		"   \"env\": {\"NODE_ENV\": \"development\"},\n" +
+		"   \"scripts\": {\"setup\": {\"command\": [\"npm\", \"ci\"], \"timeout\": \"5m\"},\n" +
+		"               \"seed\": {\"command\": [\"npm\", \"run\", \"seed\"], \"dir\": \"server\"}},\n" +
+		"   \"copy\": [\".env\", \"config/*.local.yml\"]}"
 	return cmd
 }
 

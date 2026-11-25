@@ -1,8 +1,11 @@
 # First engineering milestone: runtime feasibility
 
-The foundation scaffold is complete when commands, roadmap navigation, runtime
-discovery, tests and builds work. This document defines the next proposal, not work
-already performed or permission to call live providers.
+**Completed.** This was the proposal that followed the foundation scaffold;
+the work it led to is described in the [Phase 1](phase-1-design.md),
+[Phase 2](phase-2-design.md) and [Phase 3](phase-3-design.md) designs, and
+what is implemented now is recorded in the [catalog](roadmap.md). It is kept
+for its probe rules, which still apply, and is not permission to call live
+providers.
 
 ## Experiments
 

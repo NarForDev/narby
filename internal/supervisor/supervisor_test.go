@@ -15,13 +15,17 @@ import (
 	"github.com/NarForDev/suki/internal/store"
 )
 
-// stateDir is short because Unix socket paths are limited to ~104 bytes.
+// stateDir is short because Unix socket paths are limited to ~104 bytes. It
+// is made private at once, since some tests fill it before Run would.
 func stateDir(t *testing.T) string {
 	dir, err := os.MkdirTemp("", "suki")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
+	if err := ensureStateDir(dir); err != nil {
+		t.Fatal(err)
+	}
 	return dir
 }
 

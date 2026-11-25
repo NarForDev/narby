@@ -18,6 +18,9 @@ import (
 	"strings"
 )
 
+// ErrUnreachable is a request that could not reach the server.
+var ErrUnreachable = errors.New("cannot reach Ollama")
+
 // DefaultHost is where Ollama listens unless OLLAMA_HOST says otherwise.
 const DefaultHost = "http://127.0.0.1:11434"
 
@@ -138,25 +141,36 @@ type chunk struct {
 	Message Message `json:"message"`
 	Done    bool    `json:"done"`
 	Error   string  `json:"error"`
+	// Set in the last chunk.
+	PromptEvalCount int64 `json:"prompt_eval_count"`
+	EvalCount       int64 `json:"eval_count"`
+}
+
+// Usage is the tokens one chat request used, as Ollama reports them when
+// the reply is done: the prompt tokens it read and the tokens it wrote.
+// Both are 0 if it did not report them.
+type Usage struct {
+	PromptTokens int64
+	ReplyTokens  int64
 }
 
 // Chat streams the model's reply to req, calling onText with each piece of
-// its text as it arrives, and returns the whole reply. It ends early with
-// ctx's error if ctx ends.
-func (c *Client) Chat(ctx context.Context, req ChatRequest, onText func(string)) (Message, error) {
+// its text as it arrives, and returns the whole reply and the tokens it
+// used. It ends early with ctx's error if ctx ends.
+func (c *Client) Chat(ctx context.Context, req ChatRequest, onText func(string)) (Message, Usage, error) {
 	req.Stream = true
 	body, err := json.Marshal(req)
 	if err != nil {
-		return Message{}, err
+		return Message{}, Usage{}, err
 	}
 	hreq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/api/chat", bytes.NewReader(body))
 	if err != nil {
-		return Message{}, err
+		return Message{}, Usage{}, err
 	}
 	hreq.Header.Set("Content-Type", "application/json")
 	resp, err := c.do(hreq)
 	if err != nil {
-		return Message{}, err
+		return Message{}, Usage{}, err
 	}
 	defer resp.Body.Close()
 	reply := Message{Role: "assistant"}
@@ -170,10 +184,10 @@ func (c *Client) Chat(ctx context.Context, req ChatRequest, onText func(string))
 		}
 		var ch chunk
 		if err := json.Unmarshal(line, &ch); err != nil {
-			return Message{}, fmt.Errorf("read Ollama's reply: %w", err)
+			return Message{}, Usage{}, fmt.Errorf("read Ollama's reply: %w", err)
 		}
 		if ch.Error != "" {
-			return Message{}, fmt.Errorf("ollama: %s", ch.Error)
+			return Message{}, Usage{}, fmt.Errorf("ollama: %s", ch.Error)
 		}
 		if ch.Message.Content != "" {
 			content.WriteString(ch.Message.Content)
@@ -184,20 +198,20 @@ func (c *Client) Chat(ctx context.Context, req ChatRequest, onText func(string))
 		thinking.WriteString(ch.Message.Thinking)
 		reply.ToolCalls = append(reply.ToolCalls, ch.Message.ToolCalls...)
 		if content.Len()+thinking.Len() > maxReply {
-			return Message{}, fmt.Errorf("ollama: the reply is longer than %d bytes", maxReply)
+			return Message{}, Usage{}, fmt.Errorf("ollama: the reply is longer than %d bytes", maxReply)
 		}
 		if ch.Done {
 			reply.Content, reply.Thinking = content.String(), thinking.String()
-			return reply, nil
+			return reply, Usage{PromptTokens: ch.PromptEvalCount, ReplyTokens: ch.EvalCount}, nil
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return Message{}, err
+		return Message{}, Usage{}, err
 	}
 	if err := scanner.Err(); err != nil {
-		return Message{}, fmt.Errorf("read Ollama's reply: %w", err)
+		return Message{}, Usage{}, fmt.Errorf("read Ollama's reply: %w", err)
 	}
-	return Message{}, errors.New("ollama: the reply ended before it was done")
+	return Message{}, Usage{}, errors.New("ollama: the reply ended before it was done")
 }
 
 // do sends req, turning an unreachable server or an error status into an
@@ -208,7 +222,7 @@ func (c *Client) do(req *http.Request) (*http.Response, error) {
 		if ctxErr := req.Context().Err(); ctxErr != nil {
 			return nil, ctxErr
 		}
-		return nil, fmt.Errorf("cannot reach Ollama at %s (is it running? start it with `ollama serve`): %w", c.base, err)
+		return nil, fmt.Errorf("%w at %s (is it running? start it with `ollama serve`): %w", ErrUnreachable, c.base, err)
 	}
 	if resp.StatusCode == http.StatusOK {
 		return resp, nil

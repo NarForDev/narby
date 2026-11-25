@@ -37,6 +37,11 @@ func newTabs() *tabs {
 
 func (t *tabs) focused() *chat { return t.list[t.active] }
 
+// running reports whether any tab's turn is running.
+func (t *tabs) running() bool {
+	return slices.ContainsFunc(t.list, func(c *chat) bool { return c.running })
+}
+
 func (t *tabs) output(l transcript.Line) { t.focused().output(l) }
 
 func (t *tabs) prefill(text string) tea.Cmd { return t.focused().prefill(text) }
@@ -57,23 +62,26 @@ func (t *tabs) update(a *app, msg tea.Msg) tea.Cmd {
 		return t.focused().update(a, msg)
 	case openMsg:
 		if msg.err != nil {
-			t.focused().add(transcript.Line{Kind: transcript.Bad, Text: "✗ " + msg.err.Error()})
+			t.focused().add(errLine(msg.err))
 			return a.c.refresh
 		}
 		return tea.Batch(a.c.refresh, a.openTab(msg.task))
 	case firstMsg:
 		cmds := []tea.Cmd{a.c.refresh, a.find()} // the repository may be newly registered
 		if msg.task == 0 {
-			t.focused().add(transcript.Line{Kind: transcript.Bad, Text: "✗ " + msg.err.Error()})
+			t.focused().add(errLine(msg.err))
 			return tea.Batch(append(cmds, t.focused().prefill(msg.text))...)
 		}
 		cmds = append(cmds, a.openTab(msg.task))
+		c := t.list[t.active]
+		if i := t.index(msg.task); i >= 0 {
+			c = t.list[i]
+		}
+		if msg.copied != nil {
+			c.add(transcript.Line{Kind: transcript.Plain, Text: "  " + transcript.Clean(msg.copied.Summary())})
+		}
 		if msg.err != nil { // the task exists; its first message was not sent
-			c := t.list[t.active]
-			if i := t.index(msg.task); i >= 0 {
-				c = t.list[i]
-			}
-			c.add(transcript.Line{Kind: transcript.Bad, Text: "✗ " + msg.err.Error()})
+			c.add(errLine(msg.err))
 			cmds = append(cmds, c.prefill(msg.text))
 		}
 		return tea.Batch(cmds...)
@@ -197,6 +205,26 @@ func (t *tabs) close(a *app) tea.Cmd {
 		t.list = []*chat{newChat(0)}
 	}
 	return t.focus(a, min(t.active, len(t.list)-1))
+}
+
+// drop closes the task's tab wherever it is, keeping the focus on the tab
+// that had it.
+func (t *tabs) drop(a *app, task int64) tea.Cmd {
+	i := t.index(task)
+	if i < 0 {
+		return nil
+	}
+	t.list[i].stop()
+	t.list = slices.Delete(t.list, i, i+1)
+	if len(t.list) == 0 {
+		t.list = []*chat{newChat(0)}
+	}
+	if t.active > i {
+		t.active--
+	}
+	t.active = min(t.active, len(t.list)-1)
+	t.focused().add(transcript.Line{Kind: transcript.Plain, Text: fmt.Sprintf("Task %d archived; its tab closed.", task)})
+	return t.focus(a, t.active)
 }
 
 // stop ends every tab's follow, before quitting.

@@ -40,6 +40,10 @@ func TestCheckCommands(t *testing.T) {
 			t.Fatalf("run output lacks %q:\n%s", want, out)
 		}
 	}
+	out, _, err = execute("check", "run", "1", "nosuch")
+	if ExitCode(err) != ExitNotFound || strings.Contains(out, "Running") {
+		t.Fatalf("run of an unknown check: %v %q", err, out)
+	}
 	out, _, err = execute("check", "run", "1", "status", "--json")
 	var run store.CheckRun
 	if err != nil || json.Unmarshal([]byte(out), &run) != nil || run.CheckName != "status" || run.State != "passed" {

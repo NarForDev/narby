@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"text/tabwriter"
 	"time"
 
@@ -64,6 +65,12 @@ func doctorCommand() *cobra.Command {
 func diagnose(ctx context.Context, dir string) (*supervisor.Diagnostics, string) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
+	// An empty directory is made private when a supervisor starts in it.
+	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
+		if err := supervisor.CheckStateDir(dir); err != nil {
+			return nil, fmt.Sprintf("cannot be used: %v", err)
+		}
+	}
 	client, err := supervisor.Dial(ctx, dir)
 	if err != nil {
 		var rejected *ipc.Error

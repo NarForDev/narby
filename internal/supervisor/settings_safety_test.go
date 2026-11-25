@@ -35,11 +35,15 @@ func TestClaudeSettingsAreCheckedWhenSet(t *testing.T) {
 	serveWithCodex(t, dir, codextest.Command(t, codextest.Options{}))
 	var project ProjectView
 	must(t, call(t, dir, "project.add", projectAddParams{Path: newRepo(t, "")}, &project))
-	for _, bad := range []agent.Settings{{Model: "x&whoami"}, {Effort: "extreme"}, {Personality: "terse"}} {
+	for _, bad := range []agent.Settings{{Model: "x&whoami"}, {Effort: "extreme"}} {
 		err := call(t, dir, "task.create", taskCreateParams{Project: project.ID, Title: "Fix", Provider: "claude", Settings: bad}, nil)
 		if errCode(err) != "bad_request" {
 			t.Errorf("create with %+v: %v", bad, err)
 		}
+	}
+	err := call(t, dir, "task.create", taskCreateParams{Project: project.ID, Title: "Fix", Provider: "claude", Settings: agent.Settings{Personality: "terse"}}, nil)
+	if errCode(err) != "not_found" {
+		t.Errorf("create with a missing personality profile: %v", err)
 	}
 	var task TaskView
 	must(t, call(t, dir, "task.create", taskCreateParams{Project: project.ID, Title: "Fix", Provider: "claude",

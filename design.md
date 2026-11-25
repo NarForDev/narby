@@ -35,10 +35,15 @@ usage.
   `n` or Esc puts the message back to edit. Later first messages in the run
   start a task without asking. `/new "title"` still creates one with flags,
   and Ctrl+O opens one. Outside a git repository the hint says so.
-- Chat: Enter sends a message, or adds it to a running turn; Tab queues it for
-  after the turn; `y`/`n`/`c` answer an approval; Esc closes the command
-  popup, else cancels a running command, else stops the turn, else does
-  nothing; PgUp/PgDn or the wheel scroll. The line under the input shows the
+- Chat: Enter sends a message, or, while a Codex turn runs, adds it to that
+  turn (Claude Code and Ollama cannot take one mid-turn, so there Enter queues
+  it); Tab queues it for after the turn; `y`/`n`/`c` answer an approval when
+  it has the keys. An approval takes the keys only if it arrives with the
+  input empty: text being typed stays, `y`/`n`/`c` included, and the approval
+  waits, hinted, until the input is emptied and Tab moves to it. Esc closes
+  the command popup, else cancels a running command typed in this tab, else
+  stops the turn, else does nothing; PgUp/PgDn or the wheel scroll; Ctrl+R
+  expands or collapses the agent's reasoning. The line under the input shows the
   provider, model and effort the next turn uses, the branch, `plan mode`
   while the task is planning, and `chat 2 of 3` when a task has several
   chats; on the right, key hints. `/model` lists the provider's models,
@@ -49,6 +54,18 @@ usage.
   settings; before there is a conversation it is a new chat. The tab keeps
   the transcript shown, with a `⇄ switched to claude` note; earlier replies
   keep their provider's color, and the first chat is left as it was.
+- While a turn runs, a faint line above the input shows a spinner, what the
+  agent is doing (`working`, `thinking`, `running a command`, `writing`,
+  `stopping`) and how long the turn has run; it is hidden while an approval
+  waits. Reasoning is one faint line, its latest line while it streams and its
+  first once finished, marked `(Ctrl+R)` when it hides more; Ctrl+R shows it
+  whole. A running command shows its last five lines of output, below a
+  `… +N lines` count of those above; a carriage return rewrites its line as
+  in a terminal, each line is cut to the width, and only the last 4 KiB is
+  kept. Commands running at once keep their own output; the latest one with
+  output shows. Finished lines are wrapped once and reused, so a spinner
+  frame re-renders only the live lines, not the transcript. Codex streams reasoning summaries and command
+  output, Claude Code its thinking; Ollama shows only its reply as it streams.
 - Typing `/` at the start of the input opens a popup above it listing every
   command with its description, under group names: Chat (`/new`, `/model`,
   `/effort`, `/plan`, `/fork`, …), Review & ship (`/diff`, `/review`, `/pr`,
@@ -59,7 +76,15 @@ usage.
   completes it too, or runs the input when it already is exactly the
   highlighted command; Esc closes the popup and keeps the input.
 - `/` runs any CLI command (`/task list`, `/diff`, `/check run`); in a tab,
-  commands that take a task id use its task when none is given. `/new`,
+  commands that take a task id use its task when none is given, except
+  `/comment send`, `/todo done` and `/todo rm`, whose next argument is also
+  a number. A leading number is taken as the task id, except that
+  `/plan approve <plan>`, `/pr reply <comment> -`, `/steer <message>` and
+  `/task note <text>` given only those arguments use the tab's task, so
+  `/plan approve 3` approves plan 3. Commands run here get no standard
+  input: a `-` argument (`/pr reply … -`, `/comment add … -`) is refused
+  with the command to run in a terminal. After `/task archive` the task's
+  tab closes. `/new`,
   `/sessions` (or `/home`), `/chat <id>`, `/attention` and `/quit` are the
   TUI's own. `/chat list`, `/chat new`, `/chat select <chat>` and `/chat fork`
   (or `/fork`) manage the tab's chats; after a switch the tab reopens on the
@@ -96,8 +121,11 @@ Read-only and mutating actions are distinguishable: creating a worktree or
 registering a repository needs its own key press or an explicit command
 (`/new`, `/repo add`), or, for an empty tab's first message, a confirmation
 asked once per run. Agent text, command output and diffs are sanitized of
-terminal control sequences. The transcript keeps its scroll position unless
-it is at the bottom. Supervisor calls never block rendering.
+terminal control sequences, errors included, even when a sequence arrives
+split across streamed chunks. The transcript keeps its scroll position
+unless it is at the bottom. Supervisor calls never block rendering. A tab
+whose follow fails during a turn follows again once the supervisor answers
+a refresh, so it still sees the turn end.
 
 ## Review screen
 

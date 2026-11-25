@@ -395,7 +395,8 @@ func TestOllamaModels(t *testing.T) {
 		t.Fatalf("models %+v %v", models, err)
 	}
 	f.srv.Close()
-	if _, err := Ollama(f.srv.URL, t.TempDir()).Models(context.Background()); err == nil || !strings.Contains(err.Error(), "cannot reach") {
+	if _, err := Ollama(f.srv.URL, t.TempDir()).Models(context.Background()); !errors.Is(err, ErrUnavailable) ||
+		!strings.HasPrefix(err.Error(), "cannot reach Ollama at "+f.srv.URL) {
 		t.Fatalf("down: %v", err)
 	}
 }
@@ -456,7 +457,10 @@ func (h *recorder) Event(typ string, data any) {
 	h.events = append(h.events, typ+" "+string(raw))
 	h.mu.Unlock()
 }
-func (h *recorder) Delta(string, string)                  {}
+func (h *recorder) Delta(string, string) {}
+func (h *recorder) StepDelta(typ, itemID, text string) {
+	h.Event(typ, map[string]string{"item_id": itemID, "text": text})
+}
 func (h *recorder) Thread(string)                         {}
 func (h *recorder) Approval(string, ApprovalRequest) bool { return false }
 func (h *recorder) Resolved(string)                       {}
@@ -765,5 +769,35 @@ func TestOllamaHistoryIsBounded(t *testing.T) {
 	}
 	if got := boundHistory(long); len(got) != 10 {
 		t.Fatalf("kept %d", len(got))
+	}
+}
+
+// TestOllamaRecordsTheTurnsUsage: the tokens Ollama reports for each request
+// of a turn, tool rounds included, are recorded once as the turn ends.
+func TestOllamaRecordsTheTurnsUsage(t *testing.T) {
+	counted := func(prompt, reply int) any {
+		return map[string]any{"message": map[string]any{"role": "assistant", "content": ""}, "done": true,
+			"prompt_eval_count": prompt, "eval_count": reply}
+	}
+	f := newFakeOllama(t, func(w http.ResponseWriter, _ *http.Request, round int, _ ollama.ChatRequest) {
+		if round == 0 {
+			send(w, callTool("list_dir", map[string]string{"path": "."}), counted(100, 10))
+			return
+		}
+		send(w, say("Done."), counted(150, 5))
+	})
+	e := setupOllama(t, f, llama)
+	events := e.turn(t, "look", nil)
+	if outcome(t, events) != "completed" || strings.Count(types(events), "usage") != 1 {
+		t.Fatalf("events: %s", types(events))
+	}
+	usage, _ := find(events, "usage")
+	var u Usage
+	must(t, json.Unmarshal(usage.Data, &u))
+	if u != (Usage{Auth: "local", InputTokens: 250, OutputTokens: 15}) {
+		t.Fatalf("usage: %s", usage.Data)
+	}
+	if !strings.HasSuffix(types(events), "usage turn.completed") {
+		t.Fatalf("usage is not recorded just before the turn ends: %s", types(events))
 	}
 }

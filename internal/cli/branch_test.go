@@ -50,8 +50,8 @@ func TestCommitPushAndUpdateCommands(t *testing.T) {
 	if err != nil || !strings.Contains(out, "Untracked:\n  ? login.go\n") || !strings.Contains(out, "Commit with:") {
 		t.Fatalf("preview: %v %q", err, out)
 	}
-	if _, _, err := execute("commit", "1", "-m", "add login"); ExitCode(err) != ExitConflict {
-		t.Fatalf("commit with nothing staged: %v", err)
+	if out, _, err := execute("commit", "1", "-m", "add login"); ExitCode(err) != ExitConflict || out != "" {
+		t.Fatalf("commit with nothing staged: %v %q", err, out)
 	}
 	out, _, err = execute("commit", "1", "-m", "add login", "--all")
 	if err != nil || !strings.Contains(out, "Committed ") || !strings.Contains(out, "1 file(s)") {
@@ -87,11 +87,17 @@ func TestTaskTitlesAreCleanedAndForksAnnounced(t *testing.T) {
 	}
 }
 
-func TestCIIsUnknownWhenGhIsSignedOut(t *testing.T) {
+func TestUnwatchSaysWhetherTheRepositoryWasPolled(t *testing.T) {
 	activeTask(t)
+	if out, _, err := execute("github", "unwatch", "1"); err != nil || out != "The repository was not being polled.\n" {
+		t.Fatalf("unwatch: %v %q", err, out)
+	}
+}
+
+func TestCIIsUnknownWhenGhIsSignedOut(t *testing.T) {
+	activeTask(t, fakeGH(ghtest.Install(t, ghtest.SignedOut())))
 	task := shownTask(t)
 	gitCmd(t, task.ProjectRoot, "remote", "add", "origin", "https://github.com/acme/widget.git")
-	ghtest.Install(t, ghtest.SignedOut())
 	out, _, err := execute("ci", "1")
 	if err != nil || !strings.Contains(out, ": unknown\n") || !strings.Contains(out, "gh auth login") {
 		t.Fatalf("ci: %v %q", err, out)

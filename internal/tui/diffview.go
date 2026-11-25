@@ -84,9 +84,10 @@ func (v *diffView) output(l transcript.Line) { v.note = l }
 
 // load reads the diff, the review state and the unsent comments.
 func (v *diffView) load(a *app) tea.Cmd {
+	uncommitted := v.uncommitted // read here: 'w' changes it while a load runs
 	return func() tea.Msg {
 		m := diffLoadedMsg{view: v}
-		m.err = a.c.call("task.diff", map[string]any{"id": v.task, "worktree": v.uncommitted}, &m.diff)
+		m.err = a.c.call("task.diff", map[string]any{"id": v.task, "worktree": uncommitted}, &m.diff)
 		if m.err == nil {
 			m.err = a.c.call("review.status", map[string]int64{"task": v.task}, &m.review)
 		}
@@ -101,7 +102,7 @@ func (v *diffView) load(a *app) tea.Cmd {
 func (v *diffView) change(a *app, method string, params any, note func(out any) string, out any) tea.Cmd {
 	return func() tea.Msg {
 		if err := a.c.call(method, params, out); err != nil {
-			return diffDoneMsg{v, transcript.Line{Kind: transcript.Bad, Text: "✗ " + err.Error()}}
+			return diffDoneMsg{v, errLine(err)}
 		}
 		return diffDoneMsg{v, transcript.Line{Kind: transcript.Good, Text: note(out)}}
 	}
@@ -110,7 +111,7 @@ func (v *diffView) change(a *app, method string, params any, note func(out any) 
 // take takes a load's result, keeping the selected file and line.
 func (v *diffView) take(m diffLoadedMsg) {
 	if m.err != nil {
-		v.note = transcript.Line{Kind: transcript.Bad, Text: "✗ " + m.err.Error()}
+		v.note = errLine(m.err)
 		return
 	}
 	selected := ""

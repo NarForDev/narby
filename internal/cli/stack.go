@@ -31,6 +31,10 @@ func printStack(w io.Writer, r any) error {
 		}
 		fmt.Fprintf(w, "%s %s#%d %s  %s%s\n", mark, strings.Repeat("  ", e.Depth), e.Task, transcript.Clean(e.Title), transcript.Clean(branch), state)
 	}
+	if v.Base != "" {
+		_, err := fmt.Fprintf(w, "Task %d now updates from %s.\n", v.Task, transcript.Clean(v.Base))
+		return err
+	}
 	return nil
 }
 

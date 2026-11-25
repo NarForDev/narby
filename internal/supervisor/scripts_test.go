@@ -3,6 +3,7 @@ package supervisor
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -220,5 +221,24 @@ func TestScriptDirRefusesJunctionsOut(t *testing.T) {
 	junction(t, filepath.Join(task.Workspace.Path, "sub"), t.TempDir())
 	if _, err := runScript(t, dir, scriptRunParams{Task: task.ID, Name: "where"}); errCode(err) != "script_failed" || !strings.Contains(err.Error(), "outside the worktree") {
 		t.Fatalf("junction dir: %v", err)
+	}
+}
+
+// A setup that fails without output ends its error at the next step, not
+// with an empty excerpt.
+func TestSilentScriptFailureHasNoEmptyExcerpt(t *testing.T) {
+	dir := stateDir(t)
+	startServing(t, dir)
+	project := addProject(t, dir, newRepo(t, ""))
+	var c RepoConfig
+	must(t, call(t, dir, "config.show", repoParams{Repo: project}, &c))
+	writeConfig(t, c.SharedPath, `{"version": 1, "scripts": {"setup": {"command": ["git", "rev-parse", "--verify", "--quiet", "refs/heads/nope"]}}}`)
+	var scripts RepoScripts
+	must(t, call(t, dir, "script.list", repoParams{Repo: project}, &scripts))
+	must(t, call(t, dir, "script.trust", scriptTrustParams{Repo: project, Digest: scripts.Digest}, nil))
+	task := newTaskIn(t, dir, project, "Fix")
+	err := call(t, dir, "task.start", taskStartParams{ID: task.ID}, nil)
+	if errCode(err) != "script_failed" || !strings.HasSuffix(err.Error(), fmt.Sprintf("run `suki run %d setup`", task.ID)) {
+		t.Fatalf("silent failure: %q", err)
 	}
 }

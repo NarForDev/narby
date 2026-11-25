@@ -26,7 +26,7 @@ func commitCommand(version string) *cobra.Command {
 		Use:   "commit <task-id>",
 		Short: "Show a task worktree's changes, and commit them with -m",
 		Long: "Without -m, shows what is staged, modified and untracked in the task's worktree.\n" +
-			"With -m, shows that and commits what is staged, or every change with --all.\n" +
+			"With -m, commits what is staged, or every change with --all.\n" +
 			"An empty commit is refused. Repository hooks run as they would for git.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -34,11 +34,14 @@ func commitCommand(version string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			var st supervisor.BranchStatus
-			if err := callSupervisor(cmd, version, quickTimeout, "git.status", map[string]int64{"task": id}, &st); err != nil {
-				return err
-			}
 			if message == "" {
+				if all {
+					return usage(fmt.Errorf("--all needs -m"))
+				}
+				var st supervisor.BranchStatus
+				if err := callSupervisor(cmd, version, quickTimeout, "git.status", map[string]int64{"task": id}, &st); err != nil {
+					return err
+				}
 				if asJSON {
 					return writeJSON(cmd.OutOrStdout(), st)
 				}
@@ -47,11 +50,6 @@ func commitCommand(version string) *cobra.Command {
 				}
 				_, err := fmt.Fprintln(cmd.OutOrStdout(), "Commit with: suki commit", id, `-m "message" [--all]`)
 				return err
-			}
-			if !asJSON {
-				if err := printBranchStatus(cmd.OutOrStdout(), st); err != nil {
-					return err
-				}
 			}
 			var result supervisor.CommitResult
 			params := map[string]any{"task": id, "message": message, "all": all}

@@ -6,7 +6,11 @@ package checks
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
 	"time"
 
 	"github.com/NarForDev/suki/internal/proc"
@@ -36,6 +40,9 @@ func Run(ctx context.Context, dir string, argv []string, timeout time.Duration) 
 	// then kills what is left.
 	cmd.WaitDelay = 2 * time.Second
 	noConsole(cmd)
+	if err := checkBatchArgs(cmd); err != nil {
+		return Result{State: "error", Output: err.Error(), Duration: time.Since(start)}
+	}
 	out := &tail{limit: MaxOutput}
 	cmd.Stdout, cmd.Stderr = out, out
 	tree, err := proc.Start(cmd)
@@ -74,6 +81,31 @@ func Run(ctx context.Context, dir string, argv []string, timeout time.Duration) 
 	out.Write([]byte(reason))
 	r.Output = out.String()
 	return r
+}
+
+// checkBatchArgs refuses to run a .bat or .cmd file with arguments cmd.exe
+// would interpret: Windows runs them through cmd.exe, so despite os/exec's
+// quoting such an argument could run another command.
+func checkBatchArgs(cmd *exec.Cmd) error {
+	if runtime.GOOS != "windows" {
+		return nil
+	}
+	path := cmd.Path
+	if !filepath.IsAbs(path) && cmd.Dir != "" {
+		path = filepath.Join(cmd.Dir, path) // os/exec resolves it there when starting
+	}
+	if found, err := exec.LookPath(path); err == nil {
+		path = found // with the extension os/exec adds
+	}
+	if ext := strings.ToLower(filepath.Ext(path)); ext != ".bat" && ext != ".cmd" {
+		return nil
+	}
+	for _, arg := range cmd.Args[1:] {
+		if strings.ContainsAny(arg, "\"&|<>^%!\r\n") {
+			return fmt.Errorf("refusing to run %s with the argument %q: cmd.exe, which runs .bat and .cmd files, would interpret its characters (any of \" & | < > ^ %% ! or a line break)", filepath.Base(path), arg)
+		}
+	}
+	return nil
 }
 
 // tail keeps the last limit bytes written to it. Run passes the same tail as

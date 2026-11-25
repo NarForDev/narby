@@ -208,7 +208,11 @@ func TestWatchPollsInTheBackgroundAndStopsWithTheSupervisor(t *testing.T) {
 		t.Fatalf("repeated polls recorded %d events, want 1: %+v", len(events), events)
 	}
 
-	must(t, call(t, dir, "github.unwatch", repoIDParams{Repo: task.ProjectID}, nil))
+	var unwatched map[string]bool
+	must(t, call(t, dir, "github.unwatch", repoIDParams{Repo: task.ProjectID}, &unwatched))
+	if !unwatched["watched"] {
+		t.Fatalf("unwatch: %v", unwatched)
+	}
 	time.Sleep(100 * time.Millisecond) // a poll in flight finishes
 	n := polls()
 	time.Sleep(2500 * time.Millisecond)
@@ -218,6 +222,10 @@ func TestWatchPollsInTheBackgroundAndStopsWithTheSupervisor(t *testing.T) {
 	must(t, call(t, dir, "github.watches", nil, &watches))
 	if len(watches) != 0 {
 		t.Fatalf("watches after unwatch: %+v", watches)
+	}
+	must(t, call(t, dir, "github.unwatch", repoIDParams{Repo: task.ProjectID}, &unwatched))
+	if unwatched["watched"] {
+		t.Fatalf("unwatch of an unwatched repository: %v", unwatched)
 	}
 	// Watching again; the supervisor's shutdown (test cleanup) must end the loop.
 	must(t, call(t, dir, "github.watch", watchParams{Repo: task.ProjectID, IntervalSeconds: 1}, nil))

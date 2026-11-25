@@ -170,3 +170,37 @@ func TestRetargetWaitsForTheParentToMergeAndOnlyEditsTheBase(t *testing.T) {
 		t.Fatalf("after retargeting the child updates from %q", u.Base)
 	}
 }
+
+// Unstacking a task that started from its parent makes it update from the
+// base of the stack's root again, not from the former parent's branch.
+func TestUnstackRestoresTheBase(t *testing.T) {
+	dir := stateDir(t)
+	startServing(t, dir)
+	repo := newRepo(t, "")
+	project := addProject(t, dir, repo)
+	a := newTaskIn(t, dir, project, "Base API")
+	must(t, call(t, dir, "task.start", taskStartParams{ID: a.ID}, &a))
+	b := newTaskIn(t, dir, project, "Use API")
+	must(t, call(t, dir, "stack.set", stackSetParams{Task: b.ID, Parent: a.ID}, nil))
+	must(t, call(t, dir, "task.start", taskStartParams{ID: b.ID}, &b))
+	must(t, call(t, dir, "task.show", idParams{ID: b.ID}, &b))
+	if b.Source == nil || b.Source.BaseRef != a.Workspace.Branch {
+		t.Fatalf("stacked base: %+v", b.Source)
+	}
+
+	var view StackView
+	must(t, call(t, dir, "stack.set", stackSetParams{Task: b.ID}, &view))
+	if view.Base != "main" {
+		t.Fatalf("unstack view: %+v", view)
+	}
+	must(t, call(t, dir, "task.show", idParams{ID: b.ID}, &b))
+	if b.Source.BaseRef != "main" {
+		t.Fatalf("base after unstack: %q", b.Source.BaseRef)
+	}
+	commitFile(t, a.Workspace.Path, "api.txt", "v1\n", "api v1")
+	var u UpdateResult
+	must(t, call(t, dir, "git.update", updateParams{Task: b.ID}, &u))
+	if u.Base != "main" || u.Result != "up_to_date" {
+		t.Fatalf("update after unstack: %+v", u)
+	}
+}

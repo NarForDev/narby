@@ -428,6 +428,18 @@ func (f *fake) runTurn(turn, prompt, cwd string, interrupt <-chan struct{}) {
 	f.notify("turn/started", map[string]any{"threadId": f.thread, "turn": map[string]any{"id": turn, "status": "inProgress", "items": []any{}}})
 	f.item("item/completed", map[string]any{"type": "reasoning", "id": "r-1", "summary": []string{"Planning the change"}})
 	switch {
+	case strings.Contains(prompt, "narrate"):
+		// Reasoning and command output stream before their items complete.
+		f.notify("item/reasoning/summaryTextDelta", map[string]any{"threadId": f.thread, "turnId": turn, "itemId": "r-2", "delta": "Look", "summaryIndex": 0})
+		f.notify("item/reasoning/summaryPartAdded", map[string]any{"threadId": f.thread, "turnId": turn, "itemId": "r-2", "summaryIndex": 1})
+		f.notify("item/reasoning/summaryTextDelta", map[string]any{"threadId": f.thread, "turnId": turn, "itemId": "r-2", "delta": "Test", "summaryIndex": 1})
+		f.item("item/completed", map[string]any{"type": "reasoning", "id": "r-2", "summary": []string{"Look", "Test"}})
+		command := map[string]any{"type": "commandExecution", "id": "cmd-1", "command": "go version", "cwd": cwd, "status": "inProgress", "commandActions": []any{}}
+		f.item("item/started", command)
+		f.notify("item/commandExecution/outputDelta", map[string]any{"threadId": f.thread, "turnId": turn, "itemId": "cmd-1", "delta": "go1\n"})
+		command["status"], command["exitCode"], command["durationMs"], command["aggregatedOutput"] = "completed", 0, 1, "go1\n"
+		f.item("item/completed", command)
+		f.message("Done.")
 	case strings.Contains(prompt, "crash"):
 		f.notify("item/agentMessage/delta", map[string]any{"threadId": f.thread, "turnId": turn, "itemId": "msg-1", "delta": "Start"})
 		time.Sleep(50 * time.Millisecond)

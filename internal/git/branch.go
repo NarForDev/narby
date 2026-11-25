@@ -122,8 +122,12 @@ func operation(ctx context.Context, dir string) (string, error) {
 
 // Commit records the staged changes in dir, after staging every change
 // (gitignored files excepted) if all is set, and returns the new commit.
-// Hooks run as for plain git. The message goes through stdin, not arguments.
+// Hooks run as for plain git, unless they are in the worktree and changed
+// (ErrHooksChanged). The message goes through stdin, not arguments.
 func Commit(ctx context.Context, dir, message string, all bool) (string, error) {
+	if err := checkHooks(ctx, dir); err != nil {
+		return "", err
+	}
 	if all {
 		if _, err := Run(ctx, dir, DefaultTimeout, "add", "--all"); err != nil {
 			return "", err
@@ -229,8 +233,11 @@ func Fetch(ctx context.Context, dir, remote string, refspecs ...string) error {
 // Push pushes the local branch to the branch of the same name on remote.
 // With force, it overwrites the remote branch only if it is still at lease
 // ("" meaning it must not exist), as --force-with-lease does; it never
-// forces unconditionally.
+// forces unconditionally. Hooks run as for Commit.
 func Push(ctx context.Context, dir, remote, branch string, force bool, lease string) error {
+	if err := checkHooks(ctx, dir); err != nil {
+		return err
+	}
 	ref := "refs/heads/" + branch
 	args := []string{"push", "--quiet"}
 	if force {
@@ -255,9 +262,13 @@ func (e *MergeConflictError) Error() string {
 // it then points at. If the merge stops on conflicts it is aborted, so
 // nothing is left half done, and a *MergeConflictError lists the files. A
 // merge that fails and cannot be aborted is reported, never left silently.
+// Hooks run as for Commit.
 func Merge(ctx context.Context, dir, ref string) (string, error) {
 	if ref == "" || strings.HasPrefix(ref, "-") {
 		return "", fmt.Errorf("%w %q", ErrNoCommit, ref)
+	}
+	if err := checkHooks(ctx, dir); err != nil {
+		return "", err
 	}
 	_, mergeErr := Run(ctx, dir, WorktreeTimeout, "merge", "--no-edit", "--no-stat", "--end-of-options", ref)
 	if mergeErr == nil {

@@ -30,15 +30,17 @@ type ProjectView struct {
 // only by task.show. WorkspaceMissing is checked when read.
 type TaskView struct {
 	store.Task
-	Workspace        *store.Workspace  `json:"workspace"`
-	WorkspaceMissing bool              `json:"workspace_missing"`
-	Goal             *store.Goal       `json:"goal,omitempty"`
-	Progress         []store.Note      `json:"progress,omitempty"`
-	Running          bool              `json:"running"`            // a turn is running
-	Queued           int               `json:"queued"`             // messages queued; set by task.list
-	Blockers         []int64           `json:"blockers,omitempty"` // dependencies not done; set by task.list and task.show
-	Settings         *TaskSettings     `json:"settings,omitempty"` // set by task.show
-	Source           *store.TaskSource `json:"source,omitempty"`   // set by task.show
+	Workspace        *store.Workspace      `json:"workspace"`
+	WorkspaceMissing bool                  `json:"workspace_missing"`
+	Goal             *store.Goal           `json:"goal,omitempty"`
+	Progress         []store.Note          `json:"progress,omitempty"`
+	Running          bool                  `json:"running"`            // a turn is running
+	Queued           int                   `json:"queued"`             // messages queued; set by task.list
+	Blockers         []int64               `json:"blockers,omitempty"` // dependencies not done; set by task.list and task.show
+	Settings         *TaskSettings         `json:"settings,omitempty"` // set by task.show
+	Source           *store.TaskSource     `json:"source,omitempty"`   // set by task.show
+	Copied           *workspace.CopyResult `json:"copied,omitempty"`   // set by task.start, if the repository copies files
+	Notice           string                `json:"notice,omitempty"`   // set by task.start: what it did not do, such as run hooks
 }
 
 // FoundProject is the repository containing a directory: Root, and the
@@ -165,6 +167,8 @@ func translate(err error) error {
 		return ipc.Errorf("dirty", "%v", err)
 	case errors.Is(err, workspace.ErrIgnored):
 		return ipc.Errorf("ignored_files", "%v; commit them, delete them, or use --discard-ignored", err)
+	case errors.Is(err, git.ErrHooksChanged):
+		return ipc.Errorf("hooks_changed", "%v; Suki does not run hooks an agent could have written. Review the changes, then make them match the checkout, or run git in the worktree yourself", err)
 	case errors.Is(err, store.ErrConflict), errors.Is(err, workspace.ErrConflict):
 		// The code already says "conflict"; do not repeat it in the message.
 		return ipc.Errorf("conflict", "%s", strings.TrimPrefix(err.Error(), workspace.ErrConflict.Error()+": "))
@@ -174,6 +178,8 @@ func translate(err error) error {
 		return ipc.Errorf("codex_missing", "%v", err)
 	case errors.Is(err, codex.ErrUnsupported):
 		return ipc.Errorf("unsupported", "%v", err)
+	case errors.Is(err, agent.ErrUnavailable):
+		return ipc.Errorf("unavailable", "%v", err)
 	case errors.Is(err, agent.ErrConflict):
 		return ipc.Errorf("conflict", "%s", strings.Replace(err.Error(), agent.ErrConflict.Error()+": ", "", 1))
 	case errors.Is(err, agent.ErrLagged):
@@ -520,6 +526,10 @@ func (s *supervisor) startTask(p taskStartParams) (any, error) {
 	} else if src.Kind == "pr" {
 		return nil, badRequest("task %d starts from pull request #%d's head; --base does not apply", task.ID, src.Number)
 	}
+	copyFiles, err := s.prepareCopy(task)
+	if err != nil {
+		return nil, err
+	}
 	setup, err := s.lifecycle(task, config.Setup)
 	if err != nil {
 		return nil, err
@@ -535,10 +545,25 @@ func (s *supervisor) startTask(p taskStartParams) (any, error) {
 	if err := s.recordBase(task, p.Base); err != nil {
 		return nil, err
 	}
+	copied, err := copyFiles(false) // before setup, which may read them
+	if err != nil {
+		next := fmt.Sprintf("the worktree is ready; fix it and run `suki copy %d`", task.ID)
+		if _, _, ok, _ := s.script(task, config.Setup); ok {
+			next = fmt.Sprintf("the worktree is ready, but setup did not run; fix it, then run `suki copy %d` and `suki run %d setup`", task.ID, task.ID)
+		}
+		return nil, copyFailed(copied, err, next)
+	}
 	if err := setup(); err != nil {
 		return nil, err
 	}
-	return s.taskView(task.ID, false)
+	view, err := s.taskView(task.ID, false)
+	if err == nil {
+		view.Copied = copied
+		if hooks, _ := git.CheckoutHooksPath(s.ops, task.ProjectRoot); hooks != "" {
+			view.Notice = fmt.Sprintf("git hooks in %s (core.hooksPath) did not run while the worktree was created: they come from the branch checked out", hooks)
+		}
+	}
+	return view, err
 }
 
 func (s *supervisor) finishTask(p idParams) (any, error) {
@@ -594,14 +619,16 @@ func (s *supervisor) removeWorkspace(p workspaceRemoveParams) (any, error) {
 	}
 	defer s.agents.Release(task.ID)
 	defer s.track()()
-	// Cleanup runs only if the worktree can then be removed.
-	if err := s.ws.CheckRemovable(s.ops, task, p.DiscardIgnored); err != nil {
+	// Cleanup runs only if the worktree can then be removed. Unchanged
+	// copies of the checkout's files do not stop it.
+	copied := s.copyPatterns(task)
+	if err := s.ws.CheckRemovable(s.ops, task, p.DiscardIgnored, copied); err != nil {
 		return nil, err
 	}
 	if err := cleanup(); err != nil {
 		return nil, err
 	}
-	if err := s.ws.Remove(s.ops, task, p.DiscardIgnored); err != nil {
+	if err := s.ws.Remove(s.ops, task, p.DiscardIgnored, copied); err != nil {
 		return nil, err
 	}
 	return s.taskView(task.ID, false)

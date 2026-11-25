@@ -68,11 +68,16 @@ func (s *supervisor) removePersonality(p personalityParams) (any, error) {
 }
 
 // personalityProfile reports whether name is a personality profile, which
-// the provider must be able to take.
+// the provider must be able to take. A provider that takes profiles offers
+// no personalities of its own, so for it a name that is not a profile is a
+// missing profile.
 func (s *supervisor) personalityProfile(provider agent.Provider, name string) (bool, error) {
 	_, err := s.store.Personality(name)
+	if errors.Is(err, store.ErrNotFound) && agent.TakesTurnOptions(provider) {
+		return false, missingProfile(name)
+	}
 	if errors.Is(err, store.ErrNotFound) {
-		return false, nil
+		return false, nil // left to the provider's own personalities
 	}
 	if err != nil {
 		return false, err
@@ -81,4 +86,10 @@ func (s *supervisor) personalityProfile(provider agent.Provider, name string) (b
 		return false, badRequest("%s cannot take personality profiles", provider.Name())
 	}
 	return true, nil
+}
+
+// missingProfile is the error for a personality setting that names no
+// profile, such as one removed after the setting was made.
+func missingProfile(name string) error {
+	return ipc.Errorf("not_found", "personality profile %q not found; add it with `suki personality add %s` or clear the personality setting", name, name)
 }

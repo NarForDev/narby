@@ -4,8 +4,10 @@ Implements the foundations of features 2 (own account, Codex only), 24
 (streaming chat), 25 (tool activity), 26 (approve/deny), 27 (stop/resume),
 51 (diff viewer) and 48 (tests/builds/lint), CLI only. This is the first
 milestone: a task's agent runs in its worktree, streams its work, asks before
-acting outside the sandbox, and survives disconnects and crashes. All seven
-stay `planned` in the catalog until their full descriptions are met.
+acting outside the sandbox, and survives disconnects and crashes. Features 24,
+26, 27, 48 and 51 have since been marked `implemented`, with Claude Code and
+Ollama covered too; 2 (own accounts) and 25 (tool activity views) stay
+`planned`.
 
 ## Decisions
 
@@ -17,15 +19,15 @@ stay `planned` in the catalog until their full descriptions are met.
 | Authentication | Owned by Codex (`account/read`, `account/login/start`); Suki never sees a token |
 | Safety default | `approvalPolicy: on-request`, sandbox `workspace-write` rooted at the worktree, network off |
 | Refused | `danger-full-access` and approval policy `never` |
-| Chats | One session per task (multiple chats are feature 11) |
+| Chats | One session per task (superseded: feature 11 allows several chats per task; see [architecture](architecture.md#sessions-and-chats)) |
 | Turns | At most one running turn per workspace |
 | Checks | Named argv commands stored per repository in Suki's database, run without a shell |
 | Diff source | Git, against the task's base commit, including untracked files |
 
 Checks live in the database rather than a committed file because a file format
 is a contract with every repository that adopts it. Shared repository
-configuration (feature 49) will define that format once and import these
-definitions.
+configuration (feature 49) has since defined `.suki/config.json`, but it does
+not import checks: they are still added with `suki check add`.
 
 The protocol facts here were taken from `codex app-server generate-json-schema`
 of codex-cli 0.159.2. The app server is marked experimental; see
@@ -72,7 +74,7 @@ the same goroutine that delivers its notifications.
 
 | Table | Fields |
 | --- | --- |
-| `sessions` | task (unique), provider, Codex thread id |
+| `sessions` | task (unique when written; a later migration dropped that, so a task has several chats), provider, Codex thread id |
 | `turns` | session, Codex turn id, prompt, state, error, start and end times |
 | `events` | sequence, session, turn, type, JSON payload (at most 64 KiB) |
 | `approvals` | turn, kind (command or file change), JSON-RPC request id, command, cwd, reason, state |

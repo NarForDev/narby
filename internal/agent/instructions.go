@@ -42,8 +42,12 @@ func (o TurnOptions) needsOptions() bool { return o.Plan || o.Personality != "" 
 type optionsRun interface{ setOptions(TurnOptions) }
 
 // TakesTurnOptions reports whether p's turns can run in plan mode and take
-// personality profiles.
+// personality profiles. A wrapper that embeds a Provider, which does not
+// pass on this unexported method, says what it wraps with Unwrap.
 func TakesTurnOptions(p Provider) bool {
+	if w, ok := p.(interface{ Unwrap() Provider }); ok {
+		return TakesTurnOptions(w.Unwrap())
+	}
 	_, ok := p.(interface{ takesTurnOptions() })
 	return ok
 }

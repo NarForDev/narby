@@ -37,9 +37,12 @@ type Command struct {
 // pollEvery is how often tasks and approvals are refreshed.
 var pollEvery = 2 * time.Second
 
-// screen is one view on the stack: the tabs, then the sessions overlay or
-// the palette on top of them. Later views (diff viewer, files, dashboard)
-// are further screens.
+// frameEvery is how often a running turn's spinner moves.
+var frameEvery = 120 * time.Millisecond
+
+// screen is one view on the stack: the tabs, then the sessions overlay, the
+// review screen or the palette on top of them. Later views (files,
+// dashboard) are further screens.
 type screen interface {
 	update(a *app, msg tea.Msg) tea.Cmd
 	view(a *app, width, height int) string
@@ -48,15 +51,16 @@ type screen interface {
 }
 
 type app struct {
-	opts    Options
-	c       client
-	send    func(tea.Msg) // delivers messages from background goroutines
-	screens []screen
-	tabs    *tabs // always the bottom screen
-	width   int
-	height  int
-	slash   []slashEntry // what the "/" popup offers
-	gen     int          // the latest follow's generation, unique among tabs
+	opts      Options
+	c         client
+	send      func(tea.Msg) // delivers messages from background goroutines
+	screens   []screen
+	tabs      *tabs // always the bottom screen
+	width     int
+	height    int
+	slash     []slashEntry // what the "/" popup offers
+	gen       int          // the latest follow's generation, unique among tabs
+	animating bool         // a frameMsg is scheduled
 
 	found   *supervisor.FoundProject // the cwd's repository; nil outside one
 	looked  bool                     // found is known
@@ -71,6 +75,8 @@ type app struct {
 	cmdCancel context.CancelFunc    // the running "/" command, if any
 	cmdOut    func(transcript.Line) // where it prints: the screen it was typed on
 	cmdTask   int64                 // the tab's task it ran for, or 0
+	cmdChat   *chat                 // the tab it was typed in, or nil
+	archiving int64                 // the task it archives, if it is "task archive"
 	reopen    bool                  // the running command changes that task's current chat
 	switched  string                // and continues it with this provider
 }
@@ -95,6 +101,10 @@ func newApp(opts Options) *app {
 type tickMsg struct{}
 
 func tick() tea.Cmd { return tea.Tick(pollEvery, func(time.Time) tea.Msg { return tickMsg{} }) }
+
+type frameMsg struct{}
+
+func nextFrame() tea.Cmd { return tea.Tick(frameEvery, func(time.Time) tea.Msg { return frameMsg{} }) }
 
 func (a *app) Init() tea.Cmd {
 	return tea.Batch(a.c.poll, a.find())
@@ -150,7 +160,17 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return a, tea.Batch(cmds...)
 	case eventMsg, followDoneMsg, settingsMsg, sentMsg, firstMsg:
-		return a, a.tabs.update(a, msg) // a tab's, whatever is on top
+		cmd := a.tabs.update(a, msg) // a tab's, whatever is on top
+		if !a.animating && a.tabs.running() {
+			a.animating = true
+			cmd = tea.Batch(cmd, nextFrame())
+		}
+		return a, cmd
+	case frameMsg:
+		if a.animating = a.tabs.running(); a.animating {
+			return a, nextFrame()
+		}
+		return a, nil
 	case diffLoadedMsg, diffDoneMsg: // a review screen's, whatever is on top
 		var cmds []tea.Cmd
 		for _, s := range a.screens {
@@ -175,7 +195,9 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		reopen, switched := a.reopen && msg.err == nil, a.switched
 		a.reopen, a.switched = false, ""
 		if msg.err != nil {
-			a.cmdOut(transcript.Line{Kind: transcript.Bad, Text: "✗ " + msg.err.Error()})
+			a.cmdOut(errLine(msg.err))
+		} else if a.archiving != 0 {
+			cmds = append(cmds, a.checkArchived(a.archiving))
 		}
 		if a.found != nil && a.found.Project == nil { // "/repo add ." may have registered it
 			cmds = append(cmds, a.find())
@@ -189,6 +211,8 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, readSettings(a.c, a.cmdTask))
 		}
 		return a, tea.Batch(cmds...)
+	case archivedMsg: // an archived task's tab would be blank: task.list leaves it out
+		return a, a.tabs.drop(a, msg.task)
 	}
 	return a, a.top().update(a, msg)
 }
@@ -239,11 +263,15 @@ func (a *app) waiting(id int64) int {
 // command runs a "/" line typed on the current screen. In a chat, task is
 // the open task, filled in for commands that take one.
 func (a *app) command(line string, task int64) tea.Cmd {
-	out := a.top().output
+	out, owner := a.top().output, (*chat)(nil)
+	if a.top() == a.tabs { // it prints into this tab, even after a switch
+		owner = a.tabs.focused()
+		out = owner.output
+	}
 	out(transcript.Line{Kind: transcript.Prompt, Text: "⌘ " + transcript.Clean(line)})
 	args, err := splitArgs(strings.TrimPrefix(line, "/"))
 	if err != nil {
-		out(transcript.Line{Kind: transcript.Bad, Text: "✗ " + err.Error()})
+		out(errLine(err))
 		return nil
 	}
 	if len(args) == 0 {
@@ -318,6 +346,10 @@ func (a *app) command(line string, task int64) tea.Cmd {
 	if task != 0 {
 		args = withTask(args, task)
 	}
+	if readsStdin(args) {
+		out(transcript.Line{Kind: transcript.Bad, Text: "✗ - reads standard input, which commands here do not get: run suki " + transcript.Clean(strings.Join(args, " ")) + " in a terminal"})
+		return nil
+	}
 	if len(args) >= 2 {
 		if why, ok := unavailable[args[0]+" "+args[1]]; ok {
 			out(transcript.Line{Kind: transcript.Bad, Text: "✗ not available here: " + why})
@@ -329,7 +361,11 @@ func (a *app) command(line string, task int64) tea.Cmd {
 	}
 	a.cmdID++
 	ctx, cancel := context.WithCancel(context.Background())
-	a.cmdCancel, a.cmdOut, a.cmdTask = cancel, out, task
+	a.cmdCancel, a.cmdOut, a.cmdTask, a.cmdChat = cancel, out, task, owner
+	a.archiving = 0
+	if len(args) >= 3 && args[0] == "task" && args[1] == "archive" {
+		a.archiving, _ = strconv.ParseInt(args[2], 10, 64)
+	}
 	return runCommand(ctx, a.opts.Exec, a.send, a.cmdID, args)
 }
 
@@ -364,9 +400,10 @@ func (a *app) settingsCommand(args []string, task int64) []string {
 	return nil
 }
 
-// cancelCommand stops a running "/" command; it reports whether one ran.
-func (a *app) cancelCommand() bool {
-	if a.cmdCancel == nil {
+// cancelCommand stops the running "/" command if it was typed in tab c; it
+// reports whether one was.
+func (a *app) cancelCommand(c *chat) bool {
+	if a.cmdCancel == nil || a.cmdChat != c {
 		return false
 	}
 	a.cmdCancel()
@@ -374,6 +411,21 @@ func (a *app) cancelCommand() bool {
 	a.cmdID++ // ignore what it still prints
 	a.cmdOut(transcript.Line{Kind: transcript.Warn, Text: "■ cancelled"})
 	return true
+}
+
+// archivedMsg reports that a task a command archived is archived.
+type archivedMsg struct{ task int64 }
+
+// checkArchived reports archivedMsg if the task is archived now; "task
+// archive --help" succeeds without archiving.
+func (a *app) checkArchived(task int64) tea.Cmd {
+	return func() tea.Msg {
+		var t supervisor.TaskView
+		if a.c.call("task.show", map[string]int64{"id": task}, &t) != nil || t.ArchivedAt == nil {
+			return nil
+		}
+		return archivedMsg{task}
+	}
 }
 
 // openTab closes any overlay and focuses the task's tab, opening one.
@@ -404,6 +456,12 @@ func (a *app) project() int64 {
 		return 0
 	}
 	return a.found.Project.ID
+}
+
+// errLine shows an error, which may quote agent or repository text, cleaned
+// of terminal control.
+func errLine(err error) transcript.Line {
+	return transcript.Line{Kind: transcript.Bad, Text: "✗ " + transcript.Clean(err.Error())}
 }
 
 // render wraps and colors lines to width. A reply takes its provider's

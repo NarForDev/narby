@@ -4,12 +4,14 @@
 
 The repository contains one Go module and executable. Cobra handles commands;
 Bubble Tea, Bubbles, and Lip Gloss handle the TUI. The runtime checker resolves
-executable paths without running commands. An embedded JSON catalog retains all
-74 planned features and drives both roadmap views. A per-user supervisor owns
-the SQLite database and serves clients over a local socket. It registers
-repositories, stores tasks and goals, and creates and removes task worktrees by
-running git. It starts `codex app-server` for the Codex sign-in and for each
-agent turn, which runs in the task's worktree; events are stored and streamed to
+executable paths without running commands. An embedded JSON catalog holds all
+74 product features, each `planned` or `implemented`, and drives both roadmap
+views. A per-user supervisor owns the SQLite database and serves clients over a
+local socket. It registers repositories, stores tasks and goals, and creates and
+removes task worktrees by running git. Each agent turn runs in the task's
+worktree through one of three providers: `codex app-server` (also used for the
+Codex sign-in), `claude -p` with your own Claude Code sign-in, or Suki's own
+tool loop against a local Ollama server; events are stored and streamed to
 clients, and approval requests wait for the user. It shows a task's diff against
 its base commit and runs each repository's checks in task worktrees. Line
 comments record the revision and text they refer to and are sent to the
@@ -27,7 +29,8 @@ commands, and routines. It connects directly to user-selected services; there is
 no Suki-hosted inference proxy or hosted task database.
 
 Windows is the first target. Unix implementations must be tested before claiming
-support for the full application. Current CI checks the scaffold on all three OSes.
+support for the full application. CI runs the full test suite and builds on
+Windows, Linux and macOS (the race detector and coverage on Linux).
 
 ## Boundaries
 
@@ -141,9 +144,10 @@ and cursors; a gap requires refresh. This is not an event-sourced architecture.
 
 ## Data and recovery
 
-SQLite is proposed for records; large logs/media belong in bounded artifact storage.
-Credentials remain outside transcripts/config exports. Prefer explicit SQL and
-migrations over an ORM. Evaluate a CGO-free driver with packaged binaries first.
+Records live in SQLite through the CGO-free `modernc.org/sqlite` driver, with
+explicit SQL and `PRAGMA user_version` migrations rather than an ORM; large
+logs/media belong in bounded artifact storage. Credentials remain outside
+transcripts/config exports.
 
 On restart, reconcile records, owned processes, native sessions, and Git state.
 Mark uncertainty interrupted, invalidate stale approvals, and offer supported
@@ -168,15 +172,33 @@ missed-run behavior, allowed actions, concurrency and deduplication. Background
 approval requests wait in the attention queue. Sleeping machines cannot execute jobs.
 The local MCP server must use the same permission boundary as human-facing clients.
 
-## Sources and dependency candidates
+## Dependencies
+
+Installed, beyond Cobra and the Charm TUI libraries (Bubble Tea, Bubbles, Lip
+Gloss):
+
+- [`modernc.org/sqlite`](https://pkg.go.dev/modernc.org/sqlite): SQLite without
+  CGO, so release builds cross-compile as plain Go.
+- `golang.org/x/sys`: Windows APIs the standard library lacks: Job Objects,
+  the supervisor's file lock and detached launch, starting children without a
+  console, process statistics for `doctor`, and the state directory's access
+  control.
+- `github.com/charmbracelet/x/term` (Suki does not use `golang.org/x/term`):
+  terminal detection and reading an API key without echo, from the same family
+  as the TUI libraries.
+- `github.com/charmbracelet/x/ansi`: measuring, cutting and wrapping text that
+  holds escape sequences and wide characters, as the TUI renders it.
+
+The local transport is a Unix-domain socket from the standard library (Windows
+10 1803+ supports them), so Windows named pipes (`go-winio`) are not needed.
+
+## Sources and candidates
 
 - [Codex app server](https://learn.chatgpt.com/docs/app-server)
 - [Claude CLI](https://code.claude.com/docs/en/cli-reference)
 - [Claude Agent SDK access guidance](https://code.claude.com/docs/en/agent-sdk/overview)
 - [Ollama tools](https://docs.ollama.com/capabilities/tool-calling)
-- [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk)
-- [SQLite driver](https://pkg.go.dev/modernc.org/sqlite)
-- [Windows named pipes](https://github.com/Microsoft/go-winio)
+- [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk): a candidate for
+  the MCP features, not installed or approved.
 
-These additional dependencies are candidates, not installed components or approved
-future changes. Provider documentation and authorization requirements can change.
+Provider documentation and authorization requirements can change.

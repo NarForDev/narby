@@ -57,21 +57,31 @@ func scriptsCommand(version string) *cobra.Command {
 
 func printScripts(w io.Writer, r any) error {
 	s := r.(*supervisor.RepoScripts)
-	if len(s.Scripts) == 0 {
+	if len(s.Scripts) == 0 && len(s.Copy) == 0 {
 		_, err := fmt.Fprintln(w, "No scripts. See `suki scripts --help` to add some to .suki/config.json.")
 		return err
 	}
-	t := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(t, "SCRIPT\tDIR\tTIMEOUT\tCOMMAND")
-	for _, script := range s.Scripts {
-		dir := script.Dir
-		if dir == "" {
-			dir = "."
+	if len(s.Scripts) == 0 {
+		fmt.Fprintln(w, "No scripts.")
+	} else {
+		t := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
+		fmt.Fprintln(t, "SCRIPT\tDIR\tTIMEOUT\tCOMMAND")
+		for _, script := range s.Scripts {
+			dir := script.Dir
+			if dir == "" {
+				dir = "."
+			}
+			fmt.Fprintf(t, "%s\t%s\t%s\t%s\n", script.Name, transcript.Clean(dir), script.TimeoutDuration(), commandLine(script.Command))
 		}
-		fmt.Fprintf(t, "%s\t%s\t%s\t%s\n", script.Name, transcript.Clean(dir), script.TimeoutDuration(), commandLine(script.Command))
+		if err := t.Flush(); err != nil {
+			return err
+		}
 	}
-	if err := t.Flush(); err != nil {
-		return err
+	if len(s.Copy) > 0 {
+		fmt.Fprintf(w, "\nFiles copied into each new worktree (`suki copy preview %d` shows them):\n", s.Repo)
+		for _, p := range s.Copy {
+			fmt.Fprintf(w, "  %s\n", transcript.Clean(p))
+		}
 	}
 	if len(s.Env) > 0 {
 		names := make([]string, 0, len(s.Env))
@@ -89,7 +99,7 @@ func printScripts(w io.Writer, r any) error {
 		_, err := fmt.Fprintf(w, "\nTrusted (%s).\n", short)
 		return err
 	}
-	_, err := fmt.Fprintf(w, "\nNot trusted: none of these run until you trust them. After reviewing, run\n  suki scripts trust %d %s\n", s.Repo, short)
+	_, err := fmt.Fprintf(w, "\nNot trusted: none of these run or copy until you trust them. After reviewing, run\n  suki scripts trust %d %s\n", s.Repo, short)
 	return err
 }
 

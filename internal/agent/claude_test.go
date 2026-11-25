@@ -47,6 +47,15 @@ func TestClaudeUsageIsLabelledWithTheKeyClaudeCodeReports(t *testing.T) {
 	}
 }
 
+func TestClaudeStreamsThinking(t *testing.T) {
+	e := setupClaude(t, claudetest.Options{})
+	events := e.turn(t, "narrate", nil)
+	thinking, ok := find(events, "reasoning.delta")
+	if !ok || field[string](t, thinking, "text") != "Greet" || field[string](t, thinking, "item_id") != "m0" {
+		t.Fatalf("events: %s", types(events))
+	}
+}
+
 func TestClaudeUsageLimitWarningIsANotice(t *testing.T) {
 	e := setupClaude(t, claudetest.Options{})
 	events := e.turn(t, "limit", nil)
@@ -277,5 +286,27 @@ func TestApprovalsSayWhenInputIsCut(t *testing.T) {
 	a := r.approvalFor(claude.Permission{ToolName: "mcp__x__search", Input: json.RawMessage(long)})
 	if !strings.Contains(a.Detail, "cut: 612 bytes in all") {
 		t.Fatalf("detail: %q", a.Detail)
+	}
+}
+
+// TestClaudeStreamsOnlyTheMainAgentsThinking: thinking streams from the
+// main agent alone, and deltas with no thinking text, such as the
+// signature that ends a thinking block, show nothing.
+func TestClaudeStreamsOnlyTheMainAgentsThinking(t *testing.T) {
+	h := &recorder{}
+	r := &claudeRun{h: h, tools: map[string]claude.Block{}, declined: map[string]bool{}, waiting: map[string]chan string{}}
+	for _, line := range []string{
+		`{"type":"stream_event","event":{"type":"message_start","message":{"id":"m1"}}}`,
+		`{"type":"stream_event","parent_tool_use_id":"tu1","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"sub"}}}`,
+		`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":""}}}`,
+		`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"signature_delta","signature":"abc"}}}`,
+		`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"main"}}}`,
+	} {
+		var m claude.Message
+		must(t, json.Unmarshal([]byte(line), &m))
+		r.onMessage(m)
+	}
+	if got := strings.Join(h.events, "\n"); got != `reasoning.delta {"item_id":"m1","text":"main"}` {
+		t.Fatalf("events:\n%s", got)
 	}
 }

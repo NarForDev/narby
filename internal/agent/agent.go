@@ -37,7 +37,19 @@ var (
 	// ErrLagged ends a follower that could not keep up; it should follow
 	// again from the last sequence it received.
 	ErrLagged = errors.New("event stream fell behind")
+	// ErrUnavailable marks a provider that cannot be reached or cannot list
+	// its models now, such as an Ollama server that is not running.
+	ErrUnavailable = errors.New("provider unavailable")
 )
+
+// marked is an error that also matches mark with errors.Is, keeping its
+// own message.
+type marked struct {
+	error
+	mark error
+}
+
+func (e marked) Unwrap() []error { return []error{e.error, e.mark} }
 
 type Config struct {
 	Store *store.Store
@@ -525,9 +537,16 @@ func (s *session) emitLocked(t *turn, typ string, data any) int64 {
 }
 
 // publishLocked sends e to every follower without waiting. A follower whose
-// buffer is full is dropped as lagged.
+// buffer is full is dropped as lagged. An event that is not stored (Seq 0),
+// such as a delta, which a follower that follows again cannot get back
+// either, is skipped for a follower three quarters behind: the rest of its
+// buffer is kept for stored events, so a stream of deltas alone, such as a
+// command's output, does not drop it.
 func (s *session) publishLocked(e store.Event) {
 	for sub := range s.subs {
+		if e.Seq == 0 && len(sub.c) >= cap(sub.c)*3/4 {
+			continue
+		}
 		select {
 		case sub.c <- e:
 		default:
@@ -546,13 +565,15 @@ type handler struct {
 
 func (h handler) Event(typ string, data any) { h.s.emit(h.t, typ, data) }
 
-func (h handler) Delta(itemID, text string) {
+func (h handler) Delta(itemID, text string) { h.StepDelta("delta", itemID, text) }
+
+func (h handler) StepDelta(typ, itemID, text string) {
 	data, _ := json.Marshal(map[string]string{"item_id": itemID, "text": text})
 	s := h.s
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.turn == h.t {
-		s.publishLocked(store.Event{TaskID: s.taskID, TurnID: h.t.id, Type: "delta", At: time.Now(), Data: data})
+		s.publishLocked(store.Event{TaskID: s.taskID, TurnID: h.t.id, Type: typ, At: time.Now(), Data: data})
 	}
 }
 

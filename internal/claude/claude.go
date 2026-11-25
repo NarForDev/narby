@@ -6,6 +6,7 @@ package claude
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -28,6 +29,10 @@ var DefaultCommand = []string{"claude"}
 // approvalTimeout bounds how long Claude Code waits for the user to answer a
 // permission prompt (MCP_TOOL_TIMEOUT and the server's own timeout).
 const approvalTimeout = "86400000" // 24h, in milliseconds
+
+// maxLine bounds one line of Claude Code's output, which can hold a whole
+// tool result; a variable so tests can lower it.
+var maxLine = 16 << 20
 
 // Options configure one run.
 type Options struct {
@@ -157,21 +162,28 @@ func Start(opts Options) (*Process, error) {
 
 func (p *Process) read(stdout *os.File, onMessage func(Message)) {
 	defer stdout.Close()
-	r := bufio.NewReader(stdout)
-	for {
-		line, err := r.ReadBytes('\n')
+	scanner := bufio.NewScanner(stdout)
+	scanner.Buffer(make([]byte, 0, min(64<<10, maxLine)), maxLine)
+	for scanner.Scan() {
+		line := scanner.Bytes()
 		var m Message
-		if len(strings.TrimSpace(string(line))) > 0 && json.Unmarshal(line, &m) == nil {
+		if len(bytes.TrimSpace(line)) > 0 && json.Unmarshal(line, &m) == nil {
 			onMessage(m)
 		}
-		if err != nil {
-			break
-		}
+	}
+	var tooLong error
+	if errors.Is(scanner.Err(), bufio.ErrTooLong) {
+		// Nothing reads the rest, so Claude Code would block writing it.
+		tooLong = fmt.Errorf("claude wrote a line longer than %d bytes", maxLine)
+		p.tree.Kill()
 	}
 	<-p.exited
 	err := p.waitErr
 	if msg := strings.TrimSpace(p.stderr.String()); msg != "" {
 		err = fmt.Errorf("%v: %s", err, msg)
+	}
+	if tooLong != nil {
+		err = tooLong
 	}
 	p.err = err
 	close(p.done)
@@ -316,15 +328,16 @@ func (b Block) ResultText() string {
 }
 
 // StreamEvent is a partial message: message_start (Message.ID) or
-// content_block_delta (Delta).
+// content_block_delta (Delta: text_delta's Text, thinking_delta's Thinking).
 type StreamEvent struct {
 	Type    string `json:"type"`
 	Message *struct {
 		ID string `json:"id"`
 	} `json:"message"`
 	Delta *struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
+		Type     string `json:"type"`
+		Text     string `json:"text"`
+		Thinking string `json:"thinking"`
 	} `json:"delta"`
 }
 

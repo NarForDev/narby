@@ -34,6 +34,7 @@ func TestFormatKindsAndCleaning(t *testing.T) {
 	}{
 		{event("turn.started", map[string]any{"prompt": "fix it\x1b[2J"}), []Line{{Prompt, "› fix it", ""}}},
 		{event("delta", map[string]any{"text": "partial"}), nil},
+		{event("queue.cleared", map[string]any{"cleared": 2}), []Line{{Plain, "⧗ queue cleared: 2 queued message(s) dropped", ""}}},
 		{event("message", map[string]any{"text": "one\ntwo\n"}), []Line{{Reply, "one", ""}, {Reply, "two", ""}}},
 		{event("command", map[string]any{"exit_code": 2, "duration_ms": 5, "output": "boom\n"}), []Line{{Bad, "  exit 2 in 5ms", ""}, {Plain, "  │ boom", ""}}},
 		{event("approval", map[string]any{"kind": "command", "detail": "curl x", "cwd": "/wt"}), []Line{{Warn, "? The agent asks to run: curl x", ""}, {Plain, "  in /wt", ""}}},

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"maps"
 	"net"
@@ -89,6 +90,37 @@ func checkSocketPath(dir string) error {
 	return nil
 }
 
+// ensureStateDir creates dir if it does not exist, private to the current
+// user, and refuses a directory other users can write to: whoever can plant
+// files there can connect to the supervisor or impersonate it. An existing
+// empty directory, which holds nothing planted yet, is made private too;
+// checkStateDir still refuses it if someone else owns it.
+func ensureStateDir(dir string) error {
+	if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return err
+		}
+		if err := restrictNewStateDir(dir); err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	} else if isEmptyDir(dir) {
+		_ = restrictNewStateDir(dir) // on failure checkStateDir says why
+	}
+	return checkStateDir(dir)
+}
+
+func isEmptyDir(dir string) bool {
+	f, err := os.Open(dir)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	_, err = f.Readdirnames(1)
+	return errors.Is(err, io.EOF)
+}
+
 // LogPath is where a launched supervisor in dir writes its log.
 func LogPath(dir string) string { return logPath(dir) }
 
@@ -145,7 +177,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	if err := checkSocketPath(cfg.Dir); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(cfg.Dir, 0o700); err != nil {
+	if err := ensureStateDir(cfg.Dir); err != nil {
 		return err
 	}
 	lock, err := acquireInstance(lockPath(cfg.Dir))
@@ -192,6 +224,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	maps.Copy(s.handlers, s.sessionHandlers())
 	maps.Copy(s.handlers, s.snippetHandlers())
 	maps.Copy(s.handlers, s.configHandlers())
+	maps.Copy(s.handlers, s.copyHandlers())
 	maps.Copy(s.handlers, s.attachmentHandlers())
 	maps.Copy(s.handlers, s.archiveHandlers())
 	maps.Copy(s.handlers, s.attentionHandlers())
@@ -229,6 +262,10 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		return err
 	}
 	defer os.Remove(socketPath(cfg.Dir))
+	if err := restrictSocket(socketPath(cfg.Dir)); err != nil {
+		listener.Close()
+		return err
+	}
 
 	server := ipc.NewServer(cfg.Version, s.handle)
 	s.server = server
@@ -365,6 +402,9 @@ func Connect(ctx context.Context, dir, version string, launch func() error) (*ip
 	if err := checkSocketPath(dir); err != nil {
 		return nil, err // launching would fail the same way
 	}
+	if err := ensureStateDir(dir); err != nil {
+		return nil, err // launching would fail the same way
+	}
 	client, err := dial(ctx, dir)
 	if isRejection(err) {
 		return nil, err
@@ -433,8 +473,19 @@ func replace(ctx context.Context, dir string, client *ipc.Client, version string
 // without starting or replacing one.
 func Dial(ctx context.Context, dir string) (*ipc.Client, error) { return dial(ctx, dir) }
 
-func dial(ctx context.Context, dir string) (*ipc.Client, error) {
+// CheckStateDir reports why the existing directory dir cannot serve as the
+// state directory: its socket path is too long, or others could control it.
+func CheckStateDir(dir string) error {
 	if err := checkSocketPath(dir); err != nil {
+		return err
+	}
+	return checkStateDir(dir)
+}
+
+// dial checks the state directory first: a socket in a directory others can
+// write to may be theirs, and requests can carry secrets such as an API key.
+func dial(ctx context.Context, dir string) (*ipc.Client, error) {
+	if err := CheckStateDir(dir); err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
@@ -450,6 +501,11 @@ func isRejection(err error) bool {
 // Stop asks the supervisor in dir to shut down and waits until it has exited.
 // With force, it kills the process holding the instance lock instead.
 func Stop(ctx context.Context, dir string, force bool) error {
+	// Another user could have written the PID that --force kills; an empty
+	// directory holds none.
+	if err := checkStateDir(dir); err != nil && !isEmptyDir(dir) {
+		return err
+	}
 	pid, running, err := lockOwner(dir)
 	if err != nil {
 		return err

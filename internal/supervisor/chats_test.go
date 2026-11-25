@@ -3,6 +3,7 @@ package supervisor
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -94,6 +95,10 @@ func TestChatsOverIPC(t *testing.T) {
 	}
 	if err := call(t, dir, "chat.fork", chatForkParams{Task: id, Chat: 99999}, nil); errCode(err) != "not_found" {
 		t.Fatalf("fork of a missing chat: %v", err)
+	}
+	if err := call(t, dir, "chat.fork", chatForkParams{Task: id, Chat: first, At: 99999}, nil); errCode(err) != "not_found" ||
+		!strings.HasSuffix(err.Error(), fmt.Sprintf("event 99999 is not in chat %d", first)) {
+		t.Fatalf("fork at a missing event: %v", err)
 	}
 	if err := call(t, dir, "chat.fork", chatForkParams{Task: id, Chat: first, Provider: "nope"}, nil); errCode(err) != "bad_request" {
 		t.Fatalf("fork to an unknown provider: %v", err)

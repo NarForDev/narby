@@ -21,13 +21,28 @@ var taskCommands = [][]string{
 	{"diff"}, {"stop"}, {"steer"}, {"queue"},
 	{"chat", "new"}, {"chat", "list"}, {"chat", "select"}, {"chat", "fork"}, {"chat"},
 	{"check", "run"}, {"check", "results"},
-	{"review", "mark"}, {"review", "status"},
+	{"review", "mark"}, {"review", "status"}, {"review", "agent"}, {"review", "agents"},
 	{"task", "show"}, {"task", "set"}, {"task", "note"}, {"task", "goal"}, {"task", "done"}, {"task", "start"},
+	{"task", "edit"}, {"task", "archive"}, {"task", "restore"}, {"task", "stack"},
 	{"workspace", "remove"},
-	{"run"},
+	{"run"}, {"copy"},
 	{"task", "instructions"},
 	{"plan", "start"}, {"plan", "show"}, {"plan", "approve"}, {"plan", "cancel"},
+	{"commit"}, {"push"}, {"update"}, {"ci"}, {"export"},
+	{"comment", "add"}, {"comment", "list"},
+	{"pr", "create"}, {"pr", "comments"}, {"pr", "reply"}, {"pr", "fix"}, {"pr", "merge"},
+	{"todo", "add"}, {"todo", "list"},
+	{"stack", "show"}, {"stack", "restack"}, {"stack", "retarget"},
+	{"github", "events"},
 }
+
+// notTask are subcommands of a taskCommands entry that do not take a task.
+var notTask = map[string]bool{"copy preview": true}
+
+// fixedArgs are task commands' arguments after the task id, for those whose
+// first one may be a number: given only that many, they take the tab's task,
+// so "/plan approve 3" approves plan 3 and "/steer 42" sends "42".
+var fixedArgs = map[string]int{"plan approve": 1, "pr reply": 2, "steer": 1, "task note": 1}
 
 // chatSubcommands manage a task's chats; "/chat" followed by any other word
 // opens a task's chat.
@@ -73,14 +88,18 @@ func splitArgs(line string) ([]string, error) {
 }
 
 // withTask inserts task after a task command's name when the next argument
-// is not already a number.
+// is not already a number, or the command has no more than its fixedArgs.
 func withTask(args []string, task int64) []string {
+	if len(args) > 1 && notTask[args[0]+" "+args[1]] {
+		return args
+	}
 	for _, prefix := range taskCommands {
 		if len(args) < len(prefix) || !equal(args[:len(prefix)], prefix) {
 			continue
 		}
 		rest := args[len(prefix):]
-		if len(rest) > 0 {
+		n, fixed := fixedArgs[strings.Join(prefix, " ")]
+		if len(rest) > 0 && !(fixed && len(rest) <= n) {
 			if _, err := strconv.ParseInt(rest[0], 10, 64); err == nil {
 				return args
 			}
@@ -89,6 +108,20 @@ func withTask(args []string, task int64) []string {
 		return out
 	}
 	return args
+}
+
+// readsStdin reports a lone "-" before any "--": the CLI's "read standard
+// input", which a command run here does not get.
+func readsStdin(args []string) bool {
+	for _, a := range args {
+		switch a {
+		case "--":
+			return false
+		case "-":
+			return true
+		}
+	}
+	return false
 }
 
 func equal(a, b []string) bool {

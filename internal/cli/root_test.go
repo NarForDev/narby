@@ -95,7 +95,7 @@ func TestStatusJSONReportsRunningSupervisor(t *testing.T) {
 	dir := shortStateDir(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- supervisor.Run(ctx, supervisor.Config{Dir: dir, Version: "test-version"}) }()
+	go func() { done <- supervisor.Run(ctx, offline(t, supervisor.Config{Dir: dir, Version: "test-version"})) }()
 	t.Cleanup(func() { cancel(); <-done })
 
 	// Wait until it serves, so `status` never launches a supervisor: in a test,
@@ -155,7 +155,7 @@ func TestRepoAndTaskCommandsEndToEnd(t *testing.T) {
 	dir := shortStateDir(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- supervisor.Run(ctx, supervisor.Config{Dir: dir, Version: "test-version"}) }()
+	go func() { done <- supervisor.Run(ctx, offline(t, supervisor.Config{Dir: dir, Version: "test-version"})) }()
 	t.Cleanup(func() { cancel(); <-done })
 	ready, err := supervisor.Connect(context.Background(), dir, "test-version", func() error { return nil })
 	if err != nil {

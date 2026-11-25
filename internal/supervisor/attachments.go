@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/NarForDev/suki/internal/git"
 	"github.com/NarForDev/suki/internal/ipc"
 )
 
@@ -51,8 +52,14 @@ func (s *supervisor) readAttachment(p attachParams) (any, error) {
 		return nil, err
 	}
 	rel, ok := worktreeRel(w.Path, p.Path)
+	if !ok && !filepath.IsAbs(p.Path) && strings.Contains(p.Path, ":") {
+		return nil, badRequest("%s is not a file path; a line range is <file>:<line> or <file>:<start>-<end>", p.Path)
+	}
 	if !ok {
 		return nil, badRequest("%s is outside task %d's worktree", p.Path, p.Task)
+	}
+	if git.GitPath(filepath.ToSlash(rel)) {
+		return nil, badRequest("%s is in .git, or a name Windows may open as .git; it cannot be attached", p.Path)
 	}
 	// os.Root refuses links, Windows junctions included, that lead out of
 	// the worktree, at the moment of opening; filepath.EvalSymlinks does not

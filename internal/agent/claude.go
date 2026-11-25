@@ -241,11 +241,18 @@ func (r *claudeRun) onMessage(m claude.Message) {
 			r.mu.Lock()
 			r.message = e.Message.ID
 			r.mu.Unlock()
-		case e.Type == "content_block_delta" && e.Delta != nil && e.Delta.Type == "text_delta":
+		case e.Type == "content_block_delta" && e.Delta != nil:
 			r.mu.Lock()
 			id := r.message
 			r.mu.Unlock()
-			r.h.Delta(id, e.Delta.Text)
+			switch e.Delta.Type {
+			case "text_delta":
+				r.h.Delta(id, e.Delta.Text)
+			case "thinking_delta":
+				if e.Delta.Thinking != "" {
+					r.h.StepDelta("reasoning.delta", id, e.Delta.Thinking)
+				}
+			}
 		}
 	case "assistant":
 		for _, b := range m.Message.Blocks() {

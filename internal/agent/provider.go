@@ -123,6 +123,9 @@ type Handler interface {
 	Event(typ string, data any)
 	// Delta shows more text of message itemID without recording it.
 	Delta(itemID, text string)
+	// StepDelta shows more of item itemID while it is in progress, without
+	// recording it: typ is "reasoning.delta" or "output.delta".
+	StepDelta(typ, itemID, text string)
 	// Thread records the conversation's id, to continue it next turn.
 	Thread(id string)
 	// Approval records a request the agent waits on, answered later through

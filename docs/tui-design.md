@@ -20,7 +20,7 @@ until their full descriptions are met.
 | Transcript | Rebuilt from the session's stored events, so it re-wraps on resize and survives switching tasks or reopening Suki |
 | Look | Plain text, no background colors (the terminal's theme and transparency show through). Color marks meaning only: diff additions and removals, failures, waiting approvals, success, and the agent's replies by provider (Claude magenta, Codex cyan, Ollama blue; `turn.started` names the provider). The input, the slash popup, the sessions overlay and the palette sit in faint rounded frames; the transcript has none, so selecting text copies no border characters |
 | Commands | `/` runs any CLI command inside the TUI, from the same command tree, so no command is implemented twice and new commands appear automatically |
-| Typing during a turn | Enter steers the running turn (`turn/steer`); Tab queues the message to start when the turn completes |
+| Typing during a turn | Enter steers a running Codex turn (`turn/steer`); Claude Code and Ollama cannot be steered, so for them Enter queues, like Tab. Tab queues the message to start when the turn completes |
 | Isolation | Unchanged: agents work in task worktrees, never the user's checkout |
 
 ## Screens
@@ -49,6 +49,14 @@ until their full descriptions are met.
  ╰──────────────────────────────────────────────────────────────────────────╯
  codex, model gpt-5 · suki/3-fix-login-timeout   Enter steer · Tab queue · Esc stop
 ```
+
+While a turn runs, a faint activity line above the input shows a spinner,
+what the agent is doing (`working`, `thinking`, `running a command`,
+`writing`, `stopping`) and how long the turn has run; it is hidden while an
+approval waits. Live reasoning is one line marked `(Ctrl+R)` when it hides
+more; a running command shows its last five lines (carriage returns rewrite
+a line, lines are cut to the width, at most 4 KiB is kept), keyed by the
+command's item id so commands running at once do not mix.
 
 Started inside a registered repository, the focused tab is that repository's
 most recent task that is not done or in the backlog (a backlog task has no
@@ -156,7 +164,13 @@ command tree, in the slash popup.
 In a tab, commands that take a task id as their first argument use the open
 task when it is omitted: `/diff`, `/diff --stat`, `/stop`, `/check run`,
 `/check results`, `/task show`, `/task note "…"`, `/task goal`, `/task done`,
-`/workspace remove`. These commands are listed in one table in the TUI.
+`/workspace remove`. These commands are listed in one table in the TUI. A
+leading number is taken as the task id, except that `/plan approve <plan>`,
+`/pr reply <comment> -`, `/steer <message>` and `/task note <text>` given
+only those arguments use the open task (`/plan approve 3` approves plan 3).
+`/comment send`, `/todo done` and `/todo rm` are not filled in: their next
+argument is also a number, so both are given. After `/task archive`
+succeeds the task's tab closes, since archived tasks are not listed.
 
 Handled by the TUI itself rather than the command tree:
 
@@ -168,25 +182,29 @@ Handled by the TUI itself rather than the command tree:
 | `/chat <task>` | Opens that task's tab, or focuses it |
 | `/fork` | `/chat fork` for the tab's task |
 | `/sessions`, `/home` | The sessions overlay |
+| `/model [<id> [effort]]`, `/effort <level>` | `/model` lists the tab's provider's models (`models --provider`); with an id, or `/effort`, sets the task's next turns (`task set <task> --model/--effort`) |
 | `/attention`, `/help`, `/quit` | Navigation |
-| `/queue`, `/queue clear` | Show or drop the open task's queued messages |
-| `ui`, `supervisor run` | Not available (they would take over the terminal) |
+| `supervisor run` | Not available (it would take over the terminal) |
 
 Commands run in the background; their output streams into the transcript
-line by line (so `/codex login` shows its sign-in link at once). Esc cancels a
-running command before it stops a turn. Commands get no standard input and
-see a non-terminal output, except that diff output is colored.
+line by line (so `/codex login` shows its sign-in link at once). Esc in the
+tab a command was typed in cancels it before it stops a turn; Esc in another
+tab leaves it running. Commands get no standard input and see a non-terminal
+output, except that diff output is colored; a `-` argument (read standard
+input, as `/pr reply <task> <comment> -` and `/comment add … -` take) is
+refused with the command to run in a terminal instead.
 
 ## Keys
 
 | Key | Tabs (chat) | Sessions overlay |
 | --- | --- | --- |
-| Enter | Send; while a turn runs, steer it. In the popup: complete, or run an exact command | Open the task in a tab / confirm |
+| Enter | Send; while a Codex turn runs, steer it (other agents: queue it). In the popup: complete, or run an exact command | Open the task in a tab / confirm |
 | Tab | Queue the message (while a turn runs); switch focus to/from an approval. In the popup: complete | |
-| Esc | Close the popup; else cancel a running command; else stop the turn; else nothing | Close the overlay (or cancel typing) |
+| Esc | Close the popup; else cancel a running command typed in this tab; else stop the turn; else nothing | Close the overlay (or cancel typing) |
 | Up / Down | Move in the popup | Move |
-| y / n / c | Answer the approval when it has focus | |
+| y / n / c | Answer the approval when it has focus (it takes focus only if the input is empty; otherwise they are typed) | |
 | PgUp / PgDn, wheel | Scroll the transcript | |
+| Ctrl+R | Expand or collapse the agent's reasoning | |
 | Alt+1 … Alt+9 | Focus tab 1 … 9 | |
 | Ctrl+Tab, Alt+→, Ctrl+PgDn | Next tab | |
 | Ctrl+Shift+Tab, Alt+←, Ctrl+PgUp | Previous tab | |
@@ -221,7 +239,12 @@ cmd/suki ─► cli.NewCommand ─► tui.Run(ctx, Options{Version, Cwd, Exec})
  ├─ home.go       the sessions overlay: tasks, repositories, new task,
  │                register repository
  ├─ chat.go       transcript viewport, input, approval focus, queue line,
- │                status line
+ │                activity and status lines, live output
+ ├─ attention.go  the attention queue: who needs the user, most urgent first
+ ├─ dashboard.go  a task's row details: provider, branch, age, checks
+ ├─ diffview.go   the review screen: changed files and the selected patch
+ ├─ patch.go      parsing a unified diff for the review screen
+ ├─ palette.go    the Ctrl+P command palette
  ├─ slash.go      the "/" popup
  ├─ command.go    "/" parsing, completion from the command tree, task-id
  │                filling, running commands in the background
@@ -237,8 +260,8 @@ cmd/suki ─► cli.NewCommand ─► tui.Run(ctx, Options{Version, Cwd, Exec})
 
 - A screen is `Update(tea.Msg) (screen, tea.Cmd)` and `View(width, height)
   string`. The tabs screen is always at the bottom; the sessions overlay and
-  the palette are pushed on it. Later views (diff viewer, files, checks,
-  dashboard) are new screens pushed on the same stack.
+  the palette are pushed on it, as is the review screen (`/review`). Later
+  views (files, checks, dashboard) are new screens pushed on the same stack.
 - Each tab is a chat with its own follow: the tabs screen passes every
   message except keys and the mouse to all its chats, and each keeps only its
   own (events and follow ends by a follow generation unique in the app,
@@ -253,7 +276,11 @@ cmd/suki ─► cli.NewCommand ─► tui.Run(ctx, Options{Version, Cwd, Exec})
   stay until closed, so the row does not shift under the user.
 - The model never blocks: every supervisor call is a `tea.Cmd`. A follow runs
   in a goroutine that sends events on a channel; a command reads one at a time
-  and re-arms itself. A lagged follow resumes from its last sequence.
+  and re-arms itself. A lagged follow resumes from its last sequence and drops
+  the partial text it was streaming. A follow that fails during a turn is
+  retried by the next refresh that reaches the supervisor; replaying from the
+  last sequence shows the turn's end. A follow that ends cleanly means no
+  turn runs, so a turn shown running that was never seen to end is over.
 - A `/` command prints into the tab (or overlay) it was typed in, even if the
   user switches tabs while it runs.
 - `suki chat` and the TUI format events with the same `transcript.Format`.
@@ -278,8 +305,8 @@ cmd/suki ─► cli.NewCommand ─► tui.Run(ctx, Options{Version, Cwd, Exec})
 survive a supervisor restart) and shown in the transcript as `⧗ queued: …`.
 When a turn ends `completed`, the oldest queued message starts the next turn.
 After `interrupted`, `failed` or `lost` the queue stays, paused, so a stopped
-or broken agent is not handed more work; sending a message, or `/queue send`,
-resumes it, and `/queue clear` drops it. Nothing queued runs at supervisor
+or broken agent is not handed more work; sending a message, or `/queue --send`,
+resumes it, and `/queue --clear` drops it. Nothing queued runs at supervisor
 startup (as with turns, nothing is replayed automatically). A queued message
 waits if the task is held (being finished or its worktree removed).
 
@@ -305,15 +332,17 @@ suki ─► project.find(cwd) ─► task.list + approval.list + attention.list 
 
 ```
 idle     Enter "text" ─► turn.start ─► follow
-running  Enter "text" ─► turn.steer ─► steer event in transcript
+running  Enter "text" ─► turn.steer ─► steer event in transcript (Codex;
+                        other agents: turn.start{queue}, as Tab)
 running  Tab   "text" ─► turn.start{queue} ─► queued event; starts after a
                         completed turn
 ```
 
-**Approval**: an `approval` event shows the approval line and moves focus to
-it; `y`/`n`/`c` call `approval.decide`; `approval.decided` (from here or
-another terminal) hides it. Tab moves focus back to the input without
-answering.
+**Approval**: an `approval` event shows the approval line and, if the input
+is empty, moves focus to it; text being typed keeps the focus, so a `y` meant
+as text cannot approve, and the hint says to empty the input and press Tab.
+`y`/`n`/`c` call `approval.decide`; `approval.decided` (from here or another
+terminal) hides it. Tab moves focus back to the input without answering.
 
 **Running a command**: `/diff` ─► completion fills the task id ─► `Exec(["diff",
 "1"], lineWriter)` in a goroutine ─► each line arrives as a message and is
@@ -323,7 +352,7 @@ appended to the transcript as a command block ─► done.
 
 ```
 idle ──Enter──► running ──turn.completed──► idle (then the next queued message)
-                 │  ▲ Enter: steer, Tab: queue
+                 │  ▲ Enter: steer (Codex) or queue, Tab: queue
                  ├─ approval ─y/n/c──┘
                  └─ Esc ─► stopping ─turn.completed (interrupted)─► idle, queue paused
 

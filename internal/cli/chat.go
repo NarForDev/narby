@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"text/tabwriter"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/spf13/cobra"
 
 	"github.com/NarForDev/suki/internal/ipc"
@@ -20,13 +20,13 @@ import (
 )
 
 func chatCommand(version string) *cobra.Command {
-	var detach, asJSON, queue bool
+	var detach, asJSON, queue, partial bool
 	var chat int64
 	var prompt promptFlags
 	cmd := &cobra.Command{
 		Use:   "chat <task-id> [message]",
-		Short: "Send a message to the task's Codex agent and follow its work",
-		Long: "Send a message to the task's Codex agent, which works in the task's worktree, and\n" +
+		Short: "Send a message to the task's agent and follow its work",
+		Long: "Send a message to the task's agent, which works in the task's worktree, and\n" +
 			"follow its work until the turn ends. Without a message, show the latest turn and\n" +
 			"follow it if it is still running. In a terminal, approval requests are asked inline;\n" +
 			"otherwise answer them with `suki approve` or `suki deny`. Closing the chat does not\n" +
@@ -36,6 +36,12 @@ func chatCommand(version string) *cobra.Command {
 			task, err := parseID("task", args[0])
 			if err != nil {
 				return err
+			}
+			if partial && !asJSON {
+				return usage(errors.New("--partial needs --json"))
+			}
+			if partial && (detach || queue) {
+				return usage(errors.New("--partial cannot be combined with --detach or --queue"))
 			}
 			text, send, err := prompt.message(cmd, version, task, args[1:])
 			if err != nil {
@@ -66,7 +72,7 @@ func chatCommand(version string) *cobra.Command {
 				return usage(errors.New("--detach needs a message"))
 			}
 			r := &renderer{
-				cmd: cmd, version: version, out: cmd.OutOrStdout(), json: asJSON,
+				cmd: cmd, version: version, out: cmd.OutOrStdout(), json: asJSON, partial: partial,
 				interactive: !asJSON && isTerminal(cmd.InOrStdin()) && isTerminal(cmd.OutOrStdout()),
 				in:          bufio.NewReader(cmd.InOrStdin()), printed: map[string]string{}, chat: chat,
 			}
@@ -76,6 +82,7 @@ func chatCommand(version string) *cobra.Command {
 	cmd.Flags().BoolVar(&detach, "detach", false, "Send the message and return without following")
 	cmd.Flags().BoolVar(&queue, "queue", false, "If a turn is running, queue the message to start when it completes")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Write one JSON event per line")
+	cmd.Flags().BoolVar(&partial, "partial", false, "With --json, also write live reasoning and command output (reasoning.delta, output.delta)")
 	cmd.Flags().Int64Var(&chat, "chat", 0, "Send to and show this chat `id` of the task (default: its current chat; see suki chat list)")
 	prompt.addFlags(cmd)
 	cmd.AddCommand(chatSubcommands(version)...)
@@ -111,6 +118,7 @@ type renderer struct {
 	version     string
 	out         io.Writer
 	json        bool
+	partial     bool // --json also writes reasoning.delta and output.delta
 	interactive bool
 	in          *bufio.Reader
 	printed     map[string]string // message text already shown from deltas, by item
@@ -120,15 +128,19 @@ type renderer struct {
 	failure     string
 }
 
+// followStream is streamSupervisor; tests replace it to simulate lags.
+var followStream = streamSupervisor
+
 func (r *renderer) follow(task, after int64) error {
 	for attempt := 1; ; attempt++ {
-		err := streamSupervisor(r.cmd, r.version, "session.follow", map[string]int64{"task": task, "after": after, "chat": r.chat}, func(raw json.RawMessage) error {
+		err := followStream(r.cmd, r.version, "session.follow", map[string]int64{"task": task, "after": after, "chat": r.chat}, func(raw json.RawMessage) error {
 			var e store.Event
 			if err := json.Unmarshal(raw, &e); err != nil {
 				return err
 			}
 			if e.Seq > 0 {
 				after = e.Seq
+				attempt = 1 // give up only after lags in a row that made no progress
 			}
 			return r.render(e)
 		})
@@ -155,6 +167,10 @@ func (r *renderer) render(e store.Event) error {
 		r.outcome, r.failure = d.State, d.Error // sets the exit code, JSON or not
 	}
 	if r.json {
+		// Like Claude Code's --include-partial-messages: live steps only on request.
+		if !r.partial && (e.Type == "reasoning.delta" || e.Type == "output.delta") {
+			return nil
+		}
 		return json.NewEncoder(r.out).Encode(e)
 	}
 	switch e.Type {
@@ -248,6 +264,30 @@ func (r *renderer) line(format string, args ...any) {
 }
 
 func newApproval() any { return &store.Approval{} }
+
+// printApprovals shows each request whole, never cut: `suki approve` accepts
+// what is shown.
+func printApprovals(w io.Writer, approvals []store.Approval) error {
+	if len(approvals) == 0 {
+		_, err := fmt.Fprintln(w, "No approvals are waiting.")
+		return err
+	}
+	for i, a := range approvals {
+		if i > 0 {
+			fmt.Fprintln(w)
+		}
+		fmt.Fprintf(w, "Approval %d: task %d %s, %s, waiting %s\n", a.ID, a.TaskID, transcript.Clean(a.TaskTitle), a.Kind, time.Since(a.CreatedAt).Round(time.Second))
+		detail := ansi.Hardwrap(transcript.Clean(a.Detail), 76, true) // cuts nothing: every space kept
+		fmt.Fprintf(w, "  %s\n", strings.ReplaceAll(detail, "\n", "\n  "))
+		if a.Cwd != "" {
+			fmt.Fprintf(w, "  in %s\n", transcript.Clean(a.Cwd))
+		}
+		if a.Reason != "" {
+			fmt.Fprintf(w, "  because: %s\n", transcript.Clean(a.Reason))
+		}
+	}
+	return nil
+}
 
 func queueCommand(version string) *cobra.Command {
 	var clear, send, asJSON bool
@@ -345,23 +385,7 @@ func turnCommands(version string) []*cobra.Command {
 			use: "approvals", short: "List approval requests waiting for an answer", args: cobra.NoArgs,
 			timeout: quickTimeout, method: "approval.list", result: func() any { return &[]store.Approval{} },
 			params: func([]string) (any, error) { return nil, nil },
-			print: func(w io.Writer, r any) error {
-				approvals := *r.(*[]store.Approval)
-				if len(approvals) == 0 {
-					_, err := fmt.Fprintln(w, "No approvals are waiting.")
-					return err
-				}
-				t := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
-				fmt.Fprintln(t, "ID\tTASK\tKIND\tREQUEST\tWAITING")
-				for _, a := range approvals {
-					detail := transcript.Clean(a.Detail)
-					if len(detail) > 60 {
-						detail = detail[:57] + "..."
-					}
-					fmt.Fprintf(t, "%d\t%d %s\t%s\t%s\t%s\n", a.ID, a.TaskID, transcript.Clean(a.TaskTitle), a.Kind, detail, time.Since(a.CreatedAt).Round(time.Second))
-				}
-				return t.Flush()
-			},
+			print:  func(w io.Writer, r any) error { return printApprovals(w, *r.(*[]store.Approval)) },
 		}.build(version),
 		command{
 			use: "approve <approval-id>", short: "Allow what the agent asked to do", args: cobra.ExactArgs(1),

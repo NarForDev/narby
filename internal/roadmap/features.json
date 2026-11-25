@@ -31,14 +31,14 @@
     "id": 5,
     "name": "Model picker",
     "delivery": "Conditional",
-    "description": "Interactive selector using provider discovery where available; validated configuration otherwise.",
+    "description": "Choose from the models a provider lists (suki models, the TUI’s /model list) and validate the choice; pass names through where a provider cannot list them.",
     "status": "implemented"
   },
   {
     "id": 6,
     "name": "Model/effort presets",
     "delivery": "Native + conditional",
-    "description": "Named presets storing provider, model, supported effort, permissions, and context preferences.",
+    "description": "Named presets storing provider, model, supported effort and personality profile. Permissions and context preferences are not part of presets yet.",
     "status": "implemented"
   },
   {
@@ -60,14 +60,14 @@
     "name": "Isolated task workspaces",
     "delivery": "Native",
     "description": "Each editing task gets a separate working directory. Explain shared external resources.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 10,
     "name": "Git worktrees + branches",
     "delivery": "Native",
     "description": "Create, inspect, and manage worktrees and task branches through Git.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 11,
@@ -88,7 +88,7 @@
     "name": "Local backlog",
     "delivery": "Native",
     "description": "Tasks with descriptions, priorities, labels, dependencies, and provider preferences.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 14,
@@ -165,7 +165,7 @@
     "name": "Streaming chat",
     "delivery": "Native",
     "description": "Incremental conversation rendering with scrollback and bounded updates.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 25,
@@ -179,21 +179,21 @@
     "name": "Approve/deny operations",
     "delivery": "Native + conditional",
     "description": "Central approval queue; decisions routed to the corresponding runtime request.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 27,
     "name": "Stop/resume agents",
     "delivery": "Conditional",
     "description": "Native interruption and resume where supported; otherwise explicit restart with preserved context.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 28,
     "name": "Follow-up queue/live steering",
     "delivery": "Native + conditional",
     "description": "Queue messages universally; inject into active turns only where supported.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 29,
@@ -326,14 +326,14 @@
     "name": "Copy env/config files",
     "delivery": "Native",
     "description": "Explicit allowlist and preview; preserve permissions and avoid automatically exposing secrets to agents.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 48,
     "name": "Tests/builds/lint",
     "delivery": "Native",
     "description": "Named checks recording output, exit status, duration, and the workspace state tested.",
-    "status": "planned"
+    "status": "implemented"
   },
   {
     "id": 49,
@@ -353,7 +353,7 @@
     "id": 51,
     "name": "Diff viewer",
     "delivery": "Native",
-    "description": "Unified diff first; optional side-by-side view on sufficiently wide terminals.",
+    "description": "Unified diff in the CLI and TUI, colored in the TUI. A side-by-side view on wide terminals is not built yet.",
     "status": "implemented"
   },
   {
@@ -409,14 +409,14 @@
     "id": 59,
     "name": "CI/deployment status",
     "delivery": "Conditional",
-    "description": "Retrieve status from configured integrations; display “unknown” when unavailable.",
+    "description": "CI status from the user’s GitHub connection (pull request checks, else workflow runs); display “unknown” with the reason when unavailable. Deployment status is not read yet.",
     "status": "implemented"
   },
   {
     "id": 60,
     "name": "Fix checks/respond to reviews",
     "delivery": "Native + integration",
-    "description": "Import failures/findings, create corrective turns, rerun checks, and draft responses.",
+    "description": "Import failing checks (with log tails) and unresolved review feedback into one corrective turn. Rerunning checks and replying stay explicit user commands; replies are not drafted.",
     "status": "implemented"
   },
   {

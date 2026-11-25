@@ -85,7 +85,7 @@ func chatSubcommands(version string) []*cobra.Command {
 			use: "fork <task-id>", short: "Copy a chat into a new, current chat that continues it separately", args: cobra.ExactArgs(1),
 			timeout: quickTimeout, method: "chat.fork", result: newChat,
 			flags: func(cmd *cobra.Command) {
-				cmd.Flags().Int64Var(&from, "chat", 0, "Chat to fork (default: the current chat)")
+				cmd.Flags().Int64Var(&from, "chat", 0, "The chat `id` to fork (default: the current chat; see suki chat list)")
 				cmd.Flags().Int64Var(&at, "at", 0, "Fork as of this event sequence (default: the latest); earlier than the latest replays history as text")
 				cmd.Flags().StringVar(&provider, "provider", "", "Continue with this provider (default: the chat's); another provider gets the history as text and its default settings")
 			},

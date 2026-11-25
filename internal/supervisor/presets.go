@@ -80,7 +80,7 @@ func (s *supervisor) checkPresetWith(provs []agent.Provider, p store.Preset) (st
 	if p.Settings, err = s.validSettings(provs[i], p.Settings); err != nil {
 		var ipcErr *ipc.Error
 		if errors.As(err, &ipcErr) {
-			return p, badRequest("preset %s: %s", p.Name, ipcErr.Message)
+			return p, ipc.Errorf(ipcErr.Code, "preset %s: %s", p.Name, ipcErr.Message)
 		}
 		return p, err
 	}
@@ -204,6 +204,17 @@ func (l *listedOnce) Models(ctx context.Context) ([]agent.Model, error) {
 		l.models, l.err = l.Provider.Models(ctx)
 	}
 	return l.models, l.err
+}
+
+// Unwrap lets agent.TakesTurnOptions see the wrapped provider.
+func (l *listedOnce) Unwrap() agent.Provider { return l.Provider }
+
+// NormalizeSettings keeps the wrapped provider's own names, if it has any.
+func (l *listedOnce) NormalizeSettings(s agent.Settings) agent.Settings {
+	if n, ok := l.Provider.(agent.SettingsNormalizer); ok {
+		return n.NormalizeSettings(s)
+	}
+	return s
 }
 
 // CheckSettings keeps the wrapped provider's own check, if it has one.

@@ -29,11 +29,12 @@ var providerStyle = map[string]lipgloss.Style{
 }
 
 var kindStyle = map[transcript.Kind]lipgloss.Style{
-	transcript.Plain:  lipgloss.NewStyle(),
-	transcript.Prompt: bold,
-	transcript.Good:   green,
-	transcript.Bad:    red,
-	transcript.Warn:   yellow,
+	transcript.Plain:     lipgloss.NewStyle(),
+	transcript.Prompt:    bold,
+	transcript.Good:      green,
+	transcript.Bad:       red,
+	transcript.Warn:      yellow,
+	transcript.Reasoning: faint,
 }
 
 // diffStyle colors a diff line shown in the transcript, as command output

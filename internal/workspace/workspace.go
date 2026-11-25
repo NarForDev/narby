@@ -150,15 +150,15 @@ func (m *Manager) Create(ctx context.Context, task store.Task, baseRef string) (
 
 // CheckRemovable returns the error Remove would refuse with now, so that a
 // caller can refuse before doing anything else, such as a cleanup script.
-func (m *Manager) CheckRemovable(ctx context.Context, task store.Task, discardIgnored bool) error {
+func (m *Manager) CheckRemovable(ctx context.Context, task store.Task, discardIgnored bool, copyPatterns []string) error {
 	defer m.lock(task.ProjectID)()
-	_, err := m.removable(ctx, task, discardIgnored)
+	_, err := m.removable(ctx, task, discardIgnored, copyPatterns)
 	return err
 }
 
 // removable returns the task's workspace if Remove may delete it. The caller
 // holds the project's lock.
-func (m *Manager) removable(ctx context.Context, task store.Task, discardIgnored bool) (store.Workspace, error) {
+func (m *Manager) removable(ctx context.Context, task store.Task, discardIgnored bool, copyPatterns []string) (store.Workspace, error) {
 	w, ok, err := m.store.LatestWorkspace(task.ID)
 	if err != nil {
 		return w, err
@@ -177,7 +177,7 @@ func (m *Manager) removable(ctx context.Context, task store.Task, discardIgnored
 	if !discardIgnored {
 		if ignored, err := git.Ignored(ctx, w.Path); err != nil {
 			return w, err
-		} else if len(ignored) > 0 {
+		} else if ignored = withoutCopies(ctx, task.ProjectRoot, w.Path, copyPatterns, ignored); len(ignored) > 0 {
 			return w, fmt.Errorf("%w: %s", ErrIgnored, summarize(ignored))
 		}
 	}
@@ -186,10 +186,12 @@ func (m *Manager) removable(ctx context.Context, task store.Task, discardIgnored
 
 // Remove deletes a task's ready worktree. Its branch is always kept. It
 // refuses if the worktree has uncommitted or untracked files, and if it has
-// gitignored files unless discardIgnored is set.
-func (m *Manager) Remove(ctx context.Context, task store.Task, discardIgnored bool) error {
+// gitignored files unless discardIgnored is set. Ignored files copyPatterns
+// copy from the repository's checkout and that are unchanged do not count:
+// the checkout still has them.
+func (m *Manager) Remove(ctx context.Context, task store.Task, discardIgnored bool, copyPatterns []string) error {
 	defer m.lock(task.ProjectID)()
-	w, err := m.removable(ctx, task, discardIgnored)
+	w, err := m.removable(ctx, task, discardIgnored, copyPatterns)
 	if err != nil {
 		return err
 	}

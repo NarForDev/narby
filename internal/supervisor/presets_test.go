@@ -227,3 +227,38 @@ func TestPresetExportImport(t *testing.T) {
 	must(t, call(t, dir, "preset.remove", presetParams{Preset: store.Preset{Name: "a"}}, nil))
 	must(t, imp(string(raw), false))
 }
+
+// TestPresetWithAPersonalityProfileRoundTrips: import checks presets through
+// a wrapper that lists models once, which must still let the wrapped
+// provider take personality profiles.
+func TestPresetWithAPersonalityProfileRoundTrips(t *testing.T) {
+	dir := stateDir(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- Run(ctx, Config{Dir: dir, Version: "test", Providers: []agent.Provider{agent.Claude(nil)}})
+	}()
+	t.Cleanup(func() { cancel(); <-done })
+	status(t, dir, func() error { return nil })
+
+	must(t, call(t, dir, "personality.add", personalityParams{Name: "terse", Instructions: "Answer briefly."}, nil))
+	preset := store.Preset{Name: "brief", Provider: "claude", Settings: store.Settings{Effort: "high", Personality: "terse"}}
+	must(t, call(t, dir, "preset.add", presetParams{Preset: preset}, nil))
+	var raw json.RawMessage
+	must(t, call(t, dir, "preset.export", presetParams{}, &raw))
+	must(t, call(t, dir, "preset.remove", presetParams{Preset: store.Preset{Name: "brief"}}, nil))
+	must(t, call(t, dir, "preset.import", presetParams{Data: string(raw)}, nil))
+	var got store.Preset
+	must(t, call(t, dir, "preset.show", presetParams{Preset: store.Preset{Name: "brief"}}, &got))
+	if got != preset {
+		t.Fatalf("imported %+v, want %+v", got, preset)
+	}
+
+	// A preset naming a profile this suki does not have is refused as such.
+	must(t, call(t, dir, "preset.remove", presetParams{Preset: store.Preset{Name: "brief"}}, nil))
+	must(t, call(t, dir, "personality.remove", personalityParams{Name: "terse"}, nil))
+	err := call(t, dir, "preset.import", presetParams{Data: string(raw)}, nil)
+	if errCode(err) != "not_found" || !strings.Contains(err.Error(), `personality profile "terse" not found`) {
+		t.Fatalf("import naming a missing profile: %v", err)
+	}
+}

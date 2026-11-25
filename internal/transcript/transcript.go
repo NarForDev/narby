@@ -17,12 +17,13 @@ import (
 type Kind int
 
 const (
-	Plain  Kind = iota
-	Prompt      // the user's message
-	Good        // success
-	Bad         // failure
-	Warn        // needs attention: notices, errors, approval requests
-	Reply       // the agent's reply, which a client may color by provider
+	Plain     Kind = iota
+	Prompt         // the user's message
+	Good           // success
+	Bad            // failure
+	Warn           // needs attention: notices, errors, approval requests
+	Reply          // the agent's reply, which a client may color by provider
+	Reasoning      // the agent's reasoning, which a client may collapse
 )
 
 // Line is one line of output, already cleaned.
@@ -38,6 +39,7 @@ type Data struct {
 	Plan       bool   `json:"plan"`     // turn.started: a read-only plan-mode turn
 	Provider   string `json:"provider"` // turn.started: the agent that runs it
 	Text       string `json:"text"`
+	Cleared    int64  `json:"cleared"` // queue.cleared: how many queued messages were dropped
 	ItemID     string `json:"item_id"`
 	ItemType   string `json:"item_type"`
 	Command    string `json:"command"`
@@ -106,6 +108,8 @@ func Format(e store.Event) ([]Line, error) {
 		add(Prompt, "› %s (added to the running turn)", d.Text)
 	case "queued":
 		add(Plain, "⧗ queued: %s", d.Text)
+	case "queue.cleared":
+		add(Plain, "⧗ queue cleared: %d queued message(s) dropped", d.Cleared)
 	case "message":
 		for _, l := range strings.Split(strings.TrimRight(d.Text, "\n"), "\n") {
 			add(Reply, "%s", l)
@@ -116,7 +120,7 @@ func Format(e store.Event) ([]Line, error) {
 			add(Plain, "  %s", l)
 		}
 	case "reasoning":
-		add(Plain, "· %s", d.Text)
+		add(Reasoning, "· %s", d.Text)
 	case "command.started":
 		add(Plain, "$ %s", d.Command)
 	case "command":

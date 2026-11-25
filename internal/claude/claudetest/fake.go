@@ -12,6 +12,7 @@
 //	"wait"     streams a message, then waits until killed
 //	"limit"    reports a usage limit warning, then completes
 //	"propose"  offers a plan with ExitPlanMode, asking the permission tool
+//	"flood"    writes one 1 MiB line, then waits until killed
 //
 // Like Claude Code, it then waits for more input until stdin closes. The
 // log shows the content of --append-system-prompt-file as "file:<content>".
@@ -181,6 +182,17 @@ func (f fake) done() {
 
 func (f fake) script(prompt string) {
 	switch {
+	case strings.Contains(prompt, "narrate"):
+		// Thinking streams before its block completes.
+		f.emit(map[string]any{"type": "stream_event", "event": map[string]any{"type": "message_start", "message": map[string]string{"id": "m0"}}})
+		f.emit(map[string]any{"type": "stream_event", "event": map[string]any{
+			"type": "content_block_delta", "delta": map[string]string{"type": "thinking_delta", "thinking": "Greet"}}})
+		f.emit(map[string]any{"type": "assistant", "message": map[string]any{"id": "m0", "content": []any{
+			map[string]string{"type": "thinking", "thinking": "Greet"}}}})
+		f.say("m1", "Hello.")
+		f.done()
+	case strings.Contains(prompt, "flood"):
+		f.say("m1", strings.Repeat("x", 1<<20))
 	case strings.Contains(prompt, "crash"):
 		fmt.Fprintln(os.Stderr, "boom")
 		os.Exit(3)

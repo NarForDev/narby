@@ -56,7 +56,7 @@ func (m *Manager) ForkTo(taskID, from, at int64, provider string) (store.Session
 		return store.Session{}, err
 	}
 	if len(events) == 0 || events[len(events)-1].Seq != at {
-		return store.Session{}, conflict("event %d is not in chat %d", at, parent.id)
+		return store.Session{}, marked{fmt.Errorf("event %d is not in chat %d", at, parent.id), store.ErrNotFound}
 	}
 	to, other := parent.agent, provider != "" && provider != parent.agent.Name()
 	if other {

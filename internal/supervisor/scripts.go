@@ -29,6 +29,7 @@ type RepoScripts struct {
 	Repo    int64             `json:"repo"`
 	Scripts []ScriptView      `json:"scripts"`
 	Env     map[string]string `json:"env"`
+	Copy    []string          `json:"copy,omitempty"` // files copied into each new worktree
 	Digest  string            `json:"digest"`
 	Trusted bool              `json:"trusted"`
 }
@@ -77,6 +78,13 @@ func (s *supervisor) trusted(repo int64, digest string) bool {
 	return err == nil && digest != "" && strings.TrimSpace(string(data)) == digest
 }
 
+// untrusted is the error for scripts, or files to copy, not yet trusted.
+func untrusted(repo int64) error {
+	return ipc.Errorf("untrusted",
+		"repo %d's scripts or files to copy are new or changed; review them with `suki scripts %d`, then trust them with `suki scripts trust %d <digest>`, quoting the digest it shows",
+		repo, repo, repo)
+}
+
 func (s *supervisor) listScripts(p repoParams) (any, error) {
 	project, err := s.store.Project(p.Repo)
 	if err != nil {
@@ -86,7 +94,7 @@ func (s *supervisor) listScripts(p repoParams) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	view := RepoScripts{Repo: project.ID, Scripts: []ScriptView{}, Env: c.Shared.Env, Digest: c.Shared.Digest()}
+	view := RepoScripts{Repo: project.ID, Scripts: []ScriptView{}, Env: c.Shared.Env, Copy: c.Shared.Copy, Digest: c.Shared.Digest()}
 	view.Trusted = s.trusted(project.ID, view.Digest)
 	for name, script := range c.Shared.Scripts {
 		view.Scripts = append(view.Scripts, ScriptView{Name: name, Script: script})
@@ -102,7 +110,7 @@ func (s *supervisor) trustScripts(p scriptTrustParams) (any, error) {
 	}
 	scripts := view.(RepoScripts)
 	if scripts.Digest == "" {
-		return nil, ipc.Errorf("conflict", "repo %d has no scripts", p.Repo)
+		return nil, ipc.Errorf("conflict", "repo %d has no scripts or files to copy", p.Repo)
 	}
 	if len(p.Digest) < minDigest {
 		return nil, badRequest("quote at least %d characters of the digest `suki scripts %d` shows", minDigest, p.Repo)
@@ -133,9 +141,7 @@ func (s *supervisor) script(task store.Task, name string) (script config.Script,
 		return script, nil, false, nil
 	}
 	if !s.trusted(task.ProjectID, c.Shared.Digest()) {
-		return script, nil, true, ipc.Errorf("untrusted",
-			"repo %d's scripts are new or changed; review them with `suki scripts %d` and trust them with `suki scripts trust %d`",
-			task.ProjectID, task.ProjectID, task.ProjectID)
+		return script, nil, true, untrusted(task.ProjectID)
 	}
 	return script, c.Env(), true, nil
 }
@@ -272,8 +278,11 @@ func (s *supervisor) lifecycle(task store.Task, name string) (func() error, erro
 			next = "the worktree was not removed"
 		}
 		took := (time.Duration(run.DurationMS) * time.Millisecond).Round(time.Second)
-		return ipc.Errorf("script_failed", "%s %s after %s; %s:\n%s", name, run.Outcome(), took, next,
-			lastLines(run.Output, failureTail))
+		msg := fmt.Sprintf("%s %s after %s; %s", name, run.Outcome(), took, next)
+		if tail := lastLines(run.Output, failureTail); strings.TrimSpace(tail) != "" {
+			msg += ":\n" + tail
+		}
+		return ipc.Errorf("script_failed", "%s", msg)
 	}, nil
 }
 

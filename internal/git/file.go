@@ -8,8 +8,24 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
+
+// gitShortName matches the 8.3 short names Windows gives .git, such as GIT~1.
+var gitShortName = regexp.MustCompile(`(?i)^git~[0-9]+$`)
+
+// GitPath reports whether the slash-separated path p has a step that is
+// .git, in any case, or a name Windows opens as .git: .git with trailing dots
+// or spaces (".git.") or its 8.3 short name ("GIT~1").
+func GitPath(p string) bool {
+	for _, step := range strings.Split(p, "/") {
+		if strings.EqualFold(strings.TrimRight(step, ". "), ".git") || gitShortName.MatchString(step) {
+			return true
+		}
+	}
+	return false
+}
 
 // CommitFile returns the content and blob ID of path, relative to the
 // repository root and slash-separated, in commit. The content is the blob as

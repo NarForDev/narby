@@ -104,6 +104,8 @@ func (s *supervisor) startAgentTurn(taskID, chatID int64, cwd, base, text string
 		switch {
 		case err == nil:
 			opts.Personality = profile.Instructions
+		case errors.Is(err, store.ErrNotFound) && agent.TakesTurnOptions(provider):
+			return agent.Started{}, missingProfile(settings.Personality)
 		case !errors.Is(err, store.ErrNotFound):
 			return agent.Started{}, err
 		} // not a profile: left to the provider to offer or refuse

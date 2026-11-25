@@ -37,7 +37,7 @@ func (p codexProvider) Models(ctx context.Context) ([]Model, error) {
 	defer srv.Close()
 	listed, err := srv.Models(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("list codex models: %w", err)
+		return nil, marked{fmt.Errorf("list codex models: %w", err), ErrUnavailable}
 	}
 	models := make([]Model, len(listed))
 	for i, m := range listed {
@@ -264,6 +264,22 @@ func (r *codexRun) notify(n codex.Notification) {
 		var d codex.Delta
 		if json.Unmarshal(n.Params, &d) == nil {
 			r.h.Delta(d.ItemID, d.Delta)
+		}
+	case "item/reasoning/summaryTextDelta":
+		var d codex.Delta
+		if json.Unmarshal(n.Params, &d) == nil {
+			r.h.StepDelta("reasoning.delta", d.ItemID, d.Delta)
+		}
+	case "item/reasoning/summaryPartAdded":
+		// Later parts start a line, as the stored reasoning joins them.
+		var p codex.SummaryPart
+		if json.Unmarshal(n.Params, &p) == nil && p.SummaryIndex > 0 {
+			r.h.StepDelta("reasoning.delta", p.ItemID, "\n")
+		}
+	case "item/commandExecution/outputDelta":
+		var d codex.Delta
+		if json.Unmarshal(n.Params, &d) == nil {
+			r.h.StepDelta("output.delta", d.ItemID, d.Delta)
 		}
 	case "item/started":
 		var it codex.ItemNotification
