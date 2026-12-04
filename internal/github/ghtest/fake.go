@@ -127,8 +127,11 @@ func (f *Fake) Stdins(t testing.TB) []string {
 }
 
 func copyExecutable(from, to string) error {
-	if err := os.Link(from, to); err == nil {
-		return nil
+	// Windows cannot delete a hard link to the still-running test binary.
+	if runtime.GOOS != "windows" {
+		if err := os.Link(from, to); err == nil {
+			return nil
+		}
 	}
 	in, err := os.Open(from)
 	if err != nil {

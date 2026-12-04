@@ -49,7 +49,7 @@ func grantEveryone(t *testing.T, path string, mask windows.ACCESS_MASK, inherit 
 }
 
 func TestStateDirWritableByOthersIsRefused(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "narby")
+	dir := filepath.Join(stateDir(t), "narby")
 	if err := ensureStateDir(dir); err != nil {
 		t.Fatalf("fresh state dir: %v", err)
 	}

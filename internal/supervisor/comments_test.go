@@ -23,6 +23,7 @@ type scriptedProvider struct {
 	opened  []openedTurn
 	Message string
 	Touch   string
+	Hold    chan struct{} // if set, a review waits for it to close before finishing
 }
 
 type openedTurn struct {
@@ -72,6 +73,9 @@ func (r *scriptedRun) Begin(_ context.Context, thread, prompt string, _ agent.Se
 			}
 			if touch != "" {
 				os.WriteFile(filepath.Join(r.cwd, touch), []byte("touched\n"), 0o600)
+			}
+			if r.p.Hold != nil {
+				<-r.p.Hold
 			}
 		}
 		r.h.Event("message", map[string]string{"text": message})
@@ -232,7 +236,7 @@ func reviewEvents(t *testing.T, dir string, task int64, during func(AgentReviewE
 
 func TestAgentReviewOfAFixedSnapshotGoesStale(t *testing.T) {
 	dir := stateDir(t)
-	p := &scriptedProvider{Message: "a.txt:2 low: shouting"}
+	p := &scriptedProvider{Message: "a.txt:2 low: shouting", Hold: make(chan struct{})}
 	task := serveScripted(t, dir, p)
 	wt := task.Workspace.Path
 	if _, err := reviewEvents(t, dir, task.ID, nil); errCode(err) != "conflict" {
@@ -247,6 +251,7 @@ func TestAgentReviewOfAFixedSnapshotGoesStale(t *testing.T) {
 			if err := call(t, dir, "turn.start", turnStartParams{Task: task.ID, Text: "hi"}, nil); errCode(err) != "conflict" {
 				t.Errorf("turn during a review: %v", err)
 			}
+			close(p.Hold)
 		}
 	})
 	must(t, err)
