@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/codex/codextest"
-	"github.com/NarForDev/suki/internal/git"
-	"github.com/NarForDev/suki/internal/github/ghtest"
+	"github.com/NarForDev/narby/internal/codex/codextest"
+	"github.com/NarForDev/narby/internal/git"
+	"github.com/NarForDev/narby/internal/github/ghtest"
 )
 
 // callIndex returns the index of the first gh call starting with prefix, or -1.
@@ -43,7 +43,7 @@ func TestPRCreateDescribesTheBranchAndSendsTheBodyOnStdin(t *testing.T) {
 	fake := ghtest.Install(t, ghtest.SignedIn("octo"), noPulls(t),
 		ghtest.Response{Args: []string{"pr", "create"}, Stdout: "https://github.com/acme/widget/pull/42\n"})
 	err = call(t, dir, "pr.create", prCreateParams{Task: task.ID, DryRun: true}, nil)
-	if errCode(err) != "conflict" || !strings.Contains(err.Error(), "suki push") {
+	if errCode(err) != "conflict" || !strings.Contains(err.Error(), "narby push") {
 		t.Fatalf("unpushed branch: %v", err)
 	}
 	must(t, call(t, dir, "git.push", pushParams{Task: task.ID}, nil))

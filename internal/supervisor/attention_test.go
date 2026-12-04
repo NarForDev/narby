@@ -3,8 +3,8 @@ package supervisor
 import (
 	"testing"
 
-	"github.com/NarForDev/suki/internal/codex/codextest"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/codex/codextest"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 func TestAttentionOverIPC(t *testing.T) {

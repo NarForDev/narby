@@ -8,7 +8,7 @@ import (
 )
 
 func TestSearchMatchesEventTextWithFilters(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	p, taskID := newTask(t, s)
 	session, err := s.Session(taskID, "codex", now)
 	must(t, err)
@@ -82,7 +82,7 @@ func TestSearchIndexesEventsStoredBeforeTheMigration(t *testing.T) {
 			migrations = all[:i]
 		}
 	}
-	path := filepath.Join(t.TempDir(), "suki.db")
+	path := filepath.Join(t.TempDir(), "narby.db")
 	s := open(t, path)
 	_, taskID := newTask(t, s)
 	// As the older build wrote it: today's Session reads columns added later.

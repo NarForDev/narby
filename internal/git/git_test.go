@@ -42,7 +42,7 @@ func resolved(path string) string {
 }
 
 // TestCommandsRunNoFsmonitor: a core.fsmonitor program planted in a
-// repository's or worktree's config is not run by Suki's own git commands,
+// repository's or worktree's config is not run by Narby's own git commands,
 // such as the status behind Dirty and Ignored.
 func TestCommandsRunNoFsmonitor(t *testing.T) {
 	repo := newRepo(t)
@@ -104,14 +104,14 @@ func TestWorktreeLifecycle(t *testing.T) {
 	repo := newRepo(t)
 	head, _ := ResolveCommit(ctx, repo, "HEAD")
 	path := filepath.Join(t.TempDir(), "wt")
-	if err := AddWorktree(ctx, repo, path, "suki/1-x", head); err != nil {
+	if err := AddWorktree(ctx, repo, path, "narby/1-x", head); err != nil {
 		t.Fatal(err)
 	}
-	if commit, ok, err := BranchCommit(ctx, repo, "suki/1-x"); err != nil || !ok || commit != head {
+	if commit, ok, err := BranchCommit(ctx, repo, "narby/1-x"); err != nil || !ok || commit != head {
 		t.Fatalf("branch: %q %v %v", commit, ok, err)
 	}
 	list, err := Worktrees(ctx, repo)
-	if err != nil || len(list) != 2 || !samePath(list[1].Path, path) || list[1].Head != head || list[1].Branch != "suki/1-x" {
+	if err != nil || len(list) != 2 || !samePath(list[1].Path, path) || list[1].Head != head || list[1].Branch != "narby/1-x" {
 		t.Fatalf("worktrees: %+v %v", list, err)
 	}
 	if err := os.WriteFile(filepath.Join(path, "new.txt"), []byte("work"), 0o600); err != nil {
@@ -126,10 +126,10 @@ func TestWorktreeLifecycle(t *testing.T) {
 	if err := RemoveWorktree(ctx, repo, path, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, _ := BranchCommit(ctx, repo, "suki/1-x"); !ok {
+	if _, ok, _ := BranchCommit(ctx, repo, "narby/1-x"); !ok {
 		t.Fatal("removing the worktree deleted its branch")
 	}
-	if err := CheckoutWorktree(ctx, repo, path, "suki/1-x"); err != nil {
+	if err := CheckoutWorktree(ctx, repo, path, "narby/1-x"); err != nil {
 		t.Fatalf("existing branch not checked out again: %v", err)
 	}
 	if _, ok, err := BranchCommit(ctx, repo, "missing"); ok || err != nil {

@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NarForDev/suki/internal/codex/codextest"
-	"github.com/NarForDev/suki/internal/git"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/codex/codextest"
+	"github.com/NarForDev/narby/internal/git"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 func TestParseDelegation(t *testing.T) {
-	block := func(json string) string { return "1. Do it.\n\n```suki-delegate\n" + json + "\n```\n" }
+	block := func(json string) string { return "1. Do it.\n\n```narby-delegate\n" + json + "\n```\n" }
 	if specs, err := parseDelegation("1. Just a plan."); err != nil || specs != nil {
 		t.Fatalf("no block: %v %v", specs, err)
 	}
@@ -54,7 +54,7 @@ func TestDelegationRunsChildrenAndReportsToTheLead(t *testing.T) {
 		t.Fatalf("lead: %+v", view)
 	}
 	must(t, call(t, dir, "plan.start", taskParams{Task: lead}, nil))
-	plan := "echo:1. Split the work.\n\n```suki-delegate\n[" +
+	plan := "echo:1. Split the work.\n\n```narby-delegate\n[" +
 		`{"title":"part a","provider":"codex","model":"","instructions":"touch:a.txt"},` +
 		`{"title":"part b","provider":"codex","model":"","instructions":"touch:b.txt"}` + "]\n```"
 	must(t, call(t, dir, "turn.start", turnStartParams{Task: lead, Text: plan}, nil))
@@ -87,7 +87,7 @@ func TestDelegationRunsChildrenAndReportsToTheLead(t *testing.T) {
 		if c.State != "completed" || !strings.Contains(c.Result, "Committed as") {
 			t.Fatalf("child %d: %+v", i, c)
 		}
-		branch, err := git.Run(context.Background(), dir, git.DefaultTimeout, "-C", projectRoot(t, dir, lead), "log", "-1", "--name-only", "--format=%s", "suki/"+fmt.Sprint(c.TaskID)+"-part-"+string(rune('a'+i)))
+		branch, err := git.Run(context.Background(), dir, git.DefaultTimeout, "-C", projectRoot(t, dir, lead), "log", "-1", "--name-only", "--format=%s", "narby/"+fmt.Sprint(c.TaskID)+"-part-"+string(rune('a'+i)))
 		if err != nil || !strings.Contains(branch, fmt.Sprintf("delegated by task %d", lead)) || !strings.Contains(branch, string(rune('a'+i))+".txt") {
 			t.Fatalf("child %d's branch: %q %v", i, branch, err)
 		}
@@ -110,7 +110,7 @@ func TestBadDelegationBlockIsNotApproved(t *testing.T) {
 	lead := plannedTask(t, dir, log, "")
 	must(t, call(t, dir, "delegate.set", delegateSetParams{Task: lead, On: true}, nil))
 	must(t, call(t, dir, "plan.start", taskParams{Task: lead}, nil))
-	must(t, call(t, dir, "turn.start", turnStartParams{Task: lead, Text: "echo:Plan\n```suki-delegate\n[{\"title\":\"a\"}]\n```"}, nil))
+	must(t, call(t, dir, "turn.start", turnStartParams{Task: lead, Text: "echo:Plan\n```narby-delegate\n[{\"title\":\"a\"}]\n```"}, nil))
 	latestTurn(t, dir, lead)
 	var proposed store.Plan
 	must(t, call(t, dir, "plan.show", taskParams{Task: lead}, &proposed))
@@ -165,7 +165,7 @@ func TestAtMostThreeDelegatedTasksRun(t *testing.T) {
 	for i := range MaxRunningDelegations + 1 {
 		entries = append(entries, fmt.Sprintf(`{"title":"part %d","provider":"codex","instructions":"wait here"}`, i))
 	}
-	must(t, call(t, dir, "turn.start", turnStartParams{Task: lead, Text: "echo:Plan\n```suki-delegate\n[" + strings.Join(entries, ",") + "]\n```"}, nil))
+	must(t, call(t, dir, "turn.start", turnStartParams{Task: lead, Text: "echo:Plan\n```narby-delegate\n[" + strings.Join(entries, ",") + "]\n```"}, nil))
 	latestTurn(t, dir, lead)
 	var proposed store.Plan
 	must(t, call(t, dir, "plan.show", taskParams{Task: lead}, &proposed))
@@ -214,7 +214,7 @@ func TestDelegationsRunningAtStopAreRecovered(t *testing.T) {
 	must(t, call(t, dir, "delegate.set", delegateSetParams{Task: lead.ID, On: true}, nil))
 	must(t, call(t, dir, "plan.start", taskParams{Task: lead.ID}, nil))
 	must(t, call(t, dir, "turn.start", turnStartParams{Task: lead.ID,
-		Text: "echo:Plan\n```suki-delegate\n[{\"title\":\"slow\",\"provider\":\"codex\",\"instructions\":\"wait here\"}]\n```"}, nil))
+		Text: "echo:Plan\n```narby-delegate\n[{\"title\":\"slow\",\"provider\":\"codex\",\"instructions\":\"wait here\"}]\n```"}, nil))
 	latestTurn(t, dir, lead.ID)
 	var proposed store.Plan
 	must(t, call(t, dir, "plan.show", taskParams{Task: lead.ID}, &proposed))

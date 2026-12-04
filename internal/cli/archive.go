@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/narby/internal/supervisor"
 )
 
 func archiveCommands(version string) []*cobra.Command {
@@ -20,7 +20,7 @@ func archiveCommands(version string) []*cobra.Command {
 					_, err := fmt.Fprintf(w, "Archived task %d.\n", t.ID)
 					return err
 				}
-				_, err := fmt.Fprintf(w, "Archived task %d. Its worktree is kept; remove it with `suki workspace remove %d`.\n", t.ID, t.ID)
+				_, err := fmt.Fprintf(w, "Archived task %d. Its worktree is kept; remove it with `narby workspace remove %d`.\n", t.ID, t.ID)
 				return err
 			},
 		}.build(version),

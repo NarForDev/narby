@@ -11,12 +11,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/runtimecheck"
-	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/runtimecheck"
+	"github.com/NarForDev/narby/internal/supervisor"
 )
 
-// doctorReport is `suki doctor --json`.
+// doctorReport is `narby doctor --json`.
 type doctorReport struct {
 	Authentication string               `json:"authentication"`
 	Connectivity   string               `json:"connectivity"`

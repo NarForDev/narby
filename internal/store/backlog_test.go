@@ -8,7 +8,7 @@ import (
 )
 
 func TestEditTaskBacklogFields(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	p, a := newTask(t, s)
 	b, err := s.CreateTask(p.ID, "B", "b", Goal{}, now)
 	must(t, err)

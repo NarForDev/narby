@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NarForDev/suki/internal/agent"
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/agent"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 // maxPersonality bounds a personality profile's instructions.
@@ -40,7 +40,7 @@ func (s *supervisor) addPersonality(p personalityParams) (any, error) {
 	}
 	profile, err := s.store.AddPersonality(p.Name, text, time.Now())
 	if errors.Is(err, store.ErrConflict) {
-		return nil, ipc.Errorf("conflict", "a personality named %s already exists; remove it first with `suki personality rm %s`", p.Name, p.Name)
+		return nil, ipc.Errorf("conflict", "a personality named %s already exists; remove it first with `narby personality rm %s`", p.Name, p.Name)
 	}
 	return profile, err
 }
@@ -91,5 +91,5 @@ func (s *supervisor) personalityProfile(provider agent.Provider, name string) (b
 // missingProfile is the error for a personality setting that names no
 // profile, such as one removed after the setting was made.
 func missingProfile(name string) error {
-	return ipc.Errorf("not_found", "personality profile %q not found; add it with `suki personality add %s` or clear the personality setting", name, name)
+	return ipc.Errorf("not_found", "personality profile %q not found; add it with `narby personality add %s` or clear the personality setting", name, name)
 }

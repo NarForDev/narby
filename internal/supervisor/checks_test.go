@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/codex/codextest"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/codex/codextest"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 // runChecks streams check.run and returns the results.

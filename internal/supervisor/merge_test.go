@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/github/ghtest"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/github/ghtest"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 func TestMergeRefusesOpenTodosAndAsksGitHubWithoutAdmin(t *testing.T) {
@@ -99,7 +99,7 @@ func TestMergeRefusesOpenTodosAndAsksGitHubWithoutAdmin(t *testing.T) {
 		t.Fatalf("a refused merge: %v", err)
 	}
 
-	// Suki does not ask to merge a pull request that is not open.
+	// Narby does not ask to merge a pull request that is not open.
 	fake.Script(t, script("MERGED", merged)...)
 	err = call(t, dir, "github.merge", mergeParams{Task: task.ID, Method: "merge"}, nil)
 	if errCode(err) != "conflict" || !strings.Contains(err.Error(), "merged") {

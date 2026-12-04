@@ -26,7 +26,7 @@ func newTask(t *testing.T, s *Store) (Project, int64) {
 }
 
 func TestTaskWithGoalAndProgressRoundTrips(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	p, id := newTask(t, s)
 	task, err := s.Task(id)
 	if err != nil || task.State != "backlog" || task.ProjectRoot != p.Root {
@@ -52,9 +52,9 @@ func TestTaskWithGoalAndProgressRoundTrips(t *testing.T) {
 }
 
 func TestWorkspaceLifecycleMovesTaskState(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	_, id := newTask(t, s)
-	wsID, err := s.InsertWorkspace(id, "/wt/1/1", "suki/1-fix-login", "abc", now)
+	wsID, err := s.InsertWorkspace(id, "/wt/1/1", "narby/1-fix-login", "abc", now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestWorkspaceLifecycleMovesTaskState(t *testing.T) {
 }
 
 func TestFinishTaskRejectsDoneTask(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	_, id := newTask(t, s)
 	if err := s.FinishTask(id, now); err != nil {
 		t.Fatal(err)
@@ -106,14 +106,14 @@ func TestFinishTaskRejectsDoneTask(t *testing.T) {
 }
 
 func TestForeignKeysAreEnforced(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	if _, err := s.CreateTask(77, "orphan", "orphan", Goal{}, now); err == nil {
 		t.Fatal("created a task for a missing project")
 	}
 }
 
 func TestIDsAreNeverReusedAfterRemoval(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	p, first := newTask(t, s)
 	if _, _, err := s.RemoveProject(p.ID); err != nil {
 		t.Fatal(err)
@@ -125,7 +125,7 @@ func TestIDsAreNeverReusedAfterRemoval(t *testing.T) {
 }
 
 func TestWorkspaceOperationAndFinishCannotOverlap(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	p, id := newTask(t, s)
 	if _, err := s.InsertWorkspace(id, "/wt/1/1", "b", "abc", now); err != nil {
 		t.Fatal(err)

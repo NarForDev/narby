@@ -6,7 +6,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/NarForDev/suki/internal/git"
+	"github.com/NarForDev/narby/internal/git"
 )
 
 const maxCopy = 100

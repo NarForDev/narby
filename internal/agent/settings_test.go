@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NarForDev/suki/internal/claude/claudetest"
-	"github.com/NarForDev/suki/internal/codex/codextest"
+	"github.com/NarForDev/narby/internal/claude/claudetest"
+	"github.com/NarForDev/narby/internal/codex/codextest"
 )
 
 func TestCodexListsModelsAcrossPages(t *testing.T) {

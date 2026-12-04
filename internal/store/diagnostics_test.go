@@ -6,7 +6,7 @@ import (
 )
 
 func TestSchemaAndRunningTurns(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	if version, latest, err := s.Schema(); err != nil || version != latest || latest != len(migrations) {
 		t.Fatalf("schema %d of %d: %v", version, latest, err)
 	}

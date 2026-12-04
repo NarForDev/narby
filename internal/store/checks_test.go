@@ -8,7 +8,7 @@ import (
 )
 
 func TestChecksAndTheirRuns(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	p, taskID := newTask(t, s)
 	test, err := s.AddCheck(p.ID, "test", []string{"go", "test", "./..."}, 600000, now)
 	must(t, err)

@@ -13,10 +13,10 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 func chatCommand(version string) *cobra.Command {
@@ -29,7 +29,7 @@ func chatCommand(version string) *cobra.Command {
 		Long: "Send a message to the task's agent, which works in the task's worktree, and\n" +
 			"follow its work until the turn ends. Without a message, show the latest turn and\n" +
 			"follow it if it is still running. In a terminal, approval requests are asked inline;\n" +
-			"otherwise answer them with `suki approve` or `suki deny`. Closing the chat does not\n" +
+			"otherwise answer them with `narby approve` or `narby deny`. Closing the chat does not\n" +
 			"stop the agent. With --json, writes one event per line.",
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -64,7 +64,7 @@ func chatCommand(version string) *cobra.Command {
 					if asJSON {
 						return writeJSON(cmd.OutOrStdout(), started)
 					}
-					_, err := fmt.Fprintf(cmd.OutOrStdout(), "Turn %d started on task %d. Follow it with `suki chat %d`.\n", started.TurnID, task, task)
+					_, err := fmt.Fprintf(cmd.OutOrStdout(), "Turn %d started on task %d. Follow it with `narby chat %d`.\n", started.TurnID, task, task)
 					return err
 				}
 				after = started.After
@@ -83,7 +83,7 @@ func chatCommand(version string) *cobra.Command {
 	cmd.Flags().BoolVar(&queue, "queue", false, "If a turn is running, queue the message to start when it completes")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Write one JSON event per line")
 	cmd.Flags().BoolVar(&partial, "partial", false, "With --json, also write live reasoning and command output (reasoning.delta, output.delta)")
-	cmd.Flags().Int64Var(&chat, "chat", 0, "Send to and show this chat `id` of the task (default: its current chat; see suki chat list)")
+	cmd.Flags().Int64Var(&chat, "chat", 0, "Send to and show this chat `id` of the task (default: its current chat; see narby chat list)")
 	prompt.addFlags(cmd)
 	cmd.AddCommand(chatSubcommands(version)...)
 	return cmd
@@ -225,7 +225,7 @@ func (r *renderer) approval(d transcript.Data) error {
 		return nil
 	}
 	if !r.interactive {
-		r.line("  Answer with `suki approve %d` or `suki deny %d`.", d.ApprovalID, d.ApprovalID)
+		r.line("  Answer with `narby approve %d` or `narby deny %d`.", d.ApprovalID, d.ApprovalID)
 		return nil
 	}
 	for {
@@ -233,7 +233,7 @@ func (r *renderer) approval(d transcript.Data) error {
 		answer, err := r.in.ReadString('\n')
 		if err != nil {
 			r.line("")
-			r.line("  Answer with `suki approve %d` or `suki deny %d`.", d.ApprovalID, d.ApprovalID)
+			r.line("  Answer with `narby approve %d` or `narby deny %d`.", d.ApprovalID, d.ApprovalID)
 			return nil
 		}
 		decision := map[string]string{"y": "accept", "yes": "accept", "n": "decline", "no": "decline", "c": "cancel", "cancel": "cancel"}[strings.ToLower(strings.TrimSpace(answer))]
@@ -265,7 +265,7 @@ func (r *renderer) line(format string, args ...any) {
 
 func newApproval() any { return &store.Approval{} }
 
-// printApprovals shows each request whole, never cut: `suki approve` accepts
+// printApprovals shows each request whole, never cut: `narby approve` accepts
 // what is shown.
 func printApprovals(w io.Writer, approvals []store.Approval) error {
 	if len(approvals) == 0 {
@@ -318,7 +318,7 @@ func queueCommand(version string) *cobra.Command {
 				if err := callSupervisor(cmd, version, quickTimeout, "queue.send", params, nil); err != nil {
 					return err
 				}
-				_, err := fmt.Fprintf(out, "Started the next queued message. Follow it with `suki chat %d`.\n", task)
+				_, err := fmt.Fprintf(out, "Started the next queued message. Follow it with `narby chat %d`.\n", task)
 				return err
 			}
 			var queue []store.Queued

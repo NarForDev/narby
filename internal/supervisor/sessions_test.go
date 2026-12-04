@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NarForDev/suki/internal/agent"
-	"github.com/NarForDev/suki/internal/codex/codextest"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/agent"
+	"github.com/NarForDev/narby/internal/codex/codextest"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 // chatTask creates and starts a task and runs one turn with text to the end.

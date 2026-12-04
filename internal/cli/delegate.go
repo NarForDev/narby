@@ -8,8 +8,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 func newLeadView() any { return &supervisor.LeadView{} }
@@ -21,7 +21,7 @@ func delegateCommand(version string) *cobra.Command {
 		Long: "A task with delegation on is a lead: in plan mode its agent may list parts of the work\n" +
 			"for other agents (codex, claude or ollama, any model) in its plan. Approving the plan\n" +
 			"creates a task for each part, stacked on the lead so its branch starts from the lead's,\n" +
-			fmt.Sprintf("and runs them, at most %d at once. Suki commits each one's work on its branch and,\n", supervisor.MaxRunningDelegations) +
+			fmt.Sprintf("and runs them, at most %d at once. Narby commits each one's work on its branch and,\n", supervisor.MaxRunningDelegations) +
 			"once all have ended, sends their reports to the lead, whose next turn merges them.\n" +
 			"Delegated tasks cannot delegate further.",
 		Args: cobra.NoArgs,
@@ -36,7 +36,7 @@ func delegateCommand(version string) *cobra.Command {
 		command{
 			use: "on <task-id>", short: "Let the task's plans delegate", args: cobra.ExactArgs(1),
 			timeout: quickTimeout, method: "delegate.set", result: newLeadView, params: set(true),
-			print: printLine("Task %[1]d may delegate. Start plan mode with `suki plan start %[1]d`; its agent is told how.",
+			print: printLine("Task %[1]d may delegate. Start plan mode with `narby plan start %[1]d`; its agent is told how.",
 				func(r any) []any { return []any{r.(*supervisor.LeadView).Task} }),
 		}.build(version),
 		command{

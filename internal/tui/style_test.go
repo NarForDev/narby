@@ -9,9 +9,9 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 // A frame is exactly width wide, keeps long text by wrapping it, and sets no

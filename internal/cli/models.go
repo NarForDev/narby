@@ -8,8 +8,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 func modelsCommand(version string) *cobra.Command {
@@ -62,7 +62,7 @@ func printModels(w io.Writer, providers []supervisor.ProviderModels) error {
 			return err
 		}
 	}
-	_, err := fmt.Fprintln(w, "\n* the model's default effort. Choose a task's with `suki task set <id> --model M --effort E`.")
+	_, err := fmt.Fprintln(w, "\n* the model's default effort. Choose a task's with `narby task set <id> --model M --effort E`.")
 	return err
 }
 
@@ -77,9 +77,9 @@ func orDash(s string) string {
 type settingFlags struct{ model, effort, personality string }
 
 func (f *settingFlags) add(cmd *cobra.Command, empty string) {
-	cmd.Flags().StringVar(&f.model, "model", "", "The `model` for the task's turns (see suki models)"+empty)
+	cmd.Flags().StringVar(&f.model, "model", "", "The `model` for the task's turns (see narby models)"+empty)
 	cmd.Flags().StringVar(&f.effort, "effort", "", "Reasoning effort the model accepts"+empty)
-	cmd.Flags().StringVar(&f.personality, "personality", "", "A personality profile (see suki personality list)"+empty)
+	cmd.Flags().StringVar(&f.personality, "personality", "", "A personality profile (see narby personality list)"+empty)
 }
 
 func taskSetCommand(version string) *cobra.Command {

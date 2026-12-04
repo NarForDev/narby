@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 // TestRemovingARepoForgetsOllamaHistory: an Ollama conversation's history,
@@ -19,7 +19,7 @@ func TestRemovingARepoForgetsOllamaHistory(t *testing.T) {
 	startServing(t, dir)
 	var project ProjectView
 	must(t, call(t, dir, "project.add", projectAddParams{Path: newRepo(t, "")}, &project))
-	db, err := store.Open(filepath.Join(dir, "suki.db"))
+	db, err := store.Open(filepath.Join(dir, "narby.db"))
 	must(t, err)
 	defer db.Close()
 	var paths []string
@@ -63,7 +63,7 @@ func TestTaskCreateChoosesItsProvider(t *testing.T) {
 	if err := call(t, dir, "task.create", taskCreateParams{Project: project.ID, Title: "Fix", Provider: "gpt"}, nil); errCode(err) != "bad_request" {
 		t.Fatalf("unknown provider: %v", err)
 	}
-	db, err := store.Open(filepath.Join(dir, "suki.db"))
+	db, err := store.Open(filepath.Join(dir, "narby.db"))
 	must(t, err)
 	defer db.Close()
 	if rec, err := db.Session(task.ID, "codex", time.Now()); err != nil || rec.Provider != "claude" {

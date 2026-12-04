@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/github/ghtest"
+	"github.com/NarForDev/narby/internal/github/ghtest"
 )
 
 func commitFile(t *testing.T, dir, name, content, message string) {
@@ -63,7 +63,7 @@ func TestStackedTasksStartFromAndRestackOntoTheirParent(t *testing.T) {
 		t.Fatalf("stack: %+v", view.Entries)
 	}
 
-	// suki update on a stacked task merges its parent.
+	// narby update on a stacked task merges its parent.
 	var u UpdateResult
 	must(t, call(t, dir, "git.update", updateParams{Task: b.ID}, &u))
 	if u.Base != a.Workspace.Branch || u.Result != "merged" {

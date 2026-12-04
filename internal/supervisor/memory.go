@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 const (

@@ -9,9 +9,9 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/NarForDev/suki/internal/git"
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/git"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 // diffView is the review screen for one task, over its tab: the files it
@@ -358,7 +358,7 @@ func (v *diffView) view(a *app, width, height int) string {
 		footer = append(footer, kindStyle[v.note.Kind].Render(ansi.Truncate(v.note.Text, width, "…")))
 	}
 	if v.diff.Truncated {
-		footer = append(footer, yellow.Render("The patch was cut at git's output limit; suki diff --stat lists every file."))
+		footer = append(footer, yellow.Render("The patch was cut at git's output limit; narby diff --stat lists every file."))
 	}
 	switch v.mode {
 	case "comment":

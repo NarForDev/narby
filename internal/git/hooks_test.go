@@ -96,7 +96,7 @@ func TestChangedHuskyScriptsAreRefused(t *testing.T) {
 
 // TestWorktreeAddRunsNoHooksFromTheBranch: with a relative core.hooksPath,
 // git takes a new worktree's post-checkout hook from the branch checked out;
-// Suki runs it with hooks disabled.
+// Narby runs it with hooks disabled.
 func TestWorktreeAddRunsNoHooksFromTheBranch(t *testing.T) {
 	repo, marker := hookRepo(t, "post-checkout")
 	if hooks, err := CheckoutHooksPath(ctx, repo); err != nil || hooks != ".githooks" {

@@ -7,7 +7,7 @@ import (
 )
 
 func TestSnippets(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	if _, err := s.AddSnippet("review", "Review {{file}} for bugs", now); err != nil {
 		t.Fatal(err)
 	}

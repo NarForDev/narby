@@ -9,19 +9,19 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/NarForDev/suki/internal/codex"
+	"github.com/NarForDev/narby/internal/codex"
 )
 
 // Codex runs each turn in its own Codex app-server, started with command
 // (codex.DefaultCommand if nil). The conversation continues across turns
 // through Codex's thread, which Codex keeps on disk.
-func Codex(command []string, sukiVersion string) Provider {
-	return codexProvider{command: command, sukiVersion: sukiVersion}
+func Codex(command []string, narbyVersion string) Provider {
+	return codexProvider{command: command, narbyVersion: narbyVersion}
 }
 
 type codexProvider struct {
-	command     []string
-	sukiVersion string
+	command      []string
+	narbyVersion string
 }
 
 func (codexProvider) Name() string { return "codex" }
@@ -30,7 +30,7 @@ func (codexProvider) Name() string { return "codex" }
 // offers no personalities: its personality setting is deprecated and no
 // longer selects a style.
 func (p codexProvider) Models(ctx context.Context) ([]Model, error) {
-	srv, err := codex.Start(ctx, codex.Options{Command: p.command, SukiVersion: p.sukiVersion})
+	srv, err := codex.Start(ctx, codex.Options{Command: p.command, NarbyVersion: p.narbyVersion})
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +74,7 @@ type codexRun struct {
 func (p codexProvider) Open(ctx context.Context, cwd string, h Handler) (Run, error) {
 	r := &codexRun{h: h, cwd: cwd, files: map[string][]codex.FileChange{}}
 	srv, err := codex.Start(ctx, codex.Options{
-		Command: p.command, SukiVersion: p.sukiVersion, Notify: r.notify, Request: r.request,
+		Command: p.command, NarbyVersion: p.narbyVersion, Notify: r.notify, Request: r.request,
 	})
 	if err != nil {
 		return nil, err
@@ -110,9 +110,9 @@ var codexInstructionFiles = [][]string{{"AGENTS.override.md", "AGENTS.md"}}
 func (codexProvider) Instructions(cwd, base string) (Instructions, error) {
 	files, _, err := findInstructions(cwd, base, codexInstructionFiles, "codex", false)
 	return Instructions{Provider: "codex", Files: files, Notes: []string{
-		"Codex reads these files itself; Suki adds nothing.",
+		"Codex reads these files itself; Narby adds nothing.",
 		"Codex also loads AGENTS.md from its own home directory (~/.codex) if you have one.",
-		"Codex's configuration can change the file names and the 32 KiB limit; Suki reports the defaults.",
+		"Codex's configuration can change the file names and the 32 KiB limit; Narby reports the defaults.",
 	}}, err
 }
 
@@ -134,7 +134,7 @@ func (r *codexRun) begin(ctx context.Context, thread, from, prompt string, setti
 		return "", err
 	}
 	if settings.Personality != "" && r.opts.Personality == "" {
-		return "", errors.New("codex does not offer personalities; add a personality profile with `suki personality add` or clear the personality setting")
+		return "", errors.New("codex does not offer personalities; add a personality profile with `narby personality add` or clear the personality setting")
 	}
 	policy := codex.Policy{Sandbox: "workspace-write", Approval: "on-request"}
 	if r.opts.readOnly() {
@@ -186,7 +186,7 @@ func (r *codexRun) begin(ctx context.Context, thread, from, prompt string, setti
 	return turn, nil
 }
 
-// developerInstructions are what Suki adds to Codex's instructions for the
+// developerInstructions are what Narby adds to Codex's instructions for the
 // turn: what plan mode is for, the task brief and the personality profile.
 func (r *codexRun) developerInstructions() string {
 	var plan string
@@ -423,14 +423,14 @@ func (r *codexRun) completed(item codex.Item) {
 }
 
 // request turns Codex's approval requests into ApprovalRequests. It reports
-// false for requests Suki does not handle, which are then refused.
+// false for requests Narby does not handle, which are then refused.
 func (r *codexRun) request(req codex.Request) bool {
 	r.mu.Lock()
 	plan := r.opts.Plan
 	r.mu.Unlock()
 	if plan {
 		// A plan turn is read-only: whatever Codex asks to do is declined.
-		r.h.Event("notice", map[string]string{"text": "Plan mode: Suki declined Codex's request to run a command or change files; " +
+		r.h.Event("notice", map[string]string{"text": "Plan mode: Narby declined Codex's request to run a command or change files; " +
 			"this turn cannot change anything."})
 		return false
 	}

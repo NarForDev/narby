@@ -3,7 +3,7 @@ package agent
 import (
 	"testing"
 
-	"github.com/NarForDev/suki/internal/claude/claudetest"
+	"github.com/NarForDev/narby/internal/claude/claudetest"
 )
 
 func TestCheckNames(t *testing.T) {
@@ -30,7 +30,7 @@ func TestCheckNames(t *testing.T) {
 }
 
 // TestClaudeRefusesUnsafeSettingsAtTurnStart: settings stored by an older
-// suki, never checked, still cannot reach Claude Code's command line.
+// narby, never checked, still cannot reach Claude Code's command line.
 func TestClaudeRefusesUnsafeSettingsAtTurnStart(t *testing.T) {
 	e := setupClaude(t, claudetest.Options{})
 	for _, bad := range []Settings{{Model: "x&whoami"}, {Effort: "high&whoami"}} {

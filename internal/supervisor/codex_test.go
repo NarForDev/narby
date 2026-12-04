@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/agent"
-	"github.com/NarForDev/suki/internal/codex"
-	"github.com/NarForDev/suki/internal/codex/codextest"
-	"github.com/NarForDev/suki/internal/github/ghtest"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/agent"
+	"github.com/NarForDev/narby/internal/codex"
+	"github.com/NarForDev/narby/internal/codex/codextest"
+	"github.com/NarForDev/narby/internal/github/ghtest"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 func TestMain(m *testing.M) {
@@ -104,7 +104,7 @@ func TestPendingSignInKeepsSupervisorBusyUntilReplaced(t *testing.T) {
 
 func TestMissingCodexIsReported(t *testing.T) {
 	dir := stateDir(t)
-	serveWithCodex(t, dir, []string{"suki-no-such-codex"})
+	serveWithCodex(t, dir, []string{"narby-no-such-codex"})
 	if err := call(t, dir, "codex.status", nil, nil); errCode(err) != "codex_missing" {
 		t.Fatalf("got %v", err)
 	}

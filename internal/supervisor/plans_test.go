@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NarForDev/suki/internal/codex/codextest"
-	"github.com/NarForDev/suki/internal/git"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/codex/codextest"
+	"github.com/NarForDev/narby/internal/git"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 // startedTask serves a fake Codex logging to log and returns an active task

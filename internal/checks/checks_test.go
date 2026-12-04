@@ -11,10 +11,10 @@ import (
 	"time"
 )
 
-const marker = "suki-fake-check"
+const marker = "narby-fake-check"
 
 // TestMain makes the test binary a check when started with marker:
-// `<binary> suki-fake-check <action>`.
+// `<binary> narby-fake-check <action>`.
 func TestMain(m *testing.M) {
 	if len(os.Args) >= 3 && os.Args[1] == marker {
 		os.Exit(fake(os.Args[2]))

@@ -1,6 +1,6 @@
 # Automation
 
-Every `suki` command can be scripted. This page is the contract scripts can
+Every `narby` command can be scripted. This page is the contract scripts can
 rely on; the tests named here enforce it.
 
 ## JSON output
@@ -9,9 +9,9 @@ Add `--json` to any command to get structured data on stdout instead of text.
 Diagnostics and errors go to stderr, never into the JSON.
 
 ```sh
-suki task list --json
-suki task show 3 --json | jq -r .workspace.path
-suki check results 3 --json
+narby task list --json
+narby task show 3 --json | jq -r .workspace.path
+narby check results 3 --json
 ```
 
 A command that returns one result writes one JSON document. Commands that
@@ -20,10 +20,10 @@ written as each result arrives.
 
 | Command | NDJSON values |
 | --- | --- |
-| `suki chat <task> [message] --json` | one event per line (`seq`, `task_id`, `turn_id`, `type`, `at`, `data`); live reasoning and command output (`reasoning.delta`, `output.delta`) only with `--partial`; with `--detach`, a single turn-start document instead, and with `--queue` too when a turn is running (otherwise the new turn streams as usual) |
-| `suki check run <task> --json` | one check run per line, as each check finishes |
-| `suki codex login --json` | the started sign-in, then the final status |
-| `suki review agent <task> --json` | one value per line (`type`, with `snapshot`, `text` or `review`): the diff snapshot under review, progress lines, then the finished review |
+| `narby chat <task> [message] --json` | one event per line (`seq`, `task_id`, `turn_id`, `type`, `at`, `data`); live reasoning and command output (`reasoning.delta`, `output.delta`) only with `--partial`; with `--detach`, a single turn-start document instead, and with `--queue` too when a turn is running (otherwise the new turn streams as usual) |
+| `narby check run <task> --json` | one check run per line, as each check finishes |
+| `narby codex login --json` | the started sign-in, then the final status |
+| `narby review agent <task> --json` | one value per line (`type`, with `snapshot`, `text` or `review`): the diff snapshot under review, progress lines, then the finished review |
 
 Stored events have a positive `seq`, increasing within a task's chat; a
 client resumes after the last one it saw. Live `delta` message events (text
@@ -31,19 +31,19 @@ streaming before its final `message` event) are not stored and have `seq` 0,
 as do `reasoning.delta` and `output.delta`. `--partial` cannot be combined
 with `--detach` or `--queue` (exit code 2).
 
-`suki codex login --with-api-key --json` has no sign-in to wait for, so it
+`narby codex login --with-api-key --json` has no sign-in to wait for, so it
 writes a single status document instead of these two values.
 
-In `suki usage --json`, token counts are sums over the turns that reported
+In `narby usage --json`, token counts are sums over the turns that reported
 them. `session_cost_usd` is different: it is the latest estimate Claude Code
 reported for the whole conversation, so it is never summed. When a failed resume
 makes Claude Code start a new conversation, the estimate covers only the new one,
 and the replaced conversation's spend is no longer counted.
 
-`suki export --format json|ndjson` writes a transcript and has no `--json`;
-`suki preset export` always writes JSON. `suki version`, `suki supervisor run`
-and `suki supervisor stop` are the other commands without it, as are bare
-`suki` (the TUI, or help), `help` and `completion`.
+`narby export --format json|ndjson` writes a transcript and has no `--json`;
+`narby preset export` always writes JSON. `narby version`, `narby supervisor run`
+and `narby supervisor stop` are the other commands without it, as are bare
+`narby` (the TUI, or help), `help` and `completion`.
 
 Field names are `snake_case` and stable: a field may be added, but one that
 exists is not renamed or removed without a deliberate, noted change.
@@ -72,7 +72,7 @@ existing codes keep their meaning.
 Enforced by `TestExitCodeClassifiesErrors` and `TestCommandsExitWithDocumentedCodes`.
 
 ```sh
-suki task start 3
+narby task start 3
 case $? in
   0) echo started ;;
   3) echo "already running" ;;

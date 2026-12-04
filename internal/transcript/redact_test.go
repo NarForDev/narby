@@ -51,7 +51,7 @@ func TestRedactKeepsOrdinaryText(t *testing.T) {
 		"the password field is validated",
 		"PATH=/usr/bin GOPATH=/go PWD=/src",
 		"go test ./... -run TestLogin",
-		"https://github.com/NarForDev/suki/pull/15",
+		"https://github.com/NarForDev/narby/pull/15",
 		"max_tokens: 4096",
 		// A secret's name with no value after it.
 		"the password reset flow",

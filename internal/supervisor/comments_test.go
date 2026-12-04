@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NarForDev/suki/internal/agent"
-	"github.com/NarForDev/suki/internal/git"
+	"github.com/NarForDev/narby/internal/agent"
+	"github.com/NarForDev/narby/internal/git"
 )
 
 // scriptedProvider runs every turn at once: it says Message and completes.
 // A read-only turn first asks to run a command, and writes Touch into its
-// worktree if set, as a process outside Suki could.
+// worktree if set, as a process outside Narby could.
 type scriptedProvider struct {
 	mu      sync.Mutex
 	opened  []openedTurn

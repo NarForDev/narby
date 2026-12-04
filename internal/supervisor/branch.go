@@ -7,10 +7,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/NarForDev/suki/internal/git"
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/workspace"
+	"github.com/NarForDev/narby/internal/git"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/workspace"
 )
 
 // maxCommitMessage bounds a commit message.
@@ -317,7 +317,7 @@ func (s *supervisor) updateTask(p updateParams) (any, error) {
 	return r, nil
 }
 
-// recordBase remembers the branch a started task came from, for suki
+// recordBase remembers the branch a started task came from, for narby
 // update, unless its source already named one. A commit ID or tag names no
 // branch, and HEAD names the branch the repository's checkout is on.
 func (s *supervisor) recordBase(task store.Task, ref string) error {

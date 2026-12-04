@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/git"
+	"github.com/NarForDev/narby/internal/git"
 )
 
 func TestReviewMarksFollowFileContent(t *testing.T) {

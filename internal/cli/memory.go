@@ -9,8 +9,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 func memoryCommand(version string) *cobra.Command {
@@ -48,7 +48,7 @@ func memoryCommand(version string) *cobra.Command {
 					return err
 				}
 				if len(notes) == 0 {
-					_, err := fmt.Fprintln(w, "No notes. Keep one with `suki memory add <repo-id> <text>`.")
+					_, err := fmt.Fprintln(w, "No notes. Keep one with `narby memory add <repo-id> <text>`.")
 					return err
 				}
 				t := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)

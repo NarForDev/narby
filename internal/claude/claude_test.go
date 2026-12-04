@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NarForDev/suki/internal/claude/claudetest"
+	"github.com/NarForDev/narby/internal/claude/claudetest"
 )
 
 func TestMain(m *testing.M) {

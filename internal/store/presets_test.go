@@ -7,7 +7,7 @@ import (
 )
 
 func TestPresets(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	fast := Preset{Name: "fast", Provider: "codex", Settings: Settings{Model: "small", Effort: "low"}, Description: "quick fixes"}
 	if err := s.AddPreset(fast); err != nil {
 		t.Fatal(err)

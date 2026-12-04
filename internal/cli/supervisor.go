@@ -9,7 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/narby/internal/supervisor"
 )
 
 // callSupervisor calls method on the supervisor, starting it, or replacing an
@@ -71,7 +71,7 @@ func supervisorCommand(version string) *cobra.Command {
 			}
 			err = supervisor.Run(cmd.Context(), supervisor.Config{Dir: dir, Version: version, IdleTimeout: supervisor.IdleTimeout})
 			if errors.Is(err, supervisor.ErrAlreadyRunning) {
-				_, err = fmt.Fprintln(cmd.ErrOrStderr(), "suki: supervisor already running")
+				_, err = fmt.Fprintln(cmd.ErrOrStderr(), "narby: supervisor already running")
 			}
 			return err
 		},

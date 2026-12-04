@@ -9,7 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/narby/internal/supervisor"
 )
 
 // priorities are the names of task priorities 0 to 4.
@@ -56,7 +56,7 @@ func taskEditCommand(version string) *cobra.Command {
 				return nil, err
 			}
 			if edit.Flags().NFlag() == 0 {
-				return nil, usage(fmt.Errorf("nothing to change; see `suki task edit --help`"))
+				return nil, usage(fmt.Errorf("nothing to change; see `narby task edit --help`"))
 			}
 			p := map[string]any{"id": id, "add_labels": addLabels, "remove_labels": removeLabels,
 				"add_depends_on": addDeps, "remove_depends_on": removeDeps}

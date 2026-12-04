@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/git"
+	"github.com/NarForDev/narby/internal/git"
 )
 
 // copyRepo is a repository with a tracked file and the untracked files a
@@ -195,7 +195,7 @@ func TestApplyCopyForcedReplacesAndContinues(t *testing.T) {
 	}
 	entries, _ := os.ReadDir(worktree)
 	for _, e := range entries {
-		if strings.Contains(e.Name(), ".suki-") {
+		if strings.Contains(e.Name(), ".narby-") {
 			t.Errorf("left a temporary file: %s", e.Name())
 		}
 	}

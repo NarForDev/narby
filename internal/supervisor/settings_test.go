@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/agent"
-	"github.com/NarForDev/suki/internal/codex/codextest"
-	"github.com/NarForDev/suki/internal/ipc"
+	"github.com/NarForDev/narby/internal/agent"
+	"github.com/NarForDev/narby/internal/codex/codextest"
+	"github.com/NarForDev/narby/internal/ipc"
 )
 
 // listedProvider reports fixed models, or err.

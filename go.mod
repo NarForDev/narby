@@ -1,4 +1,4 @@
-module github.com/NarForDev/suki
+module github.com/NarForDev/narby
 
 go 1.26.0
 

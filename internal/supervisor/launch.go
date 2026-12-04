@@ -7,7 +7,7 @@ import (
 
 const maxLogBytes = 1 << 20
 
-// Launch starts `suki supervisor run` for dir as a detached background
+// Launch starts `narby supervisor run` for dir as a detached background
 // process. Its stdout and stderr, including any Go runtime crash trace, go to
 // supervisor.log, which is truncated once it exceeds 1 MiB.
 func Launch(dir string) error {
@@ -29,7 +29,7 @@ func Launch(dir string) error {
 	defer logFile.Close() // the child keeps its own handle
 	command := func() *exec.Cmd {
 		cmd := exec.Command(exe, "supervisor", "run")
-		cmd.Env = append(os.Environ(), "SUKI_STATE_DIR="+dir)
+		cmd.Env = append(os.Environ(), "NARBY_STATE_DIR="+dir)
 		cmd.Stdout, cmd.Stderr = logFile, logFile
 		return cmd
 	}

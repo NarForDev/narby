@@ -9,9 +9,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/NarForDev/suki/internal/agent"
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/agent"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 const (
@@ -24,21 +24,21 @@ const (
 )
 
 // delegateBlock is the fenced block in a plan that lists its delegations.
-var delegateBlock = regexp.MustCompile("(?s)```suki-delegate[ \t]*\r?\n(.*?)```")
+var delegateBlock = regexp.MustCompile("(?s)```narby-delegate[ \t]*\r?\n(.*?)```")
 
 // delegatePrompt tells a lead's plan-mode turns how to delegate.
 var delegatePrompt = fmt.Sprintf(`Delegation: this task may hand parts of its work to other agents, each in a
 task and worktree of its own, branched from this task's branch. To do so, end
 your plan with a block listing them, which the user approves with the plan:
 
-`+"```"+`suki-delegate
+`+"```"+`narby-delegate
 [{"title": "backend", "provider": "codex", "model": "", "instructions": "What this agent should do"}]
 `+"```"+`
 
 provider is codex, claude or ollama; model may be "" for the provider's default
 (ollama needs one). At most %d entries; instructions at most %d bytes, written
 so an agent that has not seen this conversation can do the part alone. Give
-each part different files where you can: they run at the same time. Suki runs
+each part different files where you can: they run at the same time. Narby runs
 them, commits each one's work on its branch and then sends you their reports;
 your next turn merges their branches into yours and checks the result. Do the
 undelegated parts yourself then. Leave the block out to do all the work yourself.`, maxChildren, maxText)
@@ -61,10 +61,10 @@ func parseDelegation(plan string) ([]delegateSpec, error) {
 	dec := json.NewDecoder(strings.NewReader(m[1]))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&specs); err != nil {
-		return nil, fmt.Errorf("its suki-delegate block is not a JSON list of delegations: %v", err)
+		return nil, fmt.Errorf("its narby-delegate block is not a JSON list of delegations: %v", err)
 	}
 	if len(specs) == 0 || len(specs) > maxChildren {
-		return nil, fmt.Errorf("its suki-delegate block must list 1 to %d delegations", maxChildren)
+		return nil, fmt.Errorf("its narby-delegate block must list 1 to %d delegations", maxChildren)
 	}
 	for i, d := range specs {
 		d.Title, d.Instructions = strings.TrimSpace(d.Title), strings.TrimSpace(d.Instructions)
@@ -199,7 +199,7 @@ func childPrompt(lead store.Task, branch string, d delegateSpec, all []delegateS
 		}
 	}
 	b.WriteString("\nDo only your part, then end with a short report: what you changed, which files, and anything " +
-		"unfinished or uncertain. Suki commits your changes to your branch when you finish; the lead merges them.")
+		"unfinished or uncertain. Narby commits your changes to your branch when you finish; the lead merges them.")
 	return b.String()
 }
 
@@ -284,7 +284,7 @@ func (s *supervisor) commitChild(d store.Delegation) string {
 	case errors.As(err, &e) && e.Code == "conflict" && strings.HasPrefix(e.Message, "nothing to commit"):
 		return fmt.Sprintf("No changes left uncommitted; its work, if any, is on branch %s.\n\n", branch)
 	default:
-		return fmt.Sprintf("Suki could not commit its work (%v); it is uncommitted in its worktree, on branch %s.\n\n", err, branch)
+		return fmt.Sprintf("Narby could not commit its work (%v); it is uncommitted in its worktree, on branch %s.\n\n", err, branch)
 	}
 }
 

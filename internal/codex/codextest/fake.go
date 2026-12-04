@@ -30,7 +30,7 @@ import (
 	"time"
 )
 
-const marker = "suki-fake-codex"
+const marker = "narby-fake-codex"
 
 // Options configure one fake app-server.
 type Options struct {
@@ -124,7 +124,7 @@ type fake struct {
 	mu      sync.Mutex
 	out     *json.Encoder
 	next    int
-	waiting map[string]chan json.RawMessage // our requests awaiting Suki's reply
+	waiting map[string]chan json.RawMessage // our requests awaiting Narby's reply
 	thread  string
 	// interrupt is closed by turn/interrupt; a new one is made per turn.
 	interrupt chan struct{}
@@ -145,7 +145,7 @@ func (f *fake) notify(method string, params any) {
 	f.send(map[string]any{"method": method, "params": params, "emittedAtMs": 1})
 }
 
-// ask sends a request to Suki and waits for the reply's result; an error
+// ask sends a request to Narby and waits for the reply's result; an error
 // reply returns nil.
 func (f *fake) ask(method string, params map[string]any) (string, json.RawMessage) {
 	f.mu.Lock()
@@ -178,7 +178,7 @@ func (f *fake) serve() {
 		if json.Unmarshal(in.Bytes(), &m) != nil || m.ID == nil {
 			continue // notifications such as initialized
 		}
-		if m.Method == "" { // Suki's reply to one of our requests
+		if m.Method == "" { // Narby's reply to one of our requests
 			f.mu.Lock()
 			reply, ok := f.waiting[string(m.ID)]
 			delete(f.waiting, string(m.ID))
@@ -203,7 +203,7 @@ func (f *fake) handle(m message) {
 	switch m.Method {
 	case "initialize":
 		f.reply(m.ID, map[string]any{
-			"userAgent": "suki/" + f.opts.Version + " (fake)", "codexHome": filepath.Dir(f.opts.StateFile),
+			"userAgent": "narby/" + f.opts.Version + " (fake)", "codexHome": filepath.Dir(f.opts.StateFile),
 			"platformFamily": "test", "platformOs": "test",
 		})
 	case "account/read":

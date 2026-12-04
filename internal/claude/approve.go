@@ -25,7 +25,7 @@ type Decision struct {
 	Message string
 }
 
-// Tool is another tool Suki's MCP server offers Claude Code, which may call
+// Tool is another tool Narby's MCP server offers Claude Code, which may call
 // it without a permission prompt.
 type Tool struct {
 	Name        string
@@ -37,7 +37,7 @@ type Tool struct {
 
 // approvalServer is the MCP server (streamable HTTP, JSON responses only)
 // whose tool approve is Claude Code's --permission-prompt-tool; it also
-// serves the Tools Suki adds. It listens on loopback and accepts only
+// serves the Tools Narby adds. It listens on loopback and accepts only
 // requests bearing its random token.
 type approvalServer struct {
 	ln      net.Listener
@@ -68,7 +68,7 @@ func serveApprovals(approve func(context.Context, Permission) Decision, tools []
 // config is the --mcp-config naming this server. The timeout keeps Claude
 // Code waiting while the user decides.
 func (s *approvalServer) config() []byte {
-	data, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{"suki": map[string]any{
+	data, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{"narby": map[string]any{
 		"type": "http", "url": "http://" + s.ln.Addr().String() + "/mcp",
 		"headers": map[string]string{"Authorization": "Bearer " + s.token},
 		"timeout": 86400000,
@@ -130,7 +130,7 @@ func (s *approvalServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 var approveTool = map[string]any{
 	"name":        "approve",
-	"description": "Asks the Suki user whether Claude may use a tool.",
+	"description": "Asks the Narby user whether Claude may use a tool.",
 	"inputSchema": map[string]any{
 		"type": "object",
 		"properties": map[string]any{
@@ -155,7 +155,7 @@ func (s *approvalServer) handle(ctx context.Context, req rpcRequest) (any, *rpcE
 		return map[string]any{
 			"protocolVersion": p.ProtocolVersion,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
-			"serverInfo":      map[string]string{"name": "suki", "version": "1"},
+			"serverInfo":      map[string]string{"name": "narby", "version": "1"},
 		}, nil
 	case "ping":
 		return map[string]any{}, nil

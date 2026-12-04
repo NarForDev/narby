@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/NarForDev/suki/internal/github"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/github"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 const (

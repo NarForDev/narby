@@ -1,4 +1,4 @@
-# Suki contributor instructions
+# Narby contributor instructions
 
 Read README.md and docs/architecture.md before changing application behavior.
 Read design.md before changing the terminal interface.

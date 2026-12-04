@@ -9,7 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 // tabs is the bottom screen: a row of tabs, one chat per task, over the

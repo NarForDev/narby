@@ -8,14 +8,14 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 func todoCommand(version string) *cobra.Command {
 	todo := &cobra.Command{
 		Use: "todo", Short: "Track a task's merge-blocking todos", Args: cobra.NoArgs,
-		Long: "An open blocking todo makes `suki pr merge` refuse. It does not stop a merge on\n" +
+		Long: "An open blocking todo makes `narby pr merge` refuse. It does not stop a merge on\n" +
 			"GitHub or with gh directly: enforcing it there needs a GitHub-side rule or check.",
 	}
 	var nonBlocking bool
@@ -37,7 +37,7 @@ func todoCommand(version string) *cobra.Command {
 	}
 	todo.AddCommand(
 		command{
-			use: "add <task-id> <text>...", short: "Add a todo that blocks Suki's merge until done",
+			use: "add <task-id> <text>...", short: "Add a todo that blocks Narby's merge until done",
 			args: cobra.MinimumNArgs(2), timeout: quickTimeout, method: "todo.add", result: newTodo,
 			flags: func(cmd *cobra.Command) {
 				cmd.Flags().BoolVar(&nonBlocking, "non-blocking", false, "Track it without blocking the merge")

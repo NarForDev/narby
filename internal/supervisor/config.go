@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/NarForDev/suki/internal/config"
-	"github.com/NarForDev/suki/internal/ipc"
+	"github.com/NarForDev/narby/internal/config"
+	"github.com/NarForDev/narby/internal/ipc"
 )
 
 // RepoConfig is a repository's configuration as clients see it. Local values

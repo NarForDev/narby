@@ -13,7 +13,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/NarForDev/suki/internal/ollama"
+	"github.com/NarForDev/narby/internal/ollama"
 )
 
 // Limits of an Ollama turn; variables so tests can lower them.
@@ -39,7 +39,7 @@ read_file returns a file's text; list_dir lists a directory's entries. You canno
 write files or run commands.`
 
 // Ollama runs turns against the Ollama server at host (ollama.Host() if "")
-// with Suki's own tool loop. Ollama keeps no conversations, so each thread's
+// with Narby's own tool loop. Ollama keeps no conversations, so each thread's
 // messages are kept in dir, one bounded JSON file per thread.
 func Ollama(host, dir string) Provider {
 	if host == "" {
@@ -48,7 +48,7 @@ func Ollama(host, dir string) Provider {
 	return ollamaProvider{client: ollama.New(host), dir: dir}
 }
 
-// ollamaAuth labels Ollama's usage: Suki signs in to nothing, it calls the
+// ollamaAuth labels Ollama's usage: Narby signs in to nothing, it calls the
 // Ollama server, local unless OLLAMA_HOST names another.
 const ollamaAuth = "local"
 
@@ -135,17 +135,17 @@ func (ollamaProvider) takesTurnOptions() {}
 // setOptions is called before Begin starts the loop's goroutine.
 func (r *ollamaRun) setOptions(o TurnOptions) { r.opts = o }
 
-// ollamaInstructionFiles are the instruction files Suki gives Ollama
+// ollamaInstructionFiles are the instruction files Narby gives Ollama
 // models: AGENTS.md, which Codex and other agents also read, or the
 // override that replaces it, at the worktree's root.
 var ollamaInstructionFiles = codexInstructionFiles
 
-// Instructions reports the instruction files Suki adds to an Ollama
+// Instructions reports the instruction files Narby adds to an Ollama
 // model's system prompt in cwd.
 func (ollamaProvider) Instructions(cwd, base string) (Instructions, error) {
-	files, _, err := findInstructions(cwd, base, ollamaInstructionFiles, "suki", false)
+	files, _, err := findInstructions(cwd, base, ollamaInstructionFiles, "narby", false)
 	return Instructions{Provider: "ollama", Files: files, Notes: []string{
-		"Ollama loads no instruction files; Suki adds AGENTS.override.md, or else AGENTS.md, " +
+		"Ollama loads no instruction files; Narby adds AGENTS.override.md, or else AGENTS.md, " +
 			"from the worktree's root to the model's system prompt (32 KiB at most).",
 	}}, err
 }
@@ -182,7 +182,7 @@ func (r *ollamaRun) BeginFork(ctx context.Context, from, prompt string, settings
 }
 
 // NativeFork reports that Ollama conversations can be copied faithfully:
-// Suki keeps their whole history itself.
+// Narby keeps their whole history itself.
 func (ollamaProvider) NativeFork() bool { return true }
 
 // begin continues thread, or a copy of thread from if it is not "".
@@ -191,11 +191,11 @@ func (r *ollamaRun) begin(ctx context.Context, thread, from, prompt string, sett
 		return "", errors.New("ollama: effort settings are not supported; clear them for this task")
 	}
 	if settings.Personality != "" && r.opts.Personality == "" {
-		return "", errors.New("ollama does not offer personalities; add a personality profile with `suki personality add` or clear the personality setting")
+		return "", errors.New("ollama does not offer personalities; add a personality profile with `narby personality add` or clear the personality setting")
 	}
 	if settings.Model == "" {
-		return "", errors.New("ollama has no default model: choose one for this task with `suki task set <id> --model <name>` " +
-			"(`suki models --provider ollama` or `ollama list` shows the installed ones)")
+		return "", errors.New("ollama has no default model: choose one for this task with `narby task set <id> --model <name>` " +
+			"(`narby models --provider ollama` or `ollama list` shows the installed ones)")
 	}
 	infos, err := r.client.Models(ctx)
 	if err != nil {
@@ -213,7 +213,7 @@ func (r *ollamaRun) begin(ctx context.Context, thread, from, prompt string, sett
 	}
 	var repo string
 	if !r.opts.review { // a review does not trust the worktree's instructions
-		files, texts, err := findInstructions(r.cwd, r.opts.Base, ollamaInstructionFiles, "suki", true)
+		files, texts, err := findInstructions(r.cwd, r.opts.Base, ollamaInstructionFiles, "narby", true)
 		if err != nil {
 			return "", fmt.Errorf("read the repository's instructions: %w", err)
 		}

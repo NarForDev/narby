@@ -7,7 +7,7 @@ import (
 )
 
 func TestTaskPulls(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	_, taskID := newTask(t, s)
 	if _, ok, err := s.TaskPull(taskID); err != nil || ok {
 		t.Fatalf("a new task has a pull request: %v %v", ok, err)

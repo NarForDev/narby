@@ -160,7 +160,7 @@ func copyIndex(path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("read index: %w", err)
 	}
-	f, err := os.CreateTemp("", "suki-index-*")
+	f, err := os.CreateTemp("", "narby-index-*")
 	if err != nil {
 		return "", err
 	}

@@ -11,7 +11,7 @@ import (
 )
 
 // The test binary re-executes itself in these roles to build real process trees.
-const roleEnv, heartbeatEnv = "SUKI_PROC_ROLE", "SUKI_PROC_HEARTBEAT"
+const roleEnv, heartbeatEnv = "NARBY_PROC_ROLE", "NARBY_PROC_HEARTBEAT"
 
 func TestMain(m *testing.M) {
 	switch os.Getenv(roleEnv) {

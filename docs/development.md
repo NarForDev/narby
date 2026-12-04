@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - Go 1.26 or newer and Git.
-- An interactive terminal for `suki` with no arguments (the TUI); command/JSON
+- An interactive terminal for `narby` with no arguments (the TUI); command/JSON
   output works without one.
 - Claude, Codex, Ollama, GitHub CLI, and ripgrep are optional discovery targets.
   No provider account, key, or running model is required for tests or the scaffold.
@@ -16,17 +16,17 @@ go mod verify
 gofmt -w cmd internal
 go vet ./...
 go test ./...
-go build -o bin/suki ./cmd/suki
+go build -o bin/narby ./cmd/narby
 ```
 
-Use `bin/suki.exe` as the build output on Windows. `go test -race ./...` is an
+Use `bin/narby.exe` as the build output on Windows. `go test -race ./...` is an
 additional check where the race detector and required C toolchain are available.
 CI performs that check on Linux. A cross-compile is not proof of runtime behavior.
 The Linux job also fails if total statement coverage drops below 70%; check locally
 with `go test -coverprofile=coverage.out ./...` and `go tool cover -func=coverage.out`.
 
 Tests never start the real Codex: `internal/codex/codextest` re-executes the test
-binary as a scripted app server. `TestSchemaMatchesCodex` checks Suki's messages
+binary as a scripted app server. `TestSchemaMatchesCodex` checks Narby's messages
 against a slice of Codex's generated protocol schema in
 `internal/codex/testdata/schema`. After updating Codex, regenerate it with
 `go test ./internal/codex -run Schema -update-schema` and review the diff.
@@ -34,7 +34,7 @@ against a slice of Codex's generated protocol schema in
 For versioned builds:
 
 ```sh
-go build -ldflags "-X main.version=0.1.0-dev" -o bin/suki ./cmd/suki
+go build -ldflags "-X main.version=0.1.0-dev" -o bin/narby ./cmd/narby
 ```
 
 ## Release builds
@@ -55,7 +55,7 @@ proof that it runs on that platform.
 
 ## Repository ownership
 
-- `cmd/suki`: executable entry point and process exit behavior.
+- `cmd/narby`: executable entry point and process exit behavior.
 - `internal/cli`: command contracts, argument validation and output formats.
 - `internal/tui`: terminal navigation and rendering.
 - `internal/runtimecheck`: nonexecuting PATH discovery.
@@ -80,7 +80,7 @@ proof that it runs on that platform.
 - `internal/proc`: owned process trees that cannot outlive their owner.
 - `internal/git`: running git safely (no shell, no prompts, bounded, killable).
 - `internal/workspace`: task worktree lifecycle and crash reconciliation.
-- `internal/config`: shared `.suki/config.json` and machine-local repository settings.
+- `internal/config`: shared `.narby/config.json` and machine-local repository settings.
 - `internal/scripts`: running project scripts (setup, cleanup, named commands).
 - `docs`: approved direction, planned implementation, and developer guidance.
 

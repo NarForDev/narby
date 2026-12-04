@@ -10,11 +10,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/NarForDev/suki/internal/git"
-	"github.com/NarForDev/suki/internal/github"
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/git"
+	"github.com/NarForDev/narby/internal/github"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 const (
@@ -166,7 +166,7 @@ func (s *supervisor) taskSource(root string, p taskSourceParams) (*store.TaskSou
 	case set > 1:
 		return nil, badRequest("start a task from at most one of a branch, a pull request and an issue")
 	case p.Base != "" && p.FromIssue == 0:
-		return nil, badRequest("--base goes with --from-issue; other tasks choose their base with `suki task start --base`")
+		return nil, badRequest("--base goes with --from-issue; other tasks choose their base with `narby task start --base`")
 	case p.FromIssue != 0 && p.Base == "":
 		return nil, badRequest("choose the branch an issue's task starts from with --base")
 	case p.FromPR < 0 || p.FromIssue < 0:
@@ -205,7 +205,7 @@ func (s *supervisor) taskSource(root string, p taskSourceParams) (*store.TaskSou
 }
 
 // pullSource reads a pull request and fetches its head and base from
-// origin: the head into refs/suki/pr/<number>, which keeps it for task
+// origin: the head into refs/narby/pr/<number>, which keeps it for task
 // start, and the base into origin's remote-tracking branch.
 func (s *supervisor) pullSource(root string, number int) (*store.TaskSource, error) {
 	repo, err := s.githubReady(root)
@@ -219,7 +219,7 @@ func (s *supervisor) pullSource(root string, number int) (*store.TaskSource, err
 	if !git.ValidBranchName(s.ops, root, pr.BaseRefName) {
 		return nil, ipc.Errorf("github", "pull request #%d has an invalid base branch %q", number, pr.BaseRefName)
 	}
-	headRef := "refs/suki/pr/" + strconv.Itoa(pr.Number)
+	headRef := "refs/narby/pr/" + strconv.Itoa(pr.Number)
 	if err := git.Fetch(s.ops, root, "origin",
 		"+refs/pull/"+strconv.Itoa(pr.Number)+"/head:"+headRef,
 		"+refs/heads/"+pr.BaseRefName+":refs/remotes/origin/"+pr.BaseRefName); err != nil {

@@ -1,4 +1,4 @@
-// Package supervisor owns Suki's long-lived local process: one instance per
+// Package supervisor owns Narby's long-lived local process: one instance per
 // user, holding the database and answering clients over internal/ipc.
 //
 // It is crash-only: correctness never depends on a clean shutdown. The OS
@@ -22,10 +22,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/NarForDev/suki/internal/agent"
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/workspace"
+	"github.com/NarForDev/narby/internal/agent"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/workspace"
 )
 
 // IdleTimeout is how long a supervisor with no clients keeps running.
@@ -84,7 +84,7 @@ func checkSocketPath(dir string) error {
 		limit = 103 // 104 including the terminating NUL
 	}
 	if path := socketPath(dir); len(path) > limit {
-		return fmt.Errorf("the supervisor socket path %s is %d bytes, longer than the %d this system allows; set SUKI_STATE_DIR to a shorter directory",
+		return fmt.Errorf("the supervisor socket path %s is %d bytes, longer than the %d this system allows; set NARBY_STATE_DIR to a shorter directory",
 			path, len(path), limit)
 	}
 	return nil
@@ -124,22 +124,22 @@ func isEmptyDir(dir string) bool {
 // LogPath is where a launched supervisor in dir writes its log.
 func LogPath(dir string) string { return logPath(dir) }
 
-// DefaultDir is SUKI_STATE_DIR if set, otherwise the per-user local state
-// directory (%LOCALAPPDATA%\suki on Windows, $XDG_STATE_HOME/suki or
-// ~/.local/state/suki elsewhere).
+// DefaultDir is NARBY_STATE_DIR if set, otherwise the per-user local state
+// directory (%LOCALAPPDATA%\narby on Windows, $XDG_STATE_HOME/narby or
+// ~/.local/state/narby elsewhere).
 func DefaultDir() (string, error) {
-	if dir := os.Getenv("SUKI_STATE_DIR"); dir != "" {
+	if dir := os.Getenv("NARBY_STATE_DIR"); dir != "" {
 		return dir, nil
 	}
 	if runtime.GOOS == "windows" {
 		base, err := os.UserCacheDir() // %LOCALAPPDATA%: local, not roaming
-		return filepath.Join(base, "suki"), err
+		return filepath.Join(base, "narby"), err
 	}
 	if base := os.Getenv("XDG_STATE_HOME"); base != "" {
-		return filepath.Join(base, "suki"), nil
+		return filepath.Join(base, "narby"), nil
 	}
 	home, err := os.UserHomeDir()
-	return filepath.Join(home, ".local", "state", "suki"), err
+	return filepath.Join(home, ".local", "state", "narby"), err
 }
 
 type supervisor struct {
@@ -199,7 +199,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	if err := os.Remove(socketPath(cfg.Dir)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	db, err := store.Open(filepath.Join(cfg.Dir, "suki.db"))
+	db, err := store.Open(filepath.Join(cfg.Dir, "narby.db"))
 	if err != nil {
 		return err
 	}
@@ -302,7 +302,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	return err
 }
 
-// acquireInstance retries briefly because `suki supervisor stop` probes the
+// acquireInstance retries briefly because `narby supervisor stop` probes the
 // lock by holding it for a moment; only a lock held throughout means another
 // supervisor is running.
 func acquireInstance(path string) (*instanceLock, error) {
@@ -530,7 +530,7 @@ func Stop(ctx context.Context, dir string, force bool) error {
 	} else {
 		client, err := dial(ctx, dir)
 		if isRejection(err) {
-			return fmt.Errorf("supervisor pid %d is from an incompatible suki version (%w); use --force", pid, err)
+			return fmt.Errorf("supervisor pid %d is from an incompatible narby version (%w); use --force", pid, err)
 		}
 		if err != nil {
 			return fmt.Errorf("supervisor pid %d is not responding (%w); use --force", pid, err)

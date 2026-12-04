@@ -20,7 +20,7 @@ func TestChatShowsAndChoosesTheModel(t *testing.T) {
 	h.typeLine("/model gpt-fake")
 	h.until("✗ open a task's tab to choose its model")
 	h.typeLine("/chat 1")
-	h.until("codex, its defaults · suki/1-fix")
+	h.until("codex, its defaults · narby/1-fix")
 	h.typeLine("/model")
 	h.until("│ ran: models --provider codex")
 	h.typeLine("/model gpt-fake-mini low")

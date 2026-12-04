@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/codex/codextest"
-	"github.com/NarForDev/suki/internal/github/ghtest"
-	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/narby/internal/codex/codextest"
+	"github.com/NarForDev/narby/internal/github/ghtest"
+	"github.com/NarForDev/narby/internal/supervisor"
 )
 
 func TestMain(m *testing.M) {
@@ -64,11 +64,11 @@ func TestCodexCommands(t *testing.T) {
 		t.Helper()
 		out, _, err := execute(args...)
 		if err != nil {
-			t.Fatalf("suki %v: %v", args, err)
+			t.Fatalf("narby %v: %v", args, err)
 		}
 		return out
 	}
-	if out := run("codex", "status"); out != "Codex 0.159.2: not signed in. Run `suki codex login`.\n" {
+	if out := run("codex", "status"); out != "Codex 0.159.2: not signed in. Run `narby codex login`.\n" {
 		t.Fatalf("status: %q", out)
 	}
 	out := run("codex", "login")

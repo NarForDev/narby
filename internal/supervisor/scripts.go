@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NarForDev/suki/internal/config"
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/scripts"
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/config"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/scripts"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 // minDigest is how much of a digest the user must quote to trust scripts.
@@ -81,7 +81,7 @@ func (s *supervisor) trusted(repo int64, digest string) bool {
 // untrusted is the error for scripts, or files to copy, not yet trusted.
 func untrusted(repo int64) error {
 	return ipc.Errorf("untrusted",
-		"repo %d's scripts or files to copy are new or changed; review them with `suki scripts %d`, then trust them with `suki scripts trust %d <digest>`, quoting the digest it shows",
+		"repo %d's scripts or files to copy are new or changed; review them with `narby scripts %d`, then trust them with `narby scripts trust %d <digest>`, quoting the digest it shows",
 		repo, repo, repo)
 }
 
@@ -113,7 +113,7 @@ func (s *supervisor) trustScripts(p scriptTrustParams) (any, error) {
 		return nil, ipc.Errorf("conflict", "repo %d has no scripts or files to copy", p.Repo)
 	}
 	if len(p.Digest) < minDigest {
-		return nil, badRequest("quote at least %d characters of the digest `suki scripts %d` shows", minDigest, p.Repo)
+		return nil, badRequest("quote at least %d characters of the digest `narby scripts %d` shows", minDigest, p.Repo)
 	}
 	if !strings.HasPrefix(scripts.Digest, strings.ToLower(p.Digest)) {
 		return nil, ipc.Errorf("conflict", "repo %d's scripts changed since you reviewed them; review them again", p.Repo)
@@ -180,8 +180,8 @@ func (s *supervisor) execScript(task store.Task, name string, script config.Scri
 		environ = append(environ, k+"="+v)
 	}
 	environ = append(environ,
-		"SUKI_TASK="+strconv.FormatInt(task.ID, 10), "SUKI_REPO="+strconv.FormatInt(task.ProjectID, 10),
-		"SUKI_REPO_ROOT="+task.ProjectRoot, "SUKI_WORKTREE="+w.Path)
+		"NARBY_TASK="+strconv.FormatInt(task.ID, 10), "NARBY_REPO="+strconv.FormatInt(task.ProjectID, 10),
+		"NARBY_REPO_ROOT="+task.ProjectRoot, "NARBY_WORKTREE="+w.Path)
 	result := scripts.Run(s.ops, scripts.Command{
 		Argv: script.Command, Dir: dir, Env: environ, Timeout: script.TimeoutDuration(),
 	})
@@ -273,7 +273,7 @@ func (s *supervisor) lifecycle(task store.Task, name string) (func() error, erro
 		if err != nil || run.State == "passed" {
 			return err
 		}
-		next := fmt.Sprintf("the worktree is ready; fix it and run `suki run %d setup`", task.ID)
+		next := fmt.Sprintf("the worktree is ready; fix it and run `narby run %d setup`", task.ID)
 		if name == config.Cleanup {
 			next = "the worktree was not removed"
 		}

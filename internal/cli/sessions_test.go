@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 func TestSearchFindsChatText(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 )
 
 func TestArchiveAndRestoreTask(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	_, id := newTask(t, s)
 	if task, _ := s.Task(id); task.ArchivedAt != nil {
 		t.Fatalf("new task archived: %+v", task)

@@ -8,7 +8,7 @@ import (
 )
 
 func TestComments(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	_, taskID := newTask(t, s)
 	a, err := s.AddComment(Comment{TaskID: taskID, Path: "a.go", Start: 1, End: 2, Commit: "c1", Worktree: true, Blob: "b1", Lines: "x\ny", Body: "fix", CreatedAt: now})
 	must(t, err)
@@ -39,7 +39,7 @@ func TestComments(t *testing.T) {
 }
 
 func TestAgentReviews(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	_, taskID := newTask(t, s)
 	first, err := s.AddAgentReview(AgentReview{TaskID: taskID, Provider: "codex", Base: "b", Head: "h", Fingerprint: "h:1",
 		State: "completed", Findings: "ok", StartedAt: now, DurationMS: 5})

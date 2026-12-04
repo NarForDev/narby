@@ -11,9 +11,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/NarForDev/suki/internal/agent"
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/agent"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 // PresetFileVersion is the only preset file version this build reads.
@@ -23,7 +23,7 @@ const PresetFileVersion = 1
 // escaped, it fits in one IPC frame; real files are a few KB.
 const MaxPresetFile = 64 << 10
 
-// PresetFile is what `suki preset export` writes and `import` reads. Presets
+// PresetFile is what `narby preset export` writes and `import` reads. Presets
 // hold no credentials.
 type PresetFile struct {
 	Version int            `json:"version"`
@@ -58,7 +58,7 @@ func (s *supervisor) preset(name string) (store.Preset, error) {
 	return p, nil
 }
 
-// checkPreset validates a preset against the providers this suki runs and
+// checkPreset validates a preset against the providers this narby runs and
 // returns it with its settings trimmed.
 func (s *supervisor) checkPreset(p store.Preset) (store.Preset, error) {
 	return s.checkPresetWith(providers(s.cfg), p)
@@ -93,7 +93,7 @@ func (s *supervisor) addPreset(p presetParams) (any, error) {
 		return nil, err
 	}
 	if err := s.store.AddPreset(preset); errors.Is(err, store.ErrConflict) {
-		return nil, ipc.Errorf("conflict", "a preset named %s already exists; remove it first with `suki preset rm %s`", p.Name, p.Name)
+		return nil, ipc.Errorf("conflict", "a preset named %s already exists; remove it first with `narby preset rm %s`", p.Name, p.Name)
 	} else if err != nil {
 		return nil, err
 	}
@@ -226,7 +226,7 @@ func (l *listedOnce) CheckSettings(s agent.Settings) error {
 }
 
 // decodePresetFile checks the version before anything else, so that a file
-// from a newer Suki is reported as such rather than as unknown fields.
+// from a newer Narby is reported as such rather than as unknown fields.
 func decodePresetFile(data []byte) (PresetFile, error) {
 	var file PresetFile
 	var header struct {
@@ -239,7 +239,7 @@ func decodePresetFile(data []byte) (PresetFile, error) {
 	case header.Version == nil:
 		return file, fmt.Errorf(`missing "version"; add "version": %d`, PresetFileVersion)
 	case *header.Version != PresetFileVersion:
-		return file, fmt.Errorf("unsupported version %d; this suki reads version %d", *header.Version, PresetFileVersion)
+		return file, fmt.Errorf("unsupported version %d; this narby reads version %d", *header.Version, PresetFileVersion)
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()

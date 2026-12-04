@@ -11,8 +11,8 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/supervisor"
 )
 
 // calls makes supervisor calls in order, failing the test on an error.
@@ -93,7 +93,7 @@ func TestLaunchOpensTheRepositorysLatestTask(t *testing.T) {
 	calls(t, c, [2]any{"plan.start", map[string]int64{"task": 2}})
 	h := start(t, dir, repo)
 	h.until("Docs · idle")
-	h.until("codex, its defaults · suki/2-docs · plan mode")
+	h.until("codex, its defaults · narby/2-docs · plan mode")
 	h.polls(1)
 	// One tab shows no tab bar: the first line is its header.
 	if bar := h.bar(); !strings.HasPrefix(bar, "Docs · ") {
@@ -125,10 +125,10 @@ func TestEmptyTabStartsATaskFromAMessage(t *testing.T) {
 	c := client{version: "test", dir: dir}
 	calls(t, c, [2]any{"project.add", map[string]string{"path": repo}})
 	// The repository copies .env into new worktrees.
-	if err := os.MkdirAll(filepath.Join(repo, ".suki"), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(repo, ".narby"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for name, content := range map[string]string{".suki/config.json": `{"version": 1, "copy": [".env"]}`, ".env": "A=1\n"} {
+	for name, content := range map[string]string{".narby/config.json": `{"version": 1, "copy": [".env"]}`, ".env": "A=1\n"} {
 		if err := os.WriteFile(filepath.Join(repo, name), []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -161,7 +161,7 @@ func TestEmptyTabStartsATaskFromAMessage(t *testing.T) {
 
 	h.typeLine(`/new "Fix login" --provider codex --criterion "tests pass"`)
 	h.until("Fix login · ") // the empty tab became the task
-	h.until("suki/1-fix-login")
+	h.until("narby/1-fix-login")
 	if err := c.call("task.list", nil, &tasks); err != nil || len(tasks) != 1 || tasks[0].State != "active" {
 		t.Fatalf("tasks after /new: %+v %v", tasks, err)
 	}
@@ -174,7 +174,7 @@ func TestEmptyTabStartsATaskFromAMessage(t *testing.T) {
 	h.until("[#2 add a greeting]")
 	h.until("copied 1 file (.env) into the worktree; the agent can read them")
 	h.until("› add a greeting")
-	h.until("suki/2-add-a-greeting")
+	h.until("narby/2-add-a-greeting")
 
 	// Asked once: later first messages start a task straight away.
 	h.key("ctrl+t")

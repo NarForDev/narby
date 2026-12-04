@@ -1,4 +1,4 @@
-// Package store owns Suki's SQLite database: opening, migrating, and the
+// Package store owns Narby's SQLite database: opening, migrating, and the
 // typed queries used by the supervisor. Only the supervisor opens it.
 package store
 
@@ -274,7 +274,7 @@ var migrations = []string{
 		body         TEXT    NOT NULL DEFAULT '', -- from GitHub: untrusted
 		head_ref     TEXT    NOT NULL DEFAULT '', -- the branch, or the pull request's head branch
 		start_ref    TEXT    NOT NULL DEFAULT '', -- what task start uses without --base
-		base_ref     TEXT    NOT NULL DEFAULT '', -- the branch suki update merges from
+		base_ref     TEXT    NOT NULL DEFAULT '', -- the branch narby update merges from
 		context_sent INTEGER NOT NULL DEFAULT 0   -- the title and body went to the agent
 	);`,
 	`ALTER TABLE task_sources ADD COLUMN from_fork INTEGER NOT NULL DEFAULT 0; -- the pull request's head is in a fork`,
@@ -288,7 +288,7 @@ var migrations = []string{
 		id         INTEGER PRIMARY KEY,
 		task_id    INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
 		text       TEXT    NOT NULL,
-		blocking   INTEGER NOT NULL DEFAULT 1, -- an open blocking todo stops Suki's merge
+		blocking   INTEGER NOT NULL DEFAULT 1, -- an open blocking todo stops Narby's merge
 		done_at    INTEGER,                    -- NULL while open
 		created_at INTEGER NOT NULL
 	);
@@ -310,7 +310,7 @@ var migrations = []string{
 		id      INTEGER PRIMARY KEY,
 		task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
 		kind    TEXT    NOT NULL, -- 'pr', 'state', 'review', 'checks', 'comment'
-		summary TEXT    NOT NULL, -- written by Suki; no GitHub-authored text except logins
+		summary TEXT    NOT NULL, -- written by Narby; no GitHub-authored text except logins
 		url     TEXT    NOT NULL DEFAULT '',
 		at      INTEGER NOT NULL,
 		seen    INTEGER NOT NULL DEFAULT 0
@@ -370,7 +370,7 @@ func (s *Store) init(path string) error {
 		return err
 	}
 	if applied > len(migrations) {
-		return fmt.Errorf("database schema %d is newer than this suki build (%d)", applied, len(migrations))
+		return fmt.Errorf("database schema %d is newer than this narby build (%d)", applied, len(migrations))
 	}
 	if applied > 0 && applied < len(migrations) {
 		backup := path + ".bak"

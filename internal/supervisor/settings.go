@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/NarForDev/suki/internal/agent"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/agent"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 // TaskSettings are the provider and settings a task's next turns use.
@@ -174,7 +174,7 @@ func (s *supervisor) validSettings(provider agent.Provider, settings agent.Setti
 	if n, ok := provider.(agent.SettingsNormalizer); ok {
 		settings = n.NormalizeSettings(settings)
 	}
-	// A personality profile is Suki's, not the provider's: the provider
+	// A personality profile is Narby's, not the provider's: the provider
 	// checks the other settings.
 	checked := settings
 	if settings.Personality != "" {

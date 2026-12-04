@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NarForDev/suki/internal/checks"
-	"github.com/NarForDev/suki/internal/git"
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/checks"
+	"github.com/NarForDev/narby/internal/git"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 const (
@@ -115,7 +115,7 @@ func (s *supervisor) worktree(taskID int64) (store.Task, store.Workspace, error)
 		return task, w, err
 	}
 	if !ok || w.State != "ready" {
-		return task, w, ipc.Errorf("conflict", "task %d has no worktree; start it with `suki task start %d`", taskID, taskID)
+		return task, w, ipc.Errorf("conflict", "task %d has no worktree; start it with `narby task start %d`", taskID, taskID)
 	}
 	if missing(w.Path) {
 		return task, w, ipc.Errorf("conflict", "task %d's worktree %s is missing", taskID, w.Path)
@@ -137,7 +137,7 @@ func (s *supervisor) runChecks(p checkRunParams) (any, error) {
 		return nil, err
 	}
 	if len(all) == 0 {
-		return nil, ipc.Errorf("conflict", "repo %d has no checks; add one with `suki check add %d <name> -- <command>`", task.ProjectID, task.ProjectID)
+		return nil, ipc.Errorf("conflict", "repo %d has no checks; add one with `narby check add %d <name> -- <command>`", task.ProjectID, task.ProjectID)
 	}
 	selected := all
 	if len(p.Names) > 0 {

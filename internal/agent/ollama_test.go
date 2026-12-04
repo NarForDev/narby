@@ -17,11 +17,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NarForDev/suki/internal/ollama"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/ollama"
+	"github.com/NarForDev/narby/internal/store"
 )
 
-const fakeCommand = "suki-fake-command"
+const fakeCommand = "narby-fake-command"
 
 // fakeCommandMain makes the test binary, run as [binary fakeCommand code],
 // print a line and exit with code: a command for run_command tests.
@@ -138,7 +138,7 @@ func setupOllama(t *testing.T, f *fakeOllama, settings Settings) *env {
 
 func setupEnv(t *testing.T) *env {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "suki.db"))
+	st, err := store.Open(filepath.Join(t.TempDir(), "narby.db"))
 	must(t, err)
 	e := &env{store: st, cwd: t.TempDir()}
 	p, err := st.AddProject("repo", e.cwd, time.Now())

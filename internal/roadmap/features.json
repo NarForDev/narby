@@ -17,7 +17,7 @@
     "id": 3,
     "name": "Local Ollama",
     "delivery": "Native",
-    "description": "Detect the local server, discover models, and run Suki’s tool loop against it.",
+    "description": "Detect the local server, discover models, and run Narby’s tool loop against it.",
     "status": "implemented"
   },
   {
@@ -31,7 +31,7 @@
     "id": 5,
     "name": "Model picker",
     "delivery": "Conditional",
-    "description": "Choose from the models a provider lists (suki models, the TUI’s /model list) and validate the choice; pass names through where a provider cannot list them.",
+    "description": "Choose from the models a provider lists (narby models, the TUI’s /model list) and validate the choice; pass names through where a provider cannot list them.",
     "status": "implemented"
   },
   {
@@ -423,7 +423,7 @@
     "id": 61,
     "name": "Merge-blocking todos",
     "delivery": "Native + integration",
-    "description": "Block Suki’s merge action locally. Enforcing the block outside Suki requires a GitHub-side check or rule.",
+    "description": "Block Narby’s merge action locally. Enforcing the block outside Narby requires a GitHub-side check or rule.",
     "status": "implemented"
   },
   {
@@ -514,7 +514,7 @@
     "id": 74,
     "name": "Local MCP control interface",
     "delivery": "Native",
-    "description": "Expose selected Suki operations through a local MCP server, subject to permissions.",
+    "description": "Expose selected Narby operations through a local MCP server, subject to permissions.",
     "status": "planned"
   }
 ]

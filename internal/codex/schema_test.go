@@ -18,7 +18,7 @@ var updateSchema = flag.Bool("update-schema", false, "regenerate testdata/schema
 
 const schemaDir = "testdata/schema"
 
-// schemaTypes pairs each message type Suki sends or decodes with its file in
+// schemaTypes pairs each message type Narby sends or decodes with its file in
 // the output of `codex app-server generate-json-schema`.
 var schemaTypes = map[string]any{
 	"v1/InitializeParams.json":                        initializeParams{},
@@ -57,7 +57,7 @@ var schemaTypes = map[string]any{
 	"FileChangeRequestApprovalResponse.json":          ApprovalDecision{},
 }
 
-// usedMethods is every method Suki sends or handles.
+// usedMethods is every method Narby sends or handles.
 var usedMethods = []string{
 	"request initialize", "request account/read", "request account/login/start", "request account/logout",
 	"request thread/start", "request thread/resume", "request thread/fork", "request turn/start", "request turn/interrupt", "request turn/steer", "request windowsSandbox/readiness", "request model/list",
@@ -70,7 +70,7 @@ var usedMethods = []string{
 	"server-request item/commandExecution/requestApproval", "server-request item/fileChange/requestApproval",
 }
 
-// TestSchemaMatchesCodex checks Suki's messages against a committed slice of
+// TestSchemaMatchesCodex checks Narby's messages against a committed slice of
 // Codex's generated protocol schema. After updating Codex, run
 // `go test ./internal/codex -run Schema -update-schema` and review the diff.
 func TestSchemaMatchesCodex(t *testing.T) {

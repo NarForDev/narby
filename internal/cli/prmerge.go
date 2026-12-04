@@ -7,8 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 // prCommand is the pull request group. The merge command lives here; other
@@ -21,9 +21,9 @@ func prMergeCommand(version string) *cobra.Command {
 		Long: "Shows the pull request whose head is the task's branch: its state, whether it can\n" +
 			"merge, its review decision, its CI checks and the task's open blocking todos.\n" +
 			"With --yes and a method, asks GitHub to merge it with `gh pr merge`, only if its\n" +
-			"head is still the one shown. Suki refuses while blocking todos are open or the\n" +
+			"head is still the one shown. Narby refuses while blocking todos are open or the\n" +
 			"pull request is closed, merged or a draft. GitHub enforces branch protection and\n" +
-			"your permissions: Suki never uses --admin, and shows GitHub's refusal as it is.",
+			"your permissions: Narby never uses --admin, and shows GitHub's refusal as it is.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := parseID("task", args[0])
@@ -51,7 +51,7 @@ func prMergeCommand(version string) *cobra.Command {
 				if asJSON {
 					return writeJSON(cmd.OutOrStdout(), plan)
 				}
-				_, err := fmt.Fprintf(cmd.OutOrStdout(), "Merge with: suki pr merge %d --squash|--merge|--rebase [--auto] [--delete-branch] --yes\n", id)
+				_, err := fmt.Fprintf(cmd.OutOrStdout(), "Merge with: narby pr merge %d --squash|--merge|--rebase [--auto] [--delete-branch] --yes\n", id)
 				return err
 			}
 			params["dry_run"], params["expect_head"] = false, plan.PR.Head
@@ -116,7 +116,7 @@ func printMergePlan(w io.Writer, p supervisor.MergePlan) {
 		fmt.Fprintf(w, "Note: %s\n", transcript.Clean(n))
 	}
 	for _, r := range p.Refusals {
-		fmt.Fprintf(w, "Suki will not merge: %s\n", transcript.Clean(r))
+		fmt.Fprintf(w, "Narby will not merge: %s\n", transcript.Clean(r))
 	}
 }
 

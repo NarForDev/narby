@@ -11,7 +11,7 @@ import (
 )
 
 // MergeState is what decides whether a pull request can merge, as GitHub
-// reports it. GitHub, not Suki, enforces branch protection and permissions.
+// reports it. GitHub, not Narby, enforces branch protection and permissions.
 type MergeState struct {
 	Number            int    `json:"number"`
 	URL               string `json:"url"`

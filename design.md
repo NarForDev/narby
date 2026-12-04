@@ -1,13 +1,13 @@
 # Terminal interface design
 
-`suki` in a terminal opens a full-screen interface; see
+`narby` in a terminal opens a full-screen interface; see
 [docs/tui-design.md](docs/tui-design.md) for its architecture. It shows only
 real state from the supervisor: no fake accounts, simulated tasks, or invented
 usage.
 
 ## Navigation
 
-- `suki` opens the TUI only when input and output are terminals; otherwise help.
+- `narby` opens the TUI only when input and output are terminals; otherwise help.
 - It opens straight into a chat, headed by its title and state (`Fix login
   · running`; `New chat in demo` when empty). Once there are two or more
   tabs, a row of tabs above it holds one tab per task: the tabs opened during this run, plus every task that is running a

@@ -11,14 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 // stateDir is short because Unix socket paths are limited to ~104 bytes. It
 // is made private at once, since some tests fill it before Run would.
 func stateDir(t *testing.T) string {
-	dir, err := os.MkdirTemp("", "suki")
+	dir, err := os.MkdirTemp("", "narby")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestOnlyOneOfConcurrentSupervisorsServes(t *testing.T) {
 
 func TestStatusReportsPreviousCrash(t *testing.T) {
 	dir := stateDir(t)
-	db, err := store.Open(dir + "/suki.db")
+	db, err := store.Open(dir + "/narby.db")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,11 +225,11 @@ func TestIdleSupervisorExits(t *testing.T) {
 }
 
 // TestLongStateDirIsExplained: a socket path longer than the OS allows
-// fails with "invalid argument" unless Suki says what is wrong first.
+// fails with "invalid argument" unless Narby says what is wrong first.
 func TestLongStateDirIsExplained(t *testing.T) {
 	dir := filepath.Join(stateDir(t), strings.Repeat("d", 120))
 	explained := func(err error) bool {
-		return err != nil && strings.Contains(err.Error(), "bytes, longer than") && strings.Contains(err.Error(), "SUKI_STATE_DIR")
+		return err != nil && strings.Contains(err.Error(), "bytes, longer than") && strings.Contains(err.Error(), "NARBY_STATE_DIR")
 	}
 	_, err := Connect(context.Background(), dir, "test", func() error {
 		t.Error("launched a supervisor that cannot listen")

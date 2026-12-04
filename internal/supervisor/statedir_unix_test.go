@@ -10,7 +10,7 @@ import (
 )
 
 func TestStateDirPermissions(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "suki")
+	dir := filepath.Join(t.TempDir(), "narby")
 	if err := ensureStateDir(dir); err != nil {
 		t.Fatalf("fresh state dir: %v", err)
 	}

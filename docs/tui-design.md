@@ -1,6 +1,6 @@
 # Interactive terminal interface
 
-`suki` opens a full-screen terminal app straight into a chat, with a tab per
+`narby` opens a full-screen terminal app straight into a chat, with a tab per
 task across the top and a sessions overlay of tasks and repositories. Every CLI command is also available inside it as a
 `/` command. It is a client of the supervisor, so agents keep working when it
 closes and the CLI works alongside it. It implements the foundations of
@@ -17,7 +17,7 @@ until their full descriptions are met.
 | Screen | Full screen (alternate screen) with a screen stack. Inline output cannot host a menu, switch tasks, re-wrap on resize, or later hold a diff viewer, file tree or dashboard |
 | First screen | Chat-first, as in pi, Claude Code and opencode: tabs of chats at the bottom of the stack; the task list is an overlay (Ctrl+O), not a menu to get through |
 | Tabs | One per task, showing its current chat. Opened ones plus every task that is running or needs the user; closing hides a tab, never stops its agent. In memory for the run |
-| Transcript | Rebuilt from the session's stored events, so it re-wraps on resize and survives switching tasks or reopening Suki |
+| Transcript | Rebuilt from the session's stored events, so it re-wraps on resize and survives switching tasks or reopening Narby |
 | Look | Plain text, no background colors (the terminal's theme and transparency show through). Color marks meaning only: diff additions and removals, failures, waiting approvals, success, and the agent's replies by provider (Claude magenta, Codex cyan, Ollama blue; `turn.started` names the provider). The input, the slash popup, the sessions overlay and the palette sit in faint rounded frames; the transcript has none, so selecting text copies no border characters |
 | Commands | `/` runs any CLI command inside the TUI, from the same command tree, so no command is implemented twice and new commands appear automatically |
 | Typing during a turn | Enter steers a running Codex turn (`turn/steer`); Claude Code and Ollama cannot be steered, so for them Enter queues, like Tab. Tab queues the message to start when the turn completes |
@@ -47,7 +47,7 @@ until their full descriptions are met.
  ╭──────────────────────────────────────────────────────────────────────────╮
  │ > _                                                                      │
  ╰──────────────────────────────────────────────────────────────────────────╯
- codex, model gpt-5 · suki/3-fix-login-timeout   Enter steer · Tab queue · Esc stop
+ codex, model gpt-5 · narby/3-fix-login-timeout   Enter steer · Tab queue · Esc stop
 ```
 
 While a turn runs, a faint activity line above the input shows a spinner,
@@ -62,7 +62,7 @@ Started inside a registered repository, the focused tab is that repository's
 most recent task that is not done or in the backlog (a backlog task has no
 worktree to chat in yet); tasks running a turn or needing the user get their
 own tabs beside it. The row of tabs shows only once there are two or more;
-one tab shows just its header. With none, Suki opens one empty tab:
+one tab shows just its header. With none, Narby opens one empty tab:
 
 ```
  New chat in demo
@@ -86,7 +86,7 @@ Enter registers the repository if it is not yet, creates a task titled from
 the message's first line (cut near 60 characters), starts it and sends the
 message as its first turn; the tab becomes the task's. `n` puts the message
 back in the input. Once agreed, later first messages in the run start a task
-without asking. Outside a git repository the hint says to start Suki in one.
+without asking. Outside a git repository the hint says to start Narby in one.
 
 **Slash popup** (typing `/` at the start of the input)
 
@@ -125,9 +125,9 @@ a message as before (a `/` line is never queued).
  ▸ ? #1   Add greeting  1 approval waiting
 
  Tasks
-   #3  Fix login timeout      demo   running · codex · suki/3-fix · now
+   #3  Fix login timeout      demo   running · codex · narby/3-fix · now
    #1  Add greeting           demo   idle · 1 waiting for you
-   #2  Update docs            suki   backlog
+   #2  Update docs            narby   backlog
    +   New task in demo
 
  ↑↓ move · Enter open · n new task · / command · Esc close · q quit
@@ -141,14 +141,14 @@ two-second poll.
 The transcript follows new output unless the user has scrolled up. Approvals
 for other tasks appear in the header as "2 waiting in other tasks".
 
-**Command output** appears in the transcript as a block, marked as Suki's and
+**Command output** appears in the transcript as a block, marked as Narby's and
 not the agent's:
 
 ```
  ⌘ /diff stat
  │  greet.py      | +12 -1
  │  test_greet.py | +18 -0
- │ 2 files changed, +30 -1 on suki/1-add-greeting since 0b3da793fa59
+ │ 2 files changed, +30 -1 on narby/1-add-greeting since 0b3da793fa59
 ```
 
 Diff lines are green and red; everything else is plain.
@@ -176,7 +176,7 @@ Handled by the TUI itself rather than the command tree:
 
 | Command | In the TUI |
 | --- | --- |
-| `/new "title" [flags]` | Creates a task in the repository Suki was started in and starts it, in the focused tab if it is empty or else a new one. Flags as `task new`: `--provider`, `--preset`, `--model`, `--effort`, `--personality`, `--objective`, `--criterion`, `--from-branch`, `--from-pr`, `--from-issue`, `--base` |
+| `/new "title" [flags]` | Creates a task in the repository Narby was started in and starts it, in the focused tab if it is empty or else a new one. Flags as `task new`: `--provider`, `--preset`, `--model`, `--effort`, `--personality`, `--objective`, `--criterion`, `--from-branch`, `--from-pr`, `--from-issue`, `--base` |
 | `/review` | Opens the review screen for the tab's task: changed files with review marks beside (or above) the selected file's unified patch; `m` marks reviewed, `c` comments on a line, `s` sends comments to the agent after asking, `w` toggles uncommitted changes. `/review <subcommand>` runs the CLI's |
 | `/switch <provider>` | Continues the tab's chat with another provider: `chat fork <task> --provider <name>` (or `chat new` before there is a conversation). The new chat gets the conversation replayed as text and the provider's default settings; the tab keeps the transcript with a `⇄ switched to <provider>` note |
 | `/chat <task>` | Opens that task's tab, or focuses it |
@@ -227,7 +227,7 @@ terminals while the wheel is enabled).
 ## Architecture
 
 ```
-cmd/suki ─► cli.NewCommand ─► tui.Run(ctx, Options{Version, Cwd, Exec})
+cmd/narby ─► cli.NewCommand ─► tui.Run(ctx, Options{Version, Cwd, Exec})
                                 │            Exec runs a CLI command line with
                                 │            given output; injected by cli, so
                                 │            tui never imports cli
@@ -251,7 +251,7 @@ cmd/suki ─► cli.NewCommand ─► tui.Run(ctx, Options{Version, Cwd, Exec})
  ├─ supervisor.go supervisor calls and streams as tea.Cmd / tea.Msg
  └─ style.go      the few colors, light/dark aware, no backgrounds
                                 │
- internal/transcript            │  events → lines; shared with `suki chat`
+ internal/transcript            │  events → lines; shared with `narby chat`
  ├─ Format(store.Event) []Line  │  Line{Text, Kind}: kind picks the color
  └─ Clean(string)               │  moved from cli: terminal-control removal
                                 ▼
@@ -283,7 +283,7 @@ cmd/suki ─► cli.NewCommand ─► tui.Run(ctx, Options{Version, Cwd, Exec})
   turn runs, so a turn shown running that was never seen to end is over.
 - A `/` command prints into the tab (or overlay) it was typed in, even if the
   user switches tabs while it runs.
-- `suki chat` and the TUI format events with the same `transcript.Format`.
+- `narby chat` and the TUI format events with the same `transcript.Format`.
   The CLI prints lines plainly; the TUI colors them by kind.
 - Command output: `Exec` builds a fresh command tree per run, with standard
   input empty and output going to a writer that sends each line to the
@@ -314,15 +314,15 @@ waits if the task is held (being finished or its worktree removed).
 stores a `steer` event (`› ` with a mark) and returns. If the turn ended in
 the meantime, the TUI sends the text as a new turn instead.
 
-CLI additions so the TUI and CLI stay equal: `suki chat <task> "…" --queue`,
-`suki steer <task> "…"`, `suki queue <task> [--clear | --send]`.
+CLI additions so the TUI and CLI stay equal: `narby chat <task> "…" --queue`,
+`narby steer <task> "…"`, `narby queue <task> [--clear | --send]`.
 
 ## Flows
 
-**Opening Suki in a repository**
+**Opening Narby in a repository**
 
 ```
-suki ─► project.find(cwd) ─► task.list + approval.list + attention.list ─►
+narby ─► project.find(cwd) ─► task.list + approval.list + attention.list ─►
         tabs: the repository's latest task focused, plus running and
         attention tasks; each tab: session.follow{all} renders history, then
         follows live while a turn runs
@@ -362,16 +362,16 @@ empty tab ──message, yes──► project.add (if needed) + task.create + ta
 
 ## What changes elsewhere
 
-- `suki` opens this app instead of the foundation screen; `suki ui` is
+- `narby` opens this app instead of the foundation screen; `narby ui` is
   removed. Since tabs were added, the old menu-first home is the sessions
-  overlay, and `/home` its alias. The foundation information is in `suki status` and `suki doctor`;
+  overlay, and `/home` its alias. The foundation information is in `narby status` and `narby doctor`;
   the roadmap browser is replaced by `/roadmap [--query]`.
 - `design.md` describes this interface.
 - README: the TUI and the new queue and steer commands.
 
 ## Testing
 
-- `internal/transcript`: event → lines and kinds, sanitizing; `suki chat`
+- `internal/transcript`: event → lines and kinds, sanitizing; `narby chat`
   output unchanged (its existing tests pass untouched).
 - Supervisor: queue persistence and draining only after `completed`, pause
   after `interrupted`, steer forwarding with the expected turn id, steer with
@@ -403,8 +403,8 @@ starts a Codex process, too costly to poll; `/codex status` shows it.
 ## Known limits
 
 - Full screen means the conversation is not left in the terminal's scrollback
-  after quitting; reopening Suki shows it, and `suki chat <task>` prints it.
-- Tabs are not remembered between runs; reopening Suki rebuilds them from the
+  after quitting; reopening Narby shows it, and `narby chat <task>` prints it.
+- Tabs are not remembered between runs; reopening Narby rebuilds them from the
   launch repository and what is running or needs the user.
 - Every open tab of a running task holds a follow stream to the supervisor.
 - Very old consoles without virtual terminal support are unsupported.

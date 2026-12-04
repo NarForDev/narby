@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 )
 
-// Account is the signed-in Codex account. Codex keeps the credentials; Suki
+// Account is the signed-in Codex account. Codex keeps the credentials; Narby
 // only ever sees this description.
 type Account struct {
 	Type     string `json:"type"` // apiKey, chatgpt or amazonBedrock

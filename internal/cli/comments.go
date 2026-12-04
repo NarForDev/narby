@@ -9,9 +9,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 func commentCommand(version string) *cobra.Command {
@@ -33,7 +33,7 @@ func commentCommand(version string) *cobra.Command {
 			timeout: gitTimeout, method: "comment.add", result: func() any { return &supervisor.CommentView{} },
 			flags: func(cmd *cobra.Command) {
 				add = cmd
-				cmd.Flags().StringVar(&file, "file", "", "The `path` of the file, relative to the worktree, as suki diff shows it")
+				cmd.Flags().StringVar(&file, "file", "", "The `path` of the file, relative to the worktree, as narby diff shows it")
 				cmd.Flags().StringVar(&lines, "line", "", "The line, or lines as `start-end`, counted from 1")
 				cmd.Flags().StringVar(&rev, "rev", "", "Where the lines are from: a commit, or base (default: the worktree)")
 				cmd.MarkFlagRequired("file")
@@ -107,7 +107,7 @@ func commentCommand(version string) *cobra.Command {
 					_, err := fmt.Fprintf(w, "Queued %s as message %d; it starts when the running turn completes.\n", n, s.Queued.ID)
 					return err
 				}
-				_, err := fmt.Fprintf(w, "Sent %s to the agent in turn %d. Follow it with `suki chat <task-id>`.\n", n, s.TurnID)
+				_, err := fmt.Fprintf(w, "Sent %s to the agent in turn %d. Follow it with `narby chat <task-id>`.\n", n, s.TurnID)
 				return err
 			},
 		}.build(version),
@@ -160,7 +160,7 @@ func plural(n int, noun string) string {
 func printComments(w io.Writer, r any) error {
 	comments := *r.(*[]supervisor.CommentView)
 	if len(comments) == 0 {
-		_, err := fmt.Fprintln(w, "No comments. Add one with `suki comment add <task-id> --file <path> --line <n> <text>`.")
+		_, err := fmt.Fprintln(w, "No comments. Add one with `narby comment add <task-id> --file <path> --line <n> <text>`.")
 		return err
 	}
 	t := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)

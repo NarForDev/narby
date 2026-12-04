@@ -25,7 +25,7 @@ func lockInstance(path string) (*instanceLock, error) {
 	return &instanceLock{file: file}, nil
 }
 
-// writePID records the owner so `suki supervisor stop --force` can find it.
+// writePID records the owner so `narby supervisor stop --force` can find it.
 func (l *instanceLock) writePID(pid int) error {
 	if err := l.file.Truncate(0); err != nil {
 		return err

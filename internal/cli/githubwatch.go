@@ -8,12 +8,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
-// githubWatchCommands poll task pull requests: `suki github watch` and the rest.
+// githubWatchCommands poll task pull requests: `narby github watch` and the rest.
 func githubWatchCommands(version string) []*cobra.Command {
 	repoID := func(args []string) (int64, error) { return parseID("repository", args[0]) }
 	var interval time.Duration

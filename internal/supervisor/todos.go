@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 const maxTodoText = 500
@@ -65,7 +65,7 @@ func (s *supervisor) removeTodo(p todoParams) (any, error) {
 	return todo, s.store.RemoveTodo(p.Task, p.ID)
 }
 
-// openBlockers are the task's open blocking todos, which stop Suki's merge.
+// openBlockers are the task's open blocking todos, which stop Narby's merge.
 func (s *supervisor) openBlockers(task int64) ([]store.Todo, error) {
 	todos, err := s.store.Todos(task)
 	if err != nil {

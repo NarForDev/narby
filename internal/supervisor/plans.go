@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NarForDev/suki/internal/agent"
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/agent"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 // planApproveParams name the plan approved by the id `plan show` gave, so
@@ -48,7 +48,7 @@ func (s *supervisor) startPlan(p taskParams) (any, error) {
 func (s *supervisor) showPlan(p taskParams) (any, error) {
 	plan, err := s.store.Plan(p.Task)
 	if errors.Is(err, store.ErrNotFound) {
-		return nil, ipc.Errorf("not_found", "task %d has no plan; start plan mode with `suki plan start %d`", p.Task, p.Task)
+		return nil, ipc.Errorf("not_found", "task %d has no plan; start plan mode with `narby plan start %d`", p.Task, p.Task)
 	}
 	return plan, err
 }
@@ -57,7 +57,7 @@ func (s *supervisor) showPlan(p taskParams) (any, error) {
 // Plan mode ends, and the task's next turn is given the plan to carry out.
 func (s *supervisor) approvePlan(p planApproveParams) (any, error) {
 	if p.ID == "" {
-		return nil, badRequest("name the plan to approve by the id `suki plan show %d` shows", p.Task)
+		return nil, badRequest("name the plan to approve by the id `narby plan show %d` shows", p.Task)
 	}
 	if s.agents.Running(p.Task) {
 		return nil, ipc.Errorf("conflict", "task %d has a running turn; approve its plan once it completes", p.Task)
@@ -78,11 +78,11 @@ func (s *supervisor) approvePlan(p planApproveParams) (any, error) {
 	plan, err := s.store.ApprovePlan(p.Task, p.ID, time.Now())
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		return nil, ipc.Errorf("not_found", "task %d has no plan; start plan mode with `suki plan start %d`", p.Task, p.Task)
+		return nil, ipc.Errorf("not_found", "task %d has no plan; start plan mode with `narby plan start %d`", p.Task, p.Task)
 	case errors.Is(err, store.ErrConflict) && plan.State == "planning" && plan.Text == "":
-		return nil, ipc.Errorf("conflict", "task %d has no proposed plan yet: ask for one with `suki chat %d`", p.Task, p.Task)
+		return nil, ipc.Errorf("conflict", "task %d has no proposed plan yet: ask for one with `narby chat %d`", p.Task, p.Task)
 	case errors.Is(err, store.ErrConflict) && plan.State == "planning":
-		return nil, ipc.Errorf("conflict", "task %d's proposed plan is now %s, not %s; read it with `suki plan show %d` before approving",
+		return nil, ipc.Errorf("conflict", "task %d's proposed plan is now %s, not %s; read it with `narby plan show %d` before approving",
 			p.Task, plan.ID, p.ID, p.Task)
 	case errors.Is(err, store.ErrConflict):
 		return nil, ipc.Errorf("conflict", "task %d's plan is %s, not waiting for approval", p.Task, plan.State)

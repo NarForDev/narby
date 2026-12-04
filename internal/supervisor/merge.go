@@ -7,11 +7,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/NarForDev/suki/internal/git"
-	"github.com/NarForDev/suki/internal/github"
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/git"
+	"github.com/NarForDev/narby/internal/github"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 type mergeParams struct {
@@ -29,7 +29,7 @@ type mergeParams struct {
 }
 
 // MergePlan is what a merge of a task's pull request would do, and whether
-// Suki refuses it. GitHub decides the rest: branch protection, required
+// Narby refuses it. GitHub decides the rest: branch protection, required
 // reviews and checks, and the user's permissions.
 type MergePlan struct {
 	Task         int64        `json:"task"`
@@ -39,7 +39,7 @@ type MergePlan struct {
 	PR           MergePull    `json:"pr"`
 	CI           CIStatus     `json:"ci"`
 	Todos        []store.Todo `json:"todos"`    // open blocking todos
-	Refusals     []string     `json:"refusals"` // why Suki will not ask GitHub to merge
+	Refusals     []string     `json:"refusals"` // why Narby will not ask GitHub to merge
 	Notes        []string     `json:"notes"`
 	Method       string       `json:"method,omitempty"`
 	Auto         bool         `json:"auto"`
@@ -68,7 +68,7 @@ func (s *supervisor) mergeHandlers() map[string]func(json.RawMessage) (any, erro
 }
 
 // mergeTask previews, then asks GitHub through gh to merge the pull request
-// whose head is the task's branch. Suki itself refuses only for open
+// whose head is the task's branch. Narby itself refuses only for open
 // blocking todos, a pull request that is not open or is a draft, or a head
 // that moved since the preview; everything else is GitHub's decision, and
 // gh's refusal is reported as it gave it. It never passes --admin.
@@ -104,7 +104,7 @@ func (s *supervisor) mergeTask(p mergeParams) (any, error) {
 	// gh pr list --head matches a branch name in any fork: act only on the
 	// task's own branch in this repository.
 	if m.IsCrossRepository || !strings.EqualFold(m.HeadOwner.Login, repo.Owner) || m.HeadRefName != w.Branch {
-		return nil, ipc.Errorf("conflict", "pull request #%d's head is %s:%s, not %s in %s; Suki merges only the task's own branch",
+		return nil, ipc.Errorf("conflict", "pull request #%d's head is %s:%s, not %s in %s; Narby merges only the task's own branch",
 			m.Number, transcript.Clean(m.HeadOwner.Login), transcript.Clean(m.HeadRefName), w.Branch, repo)
 	}
 	plan.PR = MergePull{Number: m.Number, URL: m.URL, State: m.State, Draft: m.IsDraft, Mergeable: m.Mergeable,
@@ -119,7 +119,7 @@ func (s *supervisor) mergeTask(p mergeParams) (any, error) {
 	}
 
 	if n := len(plan.Todos); n > 0 {
-		plan.Refusals = append(plan.Refusals, fmt.Sprintf("%d open blocking todo(s); finish them with `suki todo done %d <id>`", n, task.ID))
+		plan.Refusals = append(plan.Refusals, fmt.Sprintf("%d open blocking todo(s); finish them with `narby todo done %d <id>`", n, task.ID))
 	}
 	if m.State != "OPEN" {
 		plan.Refusals = append(plan.Refusals, fmt.Sprintf("pull request #%d is %s", m.Number, strings.ToLower(m.State)))
@@ -134,7 +134,7 @@ func (s *supervisor) mergeTask(p mergeParams) (any, error) {
 	if children, err := s.store.StackChildren(task.ID); err != nil {
 		return nil, err
 	} else if len(children) > 0 {
-		plan.Notes = append(plan.Notes, fmt.Sprintf("task(s) %s are stacked on this one; once it merges, run `suki stack retarget <task>` for each",
+		plan.Notes = append(plan.Notes, fmt.Sprintf("task(s) %s are stacked on this one; once it merges, run `narby stack retarget <task>` for each",
 			joinIDs(children)))
 	}
 	if p.DryRun {
@@ -146,7 +146,7 @@ func (s *supervisor) mergeTask(p mergeParams) (any, error) {
 	case p.Method == "":
 		return nil, badRequest("choose how to merge: --merge, --squash or --rebase")
 	case len(plan.Refusals) > 0:
-		return nil, ipc.Errorf("conflict", "Suki will not merge pull request #%d: %s", m.Number, strings.Join(plan.Refusals, "; "))
+		return nil, ipc.Errorf("conflict", "Narby will not merge pull request #%d: %s", m.Number, strings.Join(plan.Refusals, "; "))
 	case p.ExpectNumber != 0 && p.ExpectNumber != m.Number:
 		return nil, ipc.Errorf("conflict", "%s's pull request is now #%d, not #%d as previewed; run the merge again", w.Branch, m.Number, p.ExpectNumber)
 	case p.ExpectBase != "" && p.ExpectBase != m.BaseRefName:

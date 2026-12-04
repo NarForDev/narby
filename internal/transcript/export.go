@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 // toolOutputFields hold what commands printed and the diffs of proposed

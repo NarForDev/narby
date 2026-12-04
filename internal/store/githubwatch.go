@@ -11,7 +11,7 @@ type GitHubWatch struct {
 }
 
 // GitHubEvent is a change the poller saw on a task's pull request. Summary
-// is written by Suki; the only GitHub-authored text in it is a login.
+// is written by Narby; the only GitHub-authored text in it is a login.
 type GitHubEvent struct {
 	ID      int64     `json:"id"`
 	TaskID  int64     `json:"task_id"`

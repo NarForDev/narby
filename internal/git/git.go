@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NarForDev/suki/internal/proc"
+	"github.com/NarForDev/narby/internal/proc"
 )
 
 const (
@@ -55,7 +55,7 @@ type options struct {
 // run runs git and reports whether its output was truncated.
 func run(ctx context.Context, dir string, timeout time.Duration, opts options, args ...string) (string, bool, error) {
 	// fsmonitor runs a configured program on most commands; an agent able
-	// to change a worktree's config could otherwise make Suki itself run
+	// to change a worktree's config could otherwise make Narby itself run
 	// one. Hooks are unaffected: they run as they would for plain git.
 	cmd := exec.Command("git", append([]string{"-C", dir, "-c", "core.fsmonitor=false"}, args...)...)
 	cmd.Env = append(os.Environ(),

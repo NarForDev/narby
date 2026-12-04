@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/github/ghtest"
+	"github.com/NarForDev/narby/internal/github/ghtest"
 )
 
 func TestPRCommentsReplyAndFixCommands(t *testing.T) {
@@ -27,7 +27,7 @@ func TestPRCommentsReplyAndFixCommands(t *testing.T) {
 		ghtest.JSON(t, []any{}, "pr", "checks"),
 		ghtest.Response{Args: []string{"pr", "comment"}, Stdout: "https://github.com/acme/widget/pull/7#issuecomment-1\n"})
 
-	if _, _, err := execute("pr", "create", "1", "--dry-run"); ExitCode(err) != ExitConflict || !strings.Contains(err.Error(), "suki push 1") {
+	if _, _, err := execute("pr", "create", "1", "--dry-run"); ExitCode(err) != ExitConflict || !strings.Contains(err.Error(), "narby push 1") {
 		t.Fatalf("pr create on an unpushed branch: %v", err)
 	}
 	out, _, err := execute("pr", "comments", "1")

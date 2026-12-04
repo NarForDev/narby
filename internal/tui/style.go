@@ -6,7 +6,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 // Styles use the terminal's own 16 colors, so they follow its theme, and set

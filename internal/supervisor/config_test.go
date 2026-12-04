@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/config"
+	"github.com/NarForDev/narby/internal/config"
 )
 
 func TestConfigOverIPC(t *testing.T) {

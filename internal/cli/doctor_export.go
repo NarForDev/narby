@@ -10,15 +10,15 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 // maxExportLog is how much of the end of the supervisor log an export keeps.
 const maxExportLog = 1 << 20
 
-const exportReadme = `Suki diagnostics export
+const exportReadme = `Narby diagnostics export
 
-report.json     what ` + "`suki doctor --json`" + ` reported
+report.json     what ` + "`narby doctor --json`" + ` reported
 supervisor.log  the end of the supervisor's log (at most 1 MiB)
 
 Secret-shaped text (keys, tokens, passwords, private keys, credentials in

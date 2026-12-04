@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NarForDev/suki/internal/claude/claudetest"
-	"github.com/NarForDev/suki/internal/codex"
-	"github.com/NarForDev/suki/internal/codex/codextest"
-	"github.com/NarForDev/suki/internal/ollama"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/claude/claudetest"
+	"github.com/NarForDev/narby/internal/codex"
+	"github.com/NarForDev/narby/internal/codex/codextest"
+	"github.com/NarForDev/narby/internal/ollama"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 func TestMain(m *testing.M) {
@@ -40,7 +40,7 @@ type env struct {
 
 func setup(t *testing.T, opts codextest.Options) *env {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "suki.db"))
+	st, err := store.Open(filepath.Join(t.TempDir(), "narby.db"))
 	must(t, err)
 	e := &env{store: st, cwd: t.TempDir(), log: filepath.Join(t.TempDir(), "codex.log")}
 	p, err := st.AddProject("repo", e.cwd, time.Now())
@@ -448,7 +448,7 @@ func TestDeltasDoNotDropAFollower(t *testing.T) {
 
 func TestMissingCodexFailsTheTurn(t *testing.T) {
 	e := setup(t, codextest.Options{})
-	e.m.cfg.Providers = []Provider{Codex([]string{"suki-no-such-codex"}, "test")}
+	e.m.cfg.Providers = []Provider{Codex([]string{"narby-no-such-codex"}, "test")}
 	events := e.turn(t, "hello", nil)
 	if outcome(t, events) != "failed" || !strings.Contains(field[string](t, events[len(events)-1], "error"), "not installed") {
 		t.Fatalf("events: %s %s", types(events), events[len(events)-1].Data)

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/narby/internal/supervisor"
 )
 
 func execute(args ...string) (string, string, error) {
@@ -139,15 +139,15 @@ func TestSupervisorCommandsRejectUnexpectedArguments(t *testing.T) {
 	}
 }
 
-// shortStateDir points SUKI_STATE_DIR at a short temporary path; Unix socket
+// shortStateDir points NARBY_STATE_DIR at a short temporary path; Unix socket
 // paths are limited to ~104 bytes.
 func shortStateDir(t *testing.T) string {
-	dir, err := os.MkdirTemp("", "suki")
+	dir, err := os.MkdirTemp("", "narby")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	t.Setenv("SUKI_STATE_DIR", dir)
+	t.Setenv("NARBY_STATE_DIR", dir)
 	return dir
 }
 
@@ -176,7 +176,7 @@ func TestRepoAndTaskCommandsEndToEnd(t *testing.T) {
 		t.Helper()
 		out, _, err := execute(args...)
 		if err != nil {
-			t.Fatalf("suki %v: %v", args, err)
+			t.Fatalf("narby %v: %v", args, err)
 		}
 		return out
 	}
@@ -184,7 +184,7 @@ func TestRepoAndTaskCommandsEndToEnd(t *testing.T) {
 		t.Fatalf("repo add: %q", out)
 	}
 	run("task", "new", "1", "Fix login", "--objective", "Works offline", "--criterion", "tests pass")
-	if out := run("task", "start", "1"); !strings.Contains(out, "suki/1-fix-login") {
+	if out := run("task", "start", "1"); !strings.Contains(out, "narby/1-fix-login") {
 		t.Fatalf("task start: %q", out)
 	}
 	var tasks []struct {

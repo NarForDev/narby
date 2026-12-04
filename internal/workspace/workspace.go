@@ -1,7 +1,7 @@
 // Package workspace creates and removes task worktrees so that a crash at any
 // point leaves a record that Reconcile can finish or undo.
 //
-// Each change records its intent in the store before touching disk. Suki only
+// Each change records its intent in the store before touching disk. Narby only
 // deletes what it created and nobody could have used yet: a workspace that
 // reached "ready" is never removed automatically, a dirty worktree is never
 // removed, and branches are never deleted: starting a task again resumes its
@@ -21,8 +21,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/NarForDev/suki/internal/git"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/git"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 var (
@@ -59,7 +59,7 @@ func New(st *store.Store, root string) (*Manager, error) {
 	return &Manager{store: st, root: real, locks: map[int64]*sync.Mutex{}}, nil
 }
 
-// Root is the directory holding every Suki worktree.
+// Root is the directory holding every Narby worktree.
 func (m *Manager) Root() string { return m.root }
 
 // lock serializes git operations within one repository; different
@@ -77,7 +77,7 @@ func (m *Manager) lock(projectID int64) func() {
 }
 
 func branchName(task store.Task) string {
-	return "suki/" + strconv.FormatInt(task.ID, 10) + "-" + task.Slug
+	return "narby/" + strconv.FormatInt(task.ID, 10) + "-" + task.Slug
 }
 
 // Create checks out the task's branch in its own worktree. A new branch

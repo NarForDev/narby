@@ -48,10 +48,10 @@ func TestApprovalServerNeedsItsToken(t *testing.T) {
 			Headers map[string]string `json:"headers"`
 		} `json:"mcpServers"`
 	}
-	if err := json.Unmarshal(s.config(), &config); err != nil || !strings.HasPrefix(config.MCPServers["suki"].URL, "http://127.0.0.1:") {
+	if err := json.Unmarshal(s.config(), &config); err != nil || !strings.HasPrefix(config.MCPServers["narby"].URL, "http://127.0.0.1:") {
 		t.Fatalf("config %s", s.config())
 	}
-	_, reply := post(t, s, config.MCPServers["suki"].Headers["Authorization"], call)
+	_, reply := post(t, s, config.MCPServers["narby"].Headers["Authorization"], call)
 	var result struct {
 		Content []struct{ Text string } `json:"content"`
 	}
@@ -91,7 +91,7 @@ func TestClosingDeniesWaitingPrompts(t *testing.T) {
 	}
 }
 
-func TestApprovalServerServesSukiTools(t *testing.T) {
+func TestApprovalServerServesNarbyTools(t *testing.T) {
 	var got string
 	tool := Tool{Name: "remember", Description: "Keep a note", InputSchema: json.RawMessage(`{"type":"object"}`),
 		Call: func(_ context.Context, args json.RawMessage) string { got = string(args); return "kept" }}

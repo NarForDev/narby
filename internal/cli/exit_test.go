@@ -10,8 +10,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 func TestExitCodeClassifiesErrors(t *testing.T) {
@@ -70,18 +70,18 @@ func TestCommandsExitWithDocumentedCodes(t *testing.T) {
 	} {
 		_, _, err := execute(c.args...)
 		if got := ExitCode(err); got != c.want {
-			t.Errorf("suki %s: exit %d (%v), want %d", strings.Join(c.args, " "), got, err, c.want)
+			t.Errorf("narby %s: exit %d (%v), want %d", strings.Join(c.args, " "), got, err, c.want)
 		}
 	}
 }
 
 // Commands without --json, and why. Every other command must offer it.
 var withoutJSON = map[string]string{
-	"suki export":          "--format json or ndjson",
-	"suki preset export":   "always writes JSON",
-	"suki supervisor run":  "runs in the foreground until stopped",
-	"suki supervisor stop": "its only result is the exit code",
-	"suki version":         "plain text is the contract",
+	"narby export":          "--format json or ndjson",
+	"narby preset export":   "always writes JSON",
+	"narby supervisor run":  "runs in the foreground until stopped",
+	"narby supervisor stop": "its only result is the exit code",
+	"narby version":         "plain text is the contract",
 }
 
 func TestEveryCommandOffersJSON(t *testing.T) {

@@ -13,9 +13,9 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 // home is the sessions overlay over the tabs. It lists the attention queue,
@@ -181,7 +181,7 @@ func (h *home) key(a *app, msg tea.KeyPressMsg) tea.Cmd {
 			})
 		}
 	case "/":
-		h.mode, h.input.Placeholder = "command", "suki command, e.g. repo list"
+		h.mode, h.input.Placeholder = "command", "narby command, e.g. repo list"
 		return h.input.Focus()
 	case "enter":
 		if h.cursor < len(alerts) {

@@ -16,18 +16,18 @@ Ollama covered too; 2 (own accounts) and 25 (tool activity views) stay
 | Interface | Streaming CLI commands; no TUI chat view yet |
 | Protocol | `codex app-server` over stdio: JSON-RPC, one message per line, no `jsonrpc` field |
 | Processes | One app-server per turn, inside the supervisor's Job Object; the next turn resumes the thread |
-| Authentication | Owned by Codex (`account/read`, `account/login/start`); Suki never sees a token |
+| Authentication | Owned by Codex (`account/read`, `account/login/start`); Narby never sees a token |
 | Safety default | `approvalPolicy: on-request`, sandbox `workspace-write` rooted at the worktree, network off |
 | Refused | `danger-full-access` and approval policy `never` |
 | Chats | One session per task (superseded: feature 11 allows several chats per task; see [architecture](architecture.md#sessions-and-chats)) |
 | Turns | At most one running turn per workspace |
-| Checks | Named argv commands stored per repository in Suki's database, run without a shell |
+| Checks | Named argv commands stored per repository in Narby's database, run without a shell |
 | Diff source | Git, against the task's base commit, including untracked files |
 
 Checks live in the database rather than a committed file because a file format
 is a contract with every repository that adopts it. Shared repository
-configuration (feature 49) has since defined `.suki/config.json`, but it does
-not import checks: they are still added with `suki check add`.
+configuration (feature 49) has since defined `.narby/config.json`, but it does
+not import checks: they are still added with `narby check add`.
 
 The protocol facts here were taken from `codex app-server generate-json-schema`
 of codex-cli 0.159.2. The app server is marked experimental; see
@@ -36,27 +36,27 @@ of codex-cli 0.159.2. The app server is marked experimental; see
 ## Commands
 
 ```
-suki codex status | login [--device-code] | logout
-suki chat <task-id> [message] [--detach]
-suki stop <task-id>
-suki approvals
-suki approve <approval-id>
-suki deny <approval-id> [--cancel-turn]
-suki diff <task-id> [--stat]
-suki check add <repo-id> <name> -- <argv...> | list <repo-id> | remove <check-id>
-suki check run <task-id> [name...] | results <task-id>
+narby codex status | login [--device-code] | logout
+narby chat <task-id> [message] [--detach]
+narby stop <task-id>
+narby approvals
+narby approve <approval-id>
+narby deny <approval-id> [--cancel-turn]
+narby diff <task-id> [--stat]
+narby check add <repo-id> <name> -- <argv...> | list <repo-id> | remove <check-id>
+narby check run <task-id> [name...] | results <task-id>
 ```
 
 Every command accepts `--json`; `chat --json` streams NDJSON events. `chat`
 without a message attaches to the session: it prints saved events, then follows
 live ones. In a terminal it prompts `[y]es/[n]o/[c]ancel turn` for approvals;
-otherwise approvals wait for `suki approve` or `suki deny`.
+otherwise approvals wait for `narby approve` or `narby deny`.
 
 ## Ownership
 
 | Package | Owns |
 | --- | --- |
-| `internal/codex` | JSON-RPC over pipes: one reader, serialized writes, pending calls, 16 MiB line limit, typed messages for the methods Suki uses |
+| `internal/codex` | JSON-RPC over pipes: one reader, serialized writes, pending calls, 16 MiB line limit, typed messages for the methods Narby uses |
 | `internal/agent` | Session coordinators, turn and approval state, live event fan-out |
 | `internal/checks` | Running a check in a worktree with time and output limits |
 | `internal/git` | Adds diff against a base and worktree fingerprints |
@@ -99,7 +99,7 @@ cancelled`, or `expired` when its turn ends or its app-server exits first.
 `initialized`, and reads `account/read`. If no account is signed in, it calls
 `account/login/start` with type `chatgpt` (prints and opens `authUrl`) or
 `chatgptDeviceCode` (prints `verificationUrl` and `userCode`), then waits up to
-ten minutes for `account/login/completed`. Codex stores the credentials. `suki
+ten minutes for `account/login/completed`. Codex stores the credentials. `narby
 doctor` continues to report only whether `codex` is installed.
 
 ## A turn
@@ -126,7 +126,7 @@ applied only if the approval is still pending in the same app-server process.
 
 Every other request from Codex (user input, permission profiles, MCP
 elicitation, dynamic tools, token refresh, attestation) is answered with an
-error at once, so no turn waits on a request Suki does not handle.
+error at once, so no turn waits on a request Narby does not handle.
 
 ## Stopping
 
@@ -140,7 +140,7 @@ turn. The next message resumes the thread.
 
 If the supervisor dies, closing its Job Object kills every app-server and the
 commands they started. At startup, reconciliation marks running turns `lost`,
-pending approvals `expired`, and sessions idle. Suki never replays a turn: its
+pending approvals `expired`, and sessions idle. Narby never replays a turn: its
 commands may already have had effects. The next message resumes the Codex
 thread, which Codex reloads from its own session files.
 
@@ -174,7 +174,7 @@ always go through Codex's sandbox and approvals.
 
 ## Compatibility
 
-Suki requires a minimum Codex version and checks it at `initialize`. The
+Narby requires a minimum Codex version and checks it at `initialize`. The
 methods and fields it uses are checked against a committed copy of the
 generated schema; updating Codex means regenerating it and reviewing the
 difference. Unknown notifications and item types are stored as raw events.
@@ -185,7 +185,7 @@ A line over 16 MiB or malformed JSON ends that session only.
 Tests use a fake app-server (the test binary re-executed) that plays scripts:
 streaming items, approval round trips, interrupts, crashes mid-turn, oversized
 lines and unhandled requests. A live test against the installed Codex runs
-only with `SUKI_LIVE_CODEX=1` and never in CI.
+only with `NARBY_LIVE_CODEX=1` and never in CI.
 
 ## Acceptance
 
@@ -210,10 +210,10 @@ become `lost`, pending approvals `expired`) shipped with (b+c).
 ## Known limits
 
 - The user's `~/.codex/config.toml` applies, including its MCP servers, which
-  are outside Suki's permission boundary until feature 22.
+  are outside Narby's permission boundary until feature 22.
 - Transcripts and command output are stored locally and may contain secrets
   that commands printed.
 - On Unix, app-servers are not killed if the supervisor crashes (Phase 1 limit).
 - The app-server protocol is experimental and may change between Codex releases.
-- If `suki check run` is interrupted, the check already running finishes (or
+- If `narby check run` is interrupted, the check already running finishes (or
   times out); the ones after it are skipped.

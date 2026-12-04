@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/narby/internal/supervisor"
 )
 
 func TestConfigCommandHidesLocalValues(t *testing.T) {

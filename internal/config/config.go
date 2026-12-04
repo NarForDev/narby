@@ -1,9 +1,9 @@
-// Package config reads a repository's shared Suki configuration,
-// .suki/config.json, and the machine-local settings that go with it.
+// Package config reads a repository's shared Narby configuration,
+// .narby/config.json, and the machine-local settings that go with it.
 //
 // The shared file is committed with the repository. Machine-specific and
 // secret values, such as tokens in environment variables, belong in the local
-// file in Suki's state directory, which is never in the repository.
+// file in Narby's state directory, which is never in the repository.
 package config
 
 import (
@@ -25,12 +25,12 @@ const Version = 1
 const MaxSize = 1 << 20
 
 // Path is where the shared configuration lives in a repository.
-var Path = filepath.Join(".suki", "config.json")
+var Path = filepath.Join(".narby", "config.json")
 
-// Shared is .suki/config.json.
+// Shared is .narby/config.json.
 type Shared struct {
 	Version int `json:"version"`
-	// Env is for the commands Suki runs for the repository. Values are
+	// Env is for the commands Narby runs for the repository. Values are
 	// visible to everyone with the repository: no secrets.
 	Env map[string]string `json:"env,omitempty"`
 	// Scripts are named project commands; see Setup and Cleanup.
@@ -119,7 +119,7 @@ func read(path string, v any) (bool, error) {
 }
 
 // decode checks the version before anything else, so that a file from a
-// newer Suki is reported as such rather than as a list of unknown fields.
+// newer Narby is reported as such rather than as a list of unknown fields.
 func decode(data []byte, v any) error {
 	var header struct {
 		Version *int `json:"version"`
@@ -131,7 +131,7 @@ func decode(data []byte, v any) error {
 	case header.Version == nil:
 		return fmt.Errorf(`missing "version"; add "version": %d`, Version)
 	case *header.Version != Version:
-		return fmt.Errorf("unsupported version %d; this suki reads version %d", *header.Version, Version)
+		return fmt.Errorf("unsupported version %d; this narby reads version %d", *header.Version, Version)
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
@@ -140,15 +140,15 @@ func decode(data []byte, v any) error {
 
 var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
 
-// checkEnv rejects names a process environment cannot hold and the SUKI_
-// prefix, which Suki sets itself.
+// checkEnv rejects names a process environment cannot hold and the NARBY_
+// prefix, which Narby sets itself.
 func checkEnv(env map[string]string) error {
 	for name, value := range env {
 		switch {
 		case !envName.MatchString(name):
 			return fmt.Errorf("env: invalid variable name %q", name)
-		case strings.HasPrefix(strings.ToUpper(name), "SUKI_"):
-			return fmt.Errorf("env: %s: the SUKI_ prefix is reserved", name)
+		case strings.HasPrefix(strings.ToUpper(name), "NARBY_"):
+			return fmt.Errorf("env: %s: the NARBY_ prefix is reserved", name)
 		case strings.ContainsRune(value, 0):
 			return fmt.Errorf("env: %s: value contains NUL", name)
 		}

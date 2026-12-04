@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 const (
@@ -152,7 +152,7 @@ func (m *Manager) chatLocked(taskID, id int64) (*session, error) {
 	}
 	p := m.provider(rec.Provider)
 	if p == nil {
-		return nil, fmt.Errorf("task %d's chat %d is with %s, which this suki cannot run", taskID, rec.ID, rec.Provider)
+		return nil, fmt.Errorf("task %d's chat %d is with %s, which this narby cannot run", taskID, rec.ID, rec.Provider)
 	}
 	s := &session{m: m, id: rec.ID, taskID: taskID, agent: p, fork: rec.Fork, threadID: rec.ThreadID,
 		settings: rec.Settings, subs: map[*subscriber]struct{}{}}
@@ -313,7 +313,7 @@ func (m *Manager) StartChatWith(taskID, chatID int64, cwd, prompt string, opts T
 	}
 	if r := m.runningLocked(taskID); r != nil && r != s {
 		return Started{}, conflict("task %d's chat %d is running a turn, and only one chat at a time works in a task's worktree; "+
-			"wait for it, stop it with `suki stop %d`, or queue the message", taskID, r.id, taskID)
+			"wait for it, stop it with `narby stop %d`, or queue the message", taskID, r.id, taskID)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

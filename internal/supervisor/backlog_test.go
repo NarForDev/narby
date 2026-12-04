@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/codex/codextest"
+	"github.com/NarForDev/narby/internal/codex/codextest"
 )
 
 func ptr[T any](v T) *T { return &v }

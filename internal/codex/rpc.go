@@ -37,7 +37,7 @@ type RPCError struct {
 
 func (e *RPCError) Error() string { return fmt.Sprintf("%s (code %d)", e.Message, e.Code) }
 
-// codeMethodNotFound answers requests from Codex that Suki does not handle.
+// codeMethodNotFound answers requests from Codex that Narby does not handle.
 const codeMethodNotFound = -32601
 
 type message struct {
@@ -164,7 +164,7 @@ func (c *Conn) read(r io.Reader) {
 		case m.Method != "" && m.ID != nil:
 			// Every request must be answered, or Codex waits on it forever.
 			if c.request == nil || !c.request(Request{ID: m.ID, Method: m.Method, Params: m.Params}) {
-				_ = c.write(outgoing{ID: m.ID, Error: &RPCError{Code: codeMethodNotFound, Message: "suki does not handle " + m.Method}})
+				_ = c.write(outgoing{ID: m.ID, Error: &RPCError{Code: codeMethodNotFound, Message: "narby does not handle " + m.Method}})
 			}
 		case m.Method != "":
 			if c.notify != nil {

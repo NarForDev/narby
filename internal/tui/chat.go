@@ -17,11 +17,11 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/transcript"
-	"github.com/NarForDev/suki/internal/workspace"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/transcript"
+	"github.com/NarForDev/narby/internal/workspace"
 )
 
 // chat shows one task's session and talks to its agent; it is one tab. The
@@ -714,7 +714,7 @@ func (a *app) emptyHint() string {
 	case !a.looked:
 		return "Ctrl+O opens a task."
 	case a.found == nil:
-		return "Start Suki in a git repository to create tasks there, or Ctrl+O to open one."
+		return "Start Narby in a git repository to create tasks there, or Ctrl+O to open one."
 	}
 	return "Type a message to start a task in " + a.repoName() + ", / for commands, or Ctrl+O to open one."
 }

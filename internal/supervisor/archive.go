@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 func (s *supervisor) archiveHandlers() map[string]func(json.RawMessage) (any, error) {

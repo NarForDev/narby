@@ -10,8 +10,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/supervisor"
 )
 
 func newPreset() any { return &store.Preset{} }
@@ -21,8 +21,8 @@ func presetCommand(version string) *cobra.Command {
 		Use:   "preset",
 		Short: "Save named provider settings: model, effort and personality",
 		Long: "A preset names a provider and the settings its turns use. Start a task with\n" +
-			"`suki task new <repo-id> <title> --preset <name>` or apply one to an existing task\n" +
-			"with `suki preset apply`. Export and import share presets as JSON; they hold no credentials.",
+			"`narby task new <repo-id> <title> --preset <name>` or apply one to an existing task\n" +
+			"with `narby preset apply`. Export and import share presets as JSON; they hold no credentials.",
 		Args: cobra.NoArgs,
 	}
 	var add store.Preset
@@ -34,7 +34,7 @@ func presetCommand(version string) *cobra.Command {
 				cmd.Flags().StringVar(&add.Provider, "provider", "", "The agent: codex, claude or ollama (required)")
 				cmd.Flags().StringVar(&add.Model, "model", "", "Model; the provider's default if unset")
 				cmd.Flags().StringVar(&add.Effort, "effort", "", "Reasoning effort; the model's default if unset")
-				cmd.Flags().StringVar(&add.Personality, "personality", "", "A personality profile (see suki personality list); none if unset")
+				cmd.Flags().StringVar(&add.Personality, "personality", "", "A personality profile (see narby personality list); none if unset")
 				cmd.Flags().StringVar(&add.Description, "description", "", "A short note on what the preset is for")
 				cmd.MarkFlagRequired("provider")
 			},
@@ -52,7 +52,7 @@ func presetCommand(version string) *cobra.Command {
 			print: func(w io.Writer, r any) error {
 				presets := *r.(*[]store.Preset)
 				if len(presets) == 0 {
-					_, err := fmt.Fprintln(w, "No presets. Save one with `suki preset add <name> --provider <provider>`.")
+					_, err := fmt.Fprintln(w, "No presets. Save one with `narby preset add <name> --provider <provider>`.")
 					return err
 				}
 				t := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)

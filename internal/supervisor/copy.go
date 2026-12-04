@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/workspace"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/workspace"
 )
 
 // CopyPreview is what the repository copies into each new worktree now:
@@ -70,10 +70,10 @@ func (s *supervisor) runCopy(p copyRunParams) (any, error) {
 	defer s.track()()
 	result, err := copyFiles(p.Force)
 	if err != nil {
-		return nil, copyFailed(result, err, fmt.Sprintf("fix it and run `suki copy %d` again", task.ID))
+		return nil, copyFailed(result, err, fmt.Sprintf("fix it and run `narby copy %d` again", task.ID))
 	}
 	if result == nil {
-		return nil, ipc.Errorf("conflict", "repo %d copies no files; list them under \"copy\" in .suki/config.json", task.ProjectID)
+		return nil, ipc.Errorf("conflict", "repo %d copies no files; list them under \"copy\" in .narby/config.json", task.ProjectID)
 	}
 	return result, nil
 }

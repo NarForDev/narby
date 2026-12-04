@@ -10,10 +10,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/NarForDev/suki/internal/proc"
+	"github.com/NarForDev/narby/internal/proc"
 )
 
-// MinVersion is the oldest codex-cli Suki was checked against. The app-server
+// MinVersion is the oldest codex-cli Narby was checked against. The app-server
 // protocol is experimental; see testdata/schema.
 const MinVersion = "0.159.0"
 
@@ -56,10 +56,10 @@ type initializeResponse struct {
 // Options configure an app-server. Notify and Request are called from the
 // connection's reader and must not block; see NewConn.
 type Options struct {
-	Command     []string // DefaultCommand if empty
-	SukiVersion string
-	Notify      func(Notification)
-	Request     func(Request) bool
+	Command      []string // DefaultCommand if empty
+	NarbyVersion string
+	Notify       func(Notification)
+	Request      func(Request) bool
 }
 
 // Start runs the app-server, completes the initialize handshake within ctx,
@@ -96,7 +96,7 @@ func Start(ctx context.Context, opts Options) (*Server, error) {
 	s.Conn = NewConn(stdout, stdin, opts.Notify, opts.Request)
 
 	var info initializeResponse
-	err = s.Call(ctx, "initialize", initializeParams{ClientInfo: clientInfo{Name: "suki", Title: "Suki", Version: opts.SukiVersion}}, &info)
+	err = s.Call(ctx, "initialize", initializeParams{ClientInfo: clientInfo{Name: "narby", Title: "Narby", Version: opts.NarbyVersion}}, &info)
 	if err == nil {
 		s.Version, s.CodexHome = agentVersion(info.UserAgent), info.CodexHome
 		err = checkVersion(s.Version, info.UserAgent)
@@ -125,7 +125,7 @@ func (s *Server) Close() {
 }
 
 // agentVersion extracts the codex version from a user agent such as
-// "suki/0.159.2 (Windows 10.0.26200; x86_64) ...".
+// "narby/0.159.2 (Windows 10.0.26200; x86_64) ...".
 func agentVersion(userAgent string) string {
 	_, rest, _ := strings.Cut(userAgent, "/")
 	version, _, _ := strings.Cut(rest, " ")

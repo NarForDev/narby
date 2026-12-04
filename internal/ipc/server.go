@@ -153,7 +153,7 @@ func checkHello(req Request) *Error {
 	}
 	var h hello
 	if err := json.Unmarshal(req.Params, &h); err != nil || h.Proto != ProtocolVersion {
-		return Errorf("protocol_mismatch", "client protocol %d, supervisor protocol %d; stop the old supervisor with `suki supervisor stop --force`", h.Proto, ProtocolVersion)
+		return Errorf("protocol_mismatch", "client protocol %d, supervisor protocol %d; stop the old supervisor with `narby supervisor stop --force`", h.Proto, ProtocolVersion)
 	}
 	return nil
 }

@@ -3,7 +3,7 @@ package supervisor
 import (
 	"testing"
 
-	"github.com/NarForDev/suki/internal/codex/codextest"
+	"github.com/NarForDev/narby/internal/codex/codextest"
 )
 
 func TestArchiveAndRestoreOverIPC(t *testing.T) {

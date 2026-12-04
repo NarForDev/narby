@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NarForDev/suki/internal/proc"
+	"github.com/NarForDev/narby/internal/proc"
 )
 
 // MaxOutput is how much of a check's output is kept: the end, where test
@@ -59,11 +59,11 @@ func Run(ctx context.Context, dir string, argv []string, timeout time.Duration) 
 	case <-timer.C:
 		tree.Kill()
 		<-done
-		state, reason = "timed_out", "\n[suki: killed after "+timeout.String()+"]\n"
+		state, reason = "timed_out", "\n[narby: killed after "+timeout.String()+"]\n"
 	case <-ctx.Done():
 		tree.Kill()
 		<-done
-		state, reason = "error", "\n[suki: cancelled]\n"
+		state, reason = "error", "\n[narby: cancelled]\n"
 	}
 	r := Result{State: state, Duration: time.Since(start)}
 	if state == "" {
@@ -75,7 +75,7 @@ func Run(ctx context.Context, dir string, argv []string, timeout time.Duration) 
 			code := exit.ExitCode()
 			r.State, r.ExitCode = "failed", &code
 		default:
-			r.State, reason = "error", "\n[suki: "+err.Error()+"]\n"
+			r.State, reason = "error", "\n[narby: "+err.Error()+"]\n"
 		}
 	}
 	out.Write([]byte(reason))

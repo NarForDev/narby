@@ -139,7 +139,7 @@ func addWorktree(ctx context.Context, repo string, args ...string) error {
 		return err
 	}
 	if hooks != "" {
-		empty, err := os.MkdirTemp("", "suki-no-hooks-")
+		empty, err := os.MkdirTemp("", "narby-no-hooks-")
 		if err != nil {
 			return err
 		}

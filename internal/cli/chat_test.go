@@ -12,10 +12,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/codex/codextest"
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/codex/codextest"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 // activeTask serves a supervisor with the fake Codex (and gh, a fakeGH, if
@@ -34,7 +34,7 @@ func activeTask(t *testing.T, gh ...string) {
 	}
 	for _, args := range [][]string{{"repo", "add", repo}, {"task", "new", "1", "Fix login"}, {"task", "start", "1"}} {
 		if _, _, err := execute(args...); err != nil {
-			t.Fatalf("suki %v: %v", args, err)
+			t.Fatalf("narby %v: %v", args, err)
 		}
 	}
 }
@@ -89,7 +89,7 @@ func TestChatJSONWritesLiveStepsOnlyWithPartial(t *testing.T) {
 	}
 }
 
-// chatInBackground runs `suki chat` and waits until an approval is pending.
+// chatInBackground runs `narby chat` and waits until an approval is pending.
 func chatInBackground(t *testing.T, message string) <-chan string {
 	t.Helper()
 	done := make(chan string, 1)
@@ -122,7 +122,7 @@ func TestApproveAndDenyFromOtherCommands(t *testing.T) {
 		t.Fatalf("approve: %v %q", err, out)
 	}
 	out := <-done
-	for _, want := range []string{"? The agent asks to run: go test ./...", "because: run the tests", "Answer with `suki approve 1` or `suki deny 1`.", "approval 1 accepted", "exit 0 in 12ms", "│ ok", "Tests pass.", "✓ turn completed"} {
+	for _, want := range []string{"? The agent asks to run: go test ./...", "because: run the tests", "Answer with `narby approve 1` or `narby deny 1`.", "approval 1 accepted", "exit 0 in 12ms", "│ ok", "Tests pass.", "✓ turn completed"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("chat output lacks %q:\n%s", want, out)
 		}

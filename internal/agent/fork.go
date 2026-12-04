@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 // maxReplay bounds the earlier conversation a replayed fork sends; the
@@ -61,7 +61,7 @@ func (m *Manager) ForkTo(taskID, from, at int64, provider string) (store.Session
 	to, other := parent.agent, provider != "" && provider != parent.agent.Name()
 	if other {
 		if to = m.provider(provider); to == nil {
-			return store.Session{}, fmt.Errorf("this suki cannot run provider %q", provider)
+			return store.Session{}, fmt.Errorf("this narby cannot run provider %q", provider)
 		}
 		settings = Settings{}
 	}

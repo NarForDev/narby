@@ -12,7 +12,7 @@ both stay `planned` in the catalog until their full acceptance checks pass.
 | Transport | Unix-domain socket (Go stdlib; Windows 10 1803+), newline-delimited JSON |
 | Storage | SQLite via `modernc.org/sqlite` (no CGO), WAL, `PRAGMA user_version` migrations |
 | Process control | Windows Job Object with `KILL_ON_JOB_CLOSE`; process groups on Unix |
-| State directory | `SUKI_STATE_DIR`, else `%LOCALAPPDATA%\suki` or `$XDG_STATE_HOME/suki` |
+| State directory | `NARBY_STATE_DIR`, else `%LOCALAPPDATA%\narby` or `$XDG_STATE_HOME/narby` |
 
 ## Failure model
 
@@ -24,13 +24,13 @@ required for correctness.
 | Failure | Handling |
 | --- | --- |
 | Supervisor crashes | OS releases the instance lock; Job Objects kill owned trees; next client starts a new supervisor, which records the crash |
-| Supervisor hangs | Client calls time out; `suki supervisor stop --force` kills the lock holder's PID |
+| Supervisor hangs | Client calls time out; `narby supervisor stop --force` kills the lock holder's PID |
 | Two supervisors start | The instance lock admits one; the other exits with `ErrAlreadyRunning` |
 | Stale socket file | Removed only by the lock holder |
 | Handler panics | Recovered per request and returned as an `internal` error |
 | Oversized or invalid frame | That connection closes; others continue (1 MiB limit) |
 | Protocol mismatch | Handshake rejects with an explanation; no launch attempt |
-| Newer database schema | Refuses to open; pending migrations back up to `suki.db.bak` first |
+| Newer database schema | Refuses to open; pending migrations back up to `narby.db.bak` first |
 
 ## Packages
 
@@ -48,8 +48,8 @@ starts, behind the approval boundary Phase 3 introduced.
 
 ## Flows
 
-1. `suki status`: dial the socket; if unreachable, launch a detached
-   `suki supervisor run` (output to `supervisor.log`) and retry for 5 seconds;
+1. `narby status`: dial the socket; if unreachable, launch a detached
+   `narby supervisor run` (output to `supervisor.log`) and retry for 5 seconds;
    handshake; call `status`.
 2. Supervisor start: lock, write PID, remove stale socket, open and migrate the
    database, mark unfinished runs crashed, record this run, listen.
@@ -62,7 +62,7 @@ starts, behind the approval boundary Phase 3 introduced.
   is not claimed. Windows is the tested platform.
 - A descendant created between process creation and Job Object assignment would
   escape the job; the window is microseconds before the child runs.
-- The socket's access control comes from its directory. Suki refuses a state
+- The socket's access control comes from its directory. Narby refuses a state
   directory that anyone but the user (and SYSTEM and Administrators on
   Windows) owns or can write to, makes one it creates private, and clients
   check it before connecting. Read-only grants are allowed.

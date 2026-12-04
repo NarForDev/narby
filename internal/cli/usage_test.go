@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/codex/codextest"
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/narby/internal/codex/codextest"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/supervisor"
 )
 
 func TestCodexLoginWithAPIKeyHandsTheKeyToCodex(t *testing.T) {
@@ -29,7 +29,7 @@ func TestCodexLoginWithAPIKeyHandsTheKeyToCodex(t *testing.T) {
 	if strings.Contains(out, key) || strings.Contains(out, "Usage limit") {
 		t.Fatalf("output: %q", out)
 	}
-	// Codex, not Suki, holds the key.
+	// Codex, not Narby, holds the key.
 	if data, _ := os.ReadFile(state); string(data) != "apikey:"+key {
 		t.Fatalf("codex state %q", data)
 	}

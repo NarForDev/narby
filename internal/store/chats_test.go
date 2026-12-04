@@ -21,7 +21,7 @@ func chatsMigration(t *testing.T) int {
 }
 
 func TestChatsMigrationKeepsTheSessionAsTheFirstChat(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "suki.db")
+	path := filepath.Join(t.TempDir(), "narby.db")
 	all := migrations
 	defer func() { migrations = all }()
 	migrations = all[:chatsMigration(t)]
@@ -76,7 +76,7 @@ func TestChatsMigrationKeepsTheSessionAsTheFirstChat(t *testing.T) {
 }
 
 func TestForeignKeysAreEnforcedAfterMigrating(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	var fk int
 	must(t, s.db.QueryRow(`PRAGMA foreign_keys`).Scan(&fk))
 	if fk != 1 {
@@ -93,7 +93,7 @@ func (session *Session) scanLegacy(s *Store, taskID int64) error {
 }
 
 func TestChatsAddSelectAndList(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	p, taskID := newTask(t, s)
 	first, err := s.Session(taskID, "codex", now)
 	must(t, err)
@@ -154,7 +154,7 @@ func TestChatsAddSelectAndList(t *testing.T) {
 }
 
 func TestEventsThroughAndLastEvent(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	_, taskID := newTask(t, s)
 	session, err := s.Session(taskID, "codex", now)
 	must(t, err)

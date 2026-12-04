@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/supervisor"
 )
 
 func TestCheckCommands(t *testing.T) {
@@ -78,7 +78,7 @@ func TestPrintRunShowsTheEndOfFailedOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := b.String()
-	if !strings.HasPrefix(got, "✗ test failed (exit 2) in 1.5s\n  │ … 10 earlier lines; see `suki check results 4 --json`\n") ||
+	if !strings.HasPrefix(got, "✗ test failed (exit 2) in 1.5s\n  │ … 10 earlier lines; see `narby check results 4 --json`\n") ||
 		strings.Count(got, "  │ line") != 20 || strings.Contains(got, "\x1b") {
 		t.Fatalf("got:\n%s", got)
 	}

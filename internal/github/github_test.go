@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/github/ghtest"
+	"github.com/NarForDev/narby/internal/github/ghtest"
 )
 
 func TestMain(m *testing.M) {
@@ -62,7 +62,7 @@ func TestFindIsNotAuthentication(t *testing.T) {
 		t.Fatalf("an installed gh without an account reported %+v", auth)
 	}
 
-	if _, err := (Client{Path: "suki-no-such-gh"}).AuthStatus(ctx, ""); !errors.Is(err, ErrNotInstalled) {
+	if _, err := (Client{Path: "narby-no-such-gh"}).AuthStatus(ctx, ""); !errors.Is(err, ErrNotInstalled) {
 		t.Fatalf("missing gh: %v", err)
 	}
 }

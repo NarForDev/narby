@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 const fakeToken = "ghp_FAKE0123456789abcdefghijklmnopqrst"
@@ -51,10 +51,10 @@ func TestMarkdownRendersAConversation(t *testing.T) {
 		events = append(events, store.Event{Type: e.typ, At: at, Data: []byte(e.data)})
 	}
 	var b strings.Builder
-	if err := Markdown(&b, ExportHeader{TaskID: 3, Title: "Fix login", Project: "suki", Provider: "codex", Exported: at}, events); err != nil {
+	if err := Markdown(&b, ExportHeader{TaskID: 3, Title: "Fix login", Project: "narby", Provider: "codex", Exported: at}, events); err != nil {
 		t.Fatal(err)
 	}
-	want := "# Task 3: Fix login\n\nRepo: suki · Provider: codex · Exported 2026-10-09 13:04:00\n" +
+	want := "# Task 3: Fix login\n\nRepo: narby · Provider: codex · Exported 2026-10-09 13:04:00\n" +
 		"\n## › 2026-10-09 13:04:00\n\nfix the login\n" +
 		"\n> Planning\n> the change\n" +
 		"\n```sh\n$ go test\n```\nexit 1\n" +

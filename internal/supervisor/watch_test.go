@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NarForDev/suki/internal/github"
-	"github.com/NarForDev/suki/internal/github/ghtest"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/github"
+	"github.com/NarForDev/narby/internal/github/ghtest"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 func TestNextPollBacksOffAndWaitsForTheRateLimit(t *testing.T) {

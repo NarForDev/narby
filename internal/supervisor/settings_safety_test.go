@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/agent"
-	"github.com/NarForDev/suki/internal/codex/codextest"
+	"github.com/NarForDev/narby/internal/agent"
+	"github.com/NarForDev/narby/internal/codex/codextest"
 )
 
 // TestCheckSettingsRefusesUnsafeNames: values reach command lines (cmd.exe

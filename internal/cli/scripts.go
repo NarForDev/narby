@@ -11,8 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 // shortDigest is how much of a scripts digest is shown and quoted to trust.
@@ -28,16 +28,16 @@ func scriptsCommand(version string) *cobra.Command {
 		},
 		print: printScripts,
 	}.build(version)
-	list.Long = "Project scripts are named commands in .suki/config.json:\n\n" +
+	list.Long = "Project scripts are named commands in .narby/config.json:\n\n" +
 		"  {\"version\": 1, \"scripts\": {\n" +
 		"    \"setup\":   {\"command\": [\"npm\", \"ci\"], \"timeout\": \"5m\"},\n" +
 		"    \"cleanup\": {\"command\": [\"docker\", \"compose\", \"down\"]},\n" +
 		"    \"seed\":    {\"command\": [\"npm\", \"run\", \"seed\"], \"dir\": \"server\"}\n" +
 		"  }}\n\n" +
-		"setup runs after `suki task start` creates a worktree and cleanup before\n" +
-		"`suki workspace remove` removes it; run any script with `suki run <task-id> <name>`.\n" +
+		"setup runs after `narby task start` creates a worktree and cleanup before\n" +
+		"`narby workspace remove` removes it; run any script with `narby run <task-id> <name>`.\n" +
 		"Scripts run in the task's worktree without a shell, with your privileges, and\n" +
-		"with the configured env plus SUKI_TASK, SUKI_REPO, SUKI_REPO_ROOT and SUKI_WORKTREE.\n" +
+		"with the configured env plus NARBY_TASK, NARBY_REPO, NARBY_REPO_ROOT and NARBY_WORKTREE.\n" +
 		"They arrive with the repository, so none run until you trust them; any change\n" +
 		"to the scripts or the shared env needs trusting again."
 	list.AddCommand(command{
@@ -58,7 +58,7 @@ func scriptsCommand(version string) *cobra.Command {
 func printScripts(w io.Writer, r any) error {
 	s := r.(*supervisor.RepoScripts)
 	if len(s.Scripts) == 0 && len(s.Copy) == 0 {
-		_, err := fmt.Fprintln(w, "No scripts. See `suki scripts --help` to add some to .suki/config.json.")
+		_, err := fmt.Fprintln(w, "No scripts. See `narby scripts --help` to add some to .narby/config.json.")
 		return err
 	}
 	if len(s.Scripts) == 0 {
@@ -78,7 +78,7 @@ func printScripts(w io.Writer, r any) error {
 		}
 	}
 	if len(s.Copy) > 0 {
-		fmt.Fprintf(w, "\nFiles copied into each new worktree (`suki copy preview %d` shows them):\n", s.Repo)
+		fmt.Fprintf(w, "\nFiles copied into each new worktree (`narby copy preview %d` shows them):\n", s.Repo)
 		for _, p := range s.Copy {
 			fmt.Fprintf(w, "  %s\n", transcript.Clean(p))
 		}
@@ -99,7 +99,7 @@ func printScripts(w io.Writer, r any) error {
 		_, err := fmt.Fprintf(w, "\nTrusted (%s).\n", short)
 		return err
 	}
-	_, err := fmt.Fprintf(w, "\nNot trusted: none of these run or copy until you trust them. After reviewing, run\n  suki scripts trust %d %s\n", s.Repo, short)
+	_, err := fmt.Fprintf(w, "\nNot trusted: none of these run or copy until you trust them. After reviewing, run\n  narby scripts trust %d %s\n", s.Repo, short)
 	return err
 }
 
@@ -108,8 +108,8 @@ func runCommand(version string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "run <task-id> <script>",
 		Short: "Run a project script in a task's worktree",
-		Long: "Run a script from the repository's .suki/config.json in the task's worktree\n" +
-			"(see `suki scripts --help`). Fails if the script does not pass. No agent turn\n" +
+		Long: "Run a script from the repository's .narby/config.json in the task's worktree\n" +
+			"(see `narby scripts --help`). Fails if the script does not pass. No agent turn\n" +
 			"starts while it runs.",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {

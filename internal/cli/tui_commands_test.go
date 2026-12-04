@@ -12,7 +12,7 @@ func TestTUICommandsListsRunnableCommands(t *testing.T) {
 			t.Errorf("%q missing or without a description: %v", want, byPath)
 		}
 	}
-	for _, unwanted := range []string{"help", "completion", "task", "suki task list"} {
+	for _, unwanted := range []string{"help", "completion", "task", "narby task list"} {
 		if _, ok := byPath[unwanted]; ok {
 			t.Errorf("%q listed", unwanted)
 		}

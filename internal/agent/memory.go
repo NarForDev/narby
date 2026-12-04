@@ -1,12 +1,12 @@
 package agent
 
-import "github.com/NarForDev/suki/internal/ollama"
+import "github.com/NarForDev/narby/internal/ollama"
 
 // Memory keeps notes for the agents of a task's repository: decisions,
 // conventions and findings that later turns, in any task or provider,
 // should know. A turn with one offers the agent remember and recall tools
-// where Suki controls the agent's tools (Ollama, and Claude Code through
-// Suki's MCP server).
+// where Narby controls the agent's tools (Ollama, and Claude Code through
+// Narby's MCP server).
 type Memory interface {
 	// Remember keeps text and says what was kept.
 	Remember(text string) (string, error)

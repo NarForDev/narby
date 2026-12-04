@@ -40,4 +40,4 @@ jobs:
           total=$(go tool cover -func=coverage.out | awk '/^total:/ {sub("%", "", $3); print $3}')
           echo "Total coverage: ${total}%"
           awk -v t="$total" 'BEGIN { exit !(t >= 70) }' || { echo "Coverage ${total}% is below the 70% floor"; exit 1; }
-      - run: go build ./cmd/suki
+      - run: go build ./cmd/narby

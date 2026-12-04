@@ -8,9 +8,9 @@ The machine-readable source is `internal/roadmap/features.json`; this table is g
 | --- | --- | --- | --- | --- |
 | 1 | Parallel agents | Native | implemented | Run concurrent sessions in separate workspaces; a lead task's approved plan can delegate parts to agents of any provider and model, at most three running at once, with the TUI attention queue. |
 | 2 | Own Claude/Codex accounts | Conditional | planned | Supported provider sign-in flows; account eligibility and third-party permissions must be resolved. |
-| 3 | Local Ollama | Native | implemented | Detect the local server, discover models, and run Suki’s tool loop against it. |
+| 3 | Local Ollama | Native | implemented | Detect the local server, discover models, and run Narby’s tool loop against it. |
 | 4 | Own API keys | Conditional | planned | Local credential profiles for supported provider paths; secure storage and explicit authentication selection. |
-| 5 | Model picker | Conditional | implemented | Choose from the models a provider lists (suki models, the TUI’s /model list) and validate the choice; pass names through where a provider cannot list them. |
+| 5 | Model picker | Conditional | implemented | Choose from the models a provider lists (narby models, the TUI’s /model list) and validate the choice; pass names through where a provider cannot list them. |
 | 6 | Model/effort presets | Native + conditional | implemented | Named presets storing provider, model, supported effort and personality profile. Permissions and context preferences are not part of presets yet. |
 | 7 | Import/export presets | Native | implemented | Versioned JSON files. Exclude credentials; reject unsupported fields or versions clearly. |
 | 8 | Repository import | Native | planned | Register an existing repository; optionally clone through an explicit command. |
@@ -66,7 +66,7 @@ The machine-readable source is `internal/roadmap/features.json`; this table is g
 | 58 | PR comments/review threads | Conditional | implemented | Read and respond through the user’s authorized GitHub connection. |
 | 59 | CI/deployment status | Conditional | implemented | CI status from the user’s GitHub connection (pull request checks, else workflow runs); display “unknown” with the reason when unavailable. Deployment status is not read yet. |
 | 60 | Fix checks/respond to reviews | Native + integration | implemented | Import failing checks (with log tails) and unresolved review feedback into one corrective turn. Rerunning checks and replying stay explicit user commands; replies are not drafted. |
-| 61 | Merge-blocking todos | Native + integration | implemented | Block Suki’s merge action locally. Enforcing the block outside Suki requires a GitHub-side check or rule. |
+| 61 | Merge-blocking todos | Native + integration | implemented | Block Narby’s merge action locally. Enforcing the block outside Narby requires a GitHub-side check or rule. |
 | 62 | Merge/automerge | Conditional | implemented | Request supported GitHub merge actions; respect repository permissions and protections. |
 | 63 | Stacked PRs | Native + integration | implemented | Track branch dependencies, PR relationships, base changes, and deliberate restacking. |
 | 64 | Task dashboard/status | Native | planned | TUI dashboard plus list/status commands with JSON output. |
@@ -79,7 +79,7 @@ The machine-readable source is `internal/roadmap/features.json`; this table is g
 | 71 | Scheduled routines | Native with background execution | planned | Persist schedules and execute through a local supervisor or OS scheduler. |
 | 72 | GitHub-triggered local polling | Native + integration | implemented | Poll with the user’s credentials; deduplicate events and handle rate limits. |
 | 73 | CLI/JSON automation | Native | implemented | Stable commands, JSON results, NDJSON events, documented exit codes. |
-| 74 | Local MCP control interface | Native | planned | Expose selected Suki operations through a local MCP server, subject to permissions. |
+| 74 | Local MCP control interface | Native | planned | Expose selected Narby operations through a local MCP server, subject to permissions. |
 
 ## Delivery sequence
 

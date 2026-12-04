@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NarForDev/suki/internal/codex/codextest"
-	"github.com/NarForDev/suki/internal/github/ghtest"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/codex/codextest"
+	"github.com/NarForDev/narby/internal/github/ghtest"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 // serveConfig runs a supervisor in dir with cfg (Dir and Version are set).
@@ -50,7 +50,7 @@ func pushPullRequest(t *testing.T, repo, bare, number string) string {
 
 func TestGitHubStatusSeparatesInstallationFromSignIn(t *testing.T) {
 	dir := stateDir(t)
-	serveConfig(t, dir, Config{GH: "suki-no-such-gh"})
+	serveConfig(t, dir, Config{GH: "narby-no-such-gh"})
 	var st GitHubStatus
 	must(t, call(t, dir, "github.status", githubStatusParams{}, &st))
 	if st.Installed || st.Auth != nil || !strings.Contains(st.Detail, "not installed") {
@@ -229,7 +229,7 @@ func TestTaskFromIssueOrBranch(t *testing.T) {
 
 func TestTaskFromGitHubNeedsGhAndASignIn(t *testing.T) {
 	dir := stateDir(t)
-	serveConfig(t, dir, Config{GH: "suki-no-such-gh"})
+	serveConfig(t, dir, Config{GH: "narby-no-such-gh"})
 	repo, _ := newGitHubRepo(t)
 	project := addProject(t, dir, repo)
 	err := call(t, dir, "task.create", taskCreateParams{Project: project, taskSourceParams: taskSourceParams{FromPR: 1}}, nil)
@@ -254,7 +254,7 @@ func TestTaskFromGitHubNeedsGhAndASignIn(t *testing.T) {
 
 func TestCIStatusIsUnknownWithAReasonUnlessChecksAreFound(t *testing.T) {
 	dir := stateDir(t)
-	serveConfig(t, dir, Config{GH: "suki-no-such-gh"})
+	serveConfig(t, dir, Config{GH: "narby-no-such-gh"})
 	repo, _ := newGitHubRepo(t)
 	task := startedTask(t, dir, repo)
 	var ci CIStatus

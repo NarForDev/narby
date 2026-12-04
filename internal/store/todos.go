@@ -7,7 +7,7 @@ import (
 )
 
 // Todo is an item to finish before a task's pull request is merged. An open
-// blocking todo makes Suki's own merge refuse; it does not stop a merge made
+// blocking todo makes Narby's own merge refuse; it does not stop a merge made
 // on GitHub or with gh directly.
 type Todo struct {
 	ID        int64      `json:"id"`

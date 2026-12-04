@@ -4,11 +4,11 @@ import (
 	"encoding/json"
 	"os"
 
-	"github.com/NarForDev/suki/internal/proc"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/proc"
+	"github.com/NarForDev/narby/internal/store"
 )
 
-// Diagnostics is the "diagnostics" response: what `suki doctor` reports
+// Diagnostics is the "diagnostics" response: what `narby doctor` reports
 // about a running supervisor.
 type Diagnostics struct {
 	Supervisor    Status              `json:"supervisor"`

@@ -11,13 +11,13 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/NarForDev/suki/internal/agent"
-	"github.com/NarForDev/suki/internal/codex"
-	"github.com/NarForDev/suki/internal/config"
-	"github.com/NarForDev/suki/internal/git"
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/workspace"
+	"github.com/NarForDev/narby/internal/agent"
+	"github.com/NarForDev/narby/internal/codex"
+	"github.com/NarForDev/narby/internal/config"
+	"github.com/NarForDev/narby/internal/git"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/workspace"
 )
 
 // ProjectView is a registered repository; Missing is checked when read.
@@ -168,7 +168,7 @@ func translate(err error) error {
 	case errors.Is(err, workspace.ErrIgnored):
 		return ipc.Errorf("ignored_files", "%v; commit them, delete them, or use --discard-ignored", err)
 	case errors.Is(err, git.ErrHooksChanged):
-		return ipc.Errorf("hooks_changed", "%v; Suki does not run hooks an agent could have written. Review the changes, then make them match the checkout, or run git in the worktree yourself", err)
+		return ipc.Errorf("hooks_changed", "%v; Narby does not run hooks an agent could have written. Review the changes, then make them match the checkout, or run git in the worktree yourself", err)
 	case errors.Is(err, store.ErrConflict), errors.Is(err, workspace.ErrConflict):
 		// The code already says "conflict"; do not repeat it in the message.
 		return ipc.Errorf("conflict", "%s", strings.TrimPrefix(err.Error(), workspace.ErrConflict.Error()+": "))
@@ -235,7 +235,7 @@ func (s *supervisor) addProject(p projectAddParams) (any, error) {
 		return nil, err
 	}
 	if workspace.Within(root, s.ws.Root()) {
-		return nil, badRequest("%s is a Suki task worktree, not a repository", root)
+		return nil, badRequest("%s is a Narby task worktree, not a repository", root)
 	}
 	projects, err := s.store.Projects()
 	if err != nil {
@@ -302,7 +302,7 @@ func (s *supervisor) createTask(p taskCreateParams) (any, error) {
 			return nil, badRequest("preset %s is for %s, not %s", preset.Name, preset.Provider, p.Provider)
 		}
 		if p.Settings != (agent.Settings{}) {
-			return nil, badRequest("--preset sets the model, effort and personality; give them without it, or change them later with `suki task set`")
+			return nil, badRequest("--preset sets the model, effort and personality; give them without it, or change them later with `narby task set`")
 		}
 		p.Provider, p.Settings = preset.Provider, preset.Settings
 	}
@@ -547,9 +547,9 @@ func (s *supervisor) startTask(p taskStartParams) (any, error) {
 	}
 	copied, err := copyFiles(false) // before setup, which may read them
 	if err != nil {
-		next := fmt.Sprintf("the worktree is ready; fix it and run `suki copy %d`", task.ID)
+		next := fmt.Sprintf("the worktree is ready; fix it and run `narby copy %d`", task.ID)
 		if _, _, ok, _ := s.script(task, config.Setup); ok {
-			next = fmt.Sprintf("the worktree is ready, but setup did not run; fix it, then run `suki copy %d` and `suki run %d setup`", task.ID, task.ID)
+			next = fmt.Sprintf("the worktree is ready, but setup did not run; fix it, then run `narby copy %d` and `narby run %d setup`", task.ID, task.ID)
 		}
 		return nil, copyFailed(copied, err, next)
 	}

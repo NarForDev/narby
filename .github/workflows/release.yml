@@ -35,10 +35,10 @@ jobs:
       - name: Check the version is stamped in
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: test "$(dist/suki_${VERSION}_linux_amd64 version)" = "suki $VERSION"
+        run: test "$(dist/narby_${VERSION}_linux_amd64 version)" = "narby $VERSION"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: suki-${{ steps.version.outputs.version }}
+          name: narby-${{ steps.version.outputs.version }}
           path: dist/
           if-no-files-found: error
           retention-days: 14

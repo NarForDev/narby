@@ -7,9 +7,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 func githubCommands(version string) []*cobra.Command {
@@ -69,7 +69,7 @@ func printCI(w io.Writer, ci *supervisor.CIStatus) error {
 }
 
 func githubCommand(version string) *cobra.Command {
-	gh := &cobra.Command{Use: "github", Short: "Inspect Suki's use of your GitHub CLI (gh) sign-in", Args: cobra.NoArgs}
+	gh := &cobra.Command{Use: "github", Short: "Inspect Narby's use of your GitHub CLI (gh) sign-in", Args: cobra.NoArgs}
 	var repo int64
 	gh.AddCommand(command{
 		use: "status", short: "Show whether gh is installed and, separately, signed in", args: cobra.NoArgs,

@@ -6,7 +6,7 @@ import (
 )
 
 func TestUsageKeepsSignInsApartAndNeverSumsCost(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	_, taskID := newTask(t, s)
 	session, err := s.Session(taskID, "claude", now)
 	must(t, err)

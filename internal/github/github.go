@@ -1,4 +1,4 @@
-// Package github runs the GitHub CLI (gh) with the user's own sign-in. Suki
+// Package github runs the GitHub CLI (gh) with the user's own sign-in. Narby
 // stores no GitHub credentials and never reads gh's: gh authenticates each
 // request itself. Commands run without a shell or prompts, against an
 // explicit repository, with bounded time and output, and their JSON output is
@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NarForDev/suki/internal/proc"
+	"github.com/NarForDev/narby/internal/proc"
 )
 
 const (
@@ -132,7 +132,7 @@ type Auth struct {
 
 // AuthStatus asks gh whether its active account for host is signed in. Only
 // the state and login are read: gh's JSON never includes the token without
-// --show-token, which Suki never passes.
+// --show-token, which Narby never passes.
 func (c Client) AuthStatus(ctx context.Context, host string) (Auth, error) {
 	if host == "" {
 		host = "github.com"

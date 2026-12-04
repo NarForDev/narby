@@ -8,28 +8,34 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"runtime/debug"
+	"strings"
 	"syscall"
 
-	"github.com/NarForDev/suki/internal/cli"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/cli"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 var version = "dev"
 
 func main() {
+	// `go install …@v0.1.0` stamps no -X version; the module version is the same release.
+	if info, ok := debug.ReadBuildInfo(); ok && version == "dev" && strings.HasPrefix(info.Main.Version, "v") {
+		version = strings.TrimPrefix(info.Main.Version, "v")
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	if err := cli.NewCommand(version).ExecuteContext(ctx); err != nil {
 		if !closedOutput(err) {
 			// Errors can carry git's or an agent's text, escape sequences included.
-			fmt.Fprintln(os.Stderr, "suki:", transcript.Clean(err.Error()))
+			fmt.Fprintln(os.Stderr, "narby:", transcript.Clean(err.Error()))
 		}
 		os.Exit(cli.ExitCode(err))
 	}
 }
 
 // closedOutput reports whether err is a write to standard output or error
-// after the reader closed it, as `suki status | head -1` does. There is
+// after the reader closed it, as `narby status | head -1` does. There is
 // nobody left to tell.
 func closedOutput(err error) bool {
 	var pathErr *fs.PathError

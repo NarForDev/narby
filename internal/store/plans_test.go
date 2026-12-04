@@ -8,7 +8,7 @@ import (
 )
 
 func TestPlanLifecycle(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	_, taskID := newTask(t, s)
 	session, err := s.Session(taskID, "codex", now)
 	must(t, err)
@@ -83,7 +83,7 @@ func TestPlanLifecycle(t *testing.T) {
 }
 
 func TestPersonalities(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	if _, err := s.AddPersonality("terse", "Be brief.", now); err != nil {
 		t.Fatal(err)
 	}

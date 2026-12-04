@@ -7,8 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 func configCommand(version string) *cobra.Command {
@@ -21,11 +21,11 @@ func configCommand(version string) *cobra.Command {
 		},
 		print: printConfig,
 	}.build(version)
-	cmd.Long = "Suki reads .suki/config.json from the repository's checkout (never from a task's\n" +
+	cmd.Long = "Narby reads .narby/config.json from the repository's checkout (never from a task's\n" +
 		"worktree, where an agent could change it). Commit it to share it. Machine-specific\n" +
-		"and secret values go in the local file in Suki's state directory, which overrides\n" +
+		"and secret values go in the local file in Narby's state directory, which overrides\n" +
 		"the shared one. Local values are never shown. Scripts and copied files need\n" +
-		"`suki scripts trust` before they run or are copied.\n\n" +
+		"`narby scripts trust` before they run or are copied.\n\n" +
 		"  {\"version\": 1,\n" +
 		"   \"env\": {\"NODE_ENV\": \"development\"},\n" +
 		"   \"scripts\": {\"setup\": {\"command\": [\"npm\", \"ci\"], \"timeout\": \"5m\"},\n" +

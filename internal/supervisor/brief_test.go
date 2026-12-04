@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NarForDev/suki/internal/codex/codextest"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/codex/codextest"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 func TestFormatBrief(t *testing.T) {

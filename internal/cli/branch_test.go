@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/github/ghtest"
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/narby/internal/github/ghtest"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/supervisor"
 )
 
 func gitCmd(t *testing.T, dir string, args ...string) {
@@ -64,7 +64,7 @@ func TestCommitPushAndUpdateCommands(t *testing.T) {
 		t.Fatalf("dry run: %v %q", err, out)
 	}
 	out, _, err = execute("push", "1")
-	if err != nil || !strings.Contains(out, "Pushed suki/1-fix-login to origin") {
+	if err != nil || !strings.Contains(out, "Pushed narby/1-fix-login to origin") {
 		t.Fatalf("push: %v %q", err, out)
 	}
 

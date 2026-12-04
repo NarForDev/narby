@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/agent"
-	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/narby/internal/agent"
+	"github.com/NarForDev/narby/internal/supervisor"
 )
 
 // TestPrintModelsSanitizesProviderText: model text comes from the provider

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NarForDev/suki/internal/codex"
-	"github.com/NarForDev/suki/internal/ipc"
+	"github.com/NarForDev/narby/internal/codex"
+	"github.com/NarForDev/narby/internal/ipc"
 )
 
 const (
@@ -20,7 +20,7 @@ const (
 	LoginTimeout = 10 * time.Minute
 )
 
-// CodexStatus is what Codex reports about its sign-in. Suki never sees the
+// CodexStatus is what Codex reports about its sign-in. Narby never sees the
 // credentials themselves.
 type CodexStatus struct {
 	Version  string        `json:"version"`
@@ -97,7 +97,7 @@ func (s *supervisor) codexHandlers() map[string]func(json.RawMessage) (any, erro
 }
 
 func (s *supervisor) startCodex(ctx context.Context, notify func(codex.Notification)) (*codex.Server, error) {
-	return codex.Start(ctx, codex.Options{Command: s.cfg.Codex, SukiVersion: s.cfg.Version, Notify: notify})
+	return codex.Start(ctx, codex.Options{Command: s.cfg.Codex, NarbyVersion: s.cfg.Version, Notify: notify})
 }
 
 func readStatus(ctx context.Context, srv *codex.Server) (CodexStatus, error) {
@@ -264,7 +264,7 @@ type apiKeyLoginParams struct {
 }
 
 // loginWithAPIKey hands an API key to Codex's own API-key sign-in,
-// replacing any sign-in in progress. Codex stores the key; Suki keeps no
+// replacing any sign-in in progress. Codex stores the key; Narby keeps no
 // copy and never logs it. The key never appears in an error returned.
 func (s *supervisor) loginWithAPIKey(p apiKeyLoginParams) (any, error) {
 	key := strings.TrimSpace(p.APIKey)
@@ -304,7 +304,7 @@ func (s *supervisor) waitLogin(p loginWaitParams) (any, error) {
 	l := s.login
 	s.loginMu.Unlock()
 	if l == nil || l.id != p.ID {
-		return nil, ipc.Errorf("not_found", "no sign-in %q; run `suki codex login` again", p.ID)
+		return nil, ipc.Errorf("not_found", "no sign-in %q; run `narby codex login` again", p.ID)
 	}
 	<-l.done
 	return l.status, l.err

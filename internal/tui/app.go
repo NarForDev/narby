@@ -1,4 +1,4 @@
-// Package tui is Suki's terminal interface: a tab of chat per task, and a
+// Package tui is Narby's terminal interface: a tab of chat per task, and a
 // sessions overlay of tasks and repositories. It is a client of the
 // supervisor, like the CLI, and runs CLI commands typed after "/".
 package tui
@@ -14,15 +14,15 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 // Options configure the TUI.
 type Options struct {
 	Version  string
-	Dir      string // the working directory Suki was started in
+	Dir      string // the working directory Narby was started in
 	StateDir string // the supervisor's state directory
 	Exec     Exec
 	Commands []Command // the CLI's commands, for the palette and "/" completion
@@ -328,7 +328,7 @@ func (a *app) command(line string, task int64) tea.Cmd {
 		out(transcript.Line{Kind: transcript.Plain, Text: "/chat <task> opens one."})
 		return nil
 	case "help":
-		out(transcript.Line{Kind: transcript.Plain, Text: "Type a message to the agent, or / and any suki command: /task list, /diff, /check run …"})
+		out(transcript.Line{Kind: transcript.Plain, Text: "Type a message to the agent, or / and any narby command: /task list, /diff, /check run …"})
 		out(transcript.Line{Kind: transcript.Plain, Text: `Also /new "title", /sessions, /chat <task>, /attention, /quit. Commands in a tab use its task when none is given.`})
 		out(transcript.Line{Kind: transcript.Plain, Text: "/chat list, /chat new, /chat select <chat> and /chat fork (/fork) manage a task's chats; one at a time runs a turn."})
 		out(transcript.Line{Kind: transcript.Plain, Text: "In a tab, /model lists models; /model <id> [effort] and /effort <level> choose them for the next turn."})
@@ -347,7 +347,7 @@ func (a *app) command(line string, task int64) tea.Cmd {
 		args = withTask(args, task)
 	}
 	if readsStdin(args) {
-		out(transcript.Line{Kind: transcript.Bad, Text: "✗ - reads standard input, which commands here do not get: run suki " + transcript.Clean(strings.Join(args, " ")) + " in a terminal"})
+		out(transcript.Line{Kind: transcript.Bad, Text: "✗ - reads standard input, which commands here do not get: run narby " + transcript.Clean(strings.Join(args, " ")) + " in a terminal"})
 		return nil
 	}
 	if len(args) >= 2 {

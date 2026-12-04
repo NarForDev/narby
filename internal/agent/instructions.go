@@ -10,10 +10,10 @@ import (
 	"os"
 	"strings"
 
-	"github.com/NarForDev/suki/internal/git"
+	"github.com/NarForDev/narby/internal/git"
 )
 
-// TurnOptions are what Suki adds to one turn beyond the task's settings.
+// TurnOptions are what Narby adds to one turn beyond the task's settings.
 type TurnOptions struct {
 	// Plan runs the turn read-only, to propose a plan, using the provider's
 	// own controls: Codex's read-only sandbox, Claude Code's plan mode, or
@@ -27,7 +27,7 @@ type TurnOptions struct {
 	// provider that cannot take options runs the turn without it.
 	Brief string
 	// Memory, if set, is offered to the agent as remember and recall tools
-	// where Suki controls its tools; the brief carries the newest notes to
+	// where Narby controls its tools; the brief carries the newest notes to
 	// every provider.
 	Memory Memory
 	// Base is the commit the task's worktree started from, so instruction
@@ -62,7 +62,7 @@ func TakesTurnOptions(p Provider) bool {
 
 const (
 	// maxInstructions bounds the repository instructions a turn uses, in
-	// all: Codex's default limit, which Suki applies to the files it adds.
+	// all: Codex's default limit, which Narby applies to the files it adds.
 	maxInstructions = 32 << 10
 	// maxCompared is the largest instruction file compared with the base
 	// commit; a larger one counts as changed.
@@ -74,15 +74,15 @@ type InstructionFile struct {
 	Path  string `json:"path"` // relative to the worktree's root, slash-separated
 	Bytes int64  `json:"bytes"`
 	// LoadedBy is what gives it to the agent: the provider itself ("codex"),
-	// or "suki", which adds it to the agent's instructions.
+	// or "narby", which adds it to the agent's instructions.
 	LoadedBy string `json:"loaded_by"`
 	// Truncated means only its first part, within the limit, is used.
 	Truncated bool `json:"truncated"`
 	// Changed means it differs from the task's base commit, or is new: the
 	// agent may have written it during the task.
 	Changed bool `json:"changed"`
-	// Error is why Suki could not read it, such as a link leading outside
-	// the worktree; Suki then adds none of it.
+	// Error is why Narby could not read it, such as a link leading outside
+	// the worktree; Narby then adds none of it.
 	Error string `json:"error,omitempty"`
 }
 
@@ -191,7 +191,7 @@ func changedSince(cwd, base, name string, data []byte, size int64) bool {
 	return !bytes.Equal(lf([]byte(stored)), lf(data))
 }
 
-// instructionPrompt is the instruction files' texts as Suki adds them to
+// instructionPrompt is the instruction files' texts as Narby adds them to
 // the agent's instructions; "" if there are none.
 func instructionPrompt(files []InstructionFile, texts []string) string {
 	var b strings.Builder
@@ -223,12 +223,12 @@ func noticeInstructions(h Handler, files []InstructionFile) {
 	parts := make([]string, len(files))
 	for i, f := range files {
 		if f.Error != "" {
-			parts[i] = fmt.Sprintf("%s (Suki could not read it: %s)", f.Path, f.Error)
+			parts[i] = fmt.Sprintf("%s (Narby could not read it: %s)", f.Path, f.Error)
 			continue
 		}
 		by := "loaded by " + f.LoadedBy
-		if f.LoadedBy == "suki" {
-			by = "added by Suki"
+		if f.LoadedBy == "narby" {
+			by = "added by Narby"
 		}
 		parts[i] = fmt.Sprintf("%s (%d bytes, %s", f.Path, f.Bytes, by)
 		if f.Truncated {
@@ -246,7 +246,7 @@ func noticeInstructions(h Handler, files []InstructionFile) {
 const planInstructions = `Plan mode: the user wants a plan before any change. Read what you need, then
 reply with a concise, numbered plan: the files to change, how, and how to verify
 it. You cannot change files or run commands that change anything in this turn;
-the user approves the plan in Suki before work starts.`
+the user approves the plan in Narby before work starts.`
 
 // joinInstructions joins the non-empty parts with blank lines.
 func joinInstructions(parts ...string) string {

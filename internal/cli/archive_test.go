@@ -8,7 +8,7 @@ import (
 func TestArchiveAndRestoreCommands(t *testing.T) {
 	activeTask(t)
 	out, _, err := execute("task", "archive", "1")
-	if err != nil || out != "Archived task 1. Its worktree is kept; remove it with `suki workspace remove 1`.\n" {
+	if err != nil || out != "Archived task 1. Its worktree is kept; remove it with `narby workspace remove 1`.\n" {
 		t.Fatalf("archive: %v %q", err, out)
 	}
 	if out, _, _ := execute("task", "list"); strings.Contains(out, "Fix login") {

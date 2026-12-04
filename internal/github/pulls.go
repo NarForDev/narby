@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// PullRequest is what Suki reads of a pull request. Title and Body are
+// PullRequest is what Narby reads of a pull request. Title and Body are
 // written by whoever opened it: untrusted text.
 type PullRequest struct {
 	Number            int    `json:"number"`
@@ -63,7 +63,7 @@ func (c Client) PullRequestForBranch(ctx context.Context, repo Repo, branch stri
 	return newest, found, nil
 }
 
-// Issue is what Suki reads of an issue. Title and Body are untrusted text.
+// Issue is what Narby reads of an issue. Title and Body are untrusted text.
 type Issue struct {
 	Number int    `json:"number"`
 	Title  string `json:"title"`

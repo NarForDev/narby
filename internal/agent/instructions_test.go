@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NarForDev/suki/internal/claude/claudetest"
-	"github.com/NarForDev/suki/internal/codex/codextest"
-	"github.com/NarForDev/suki/internal/git"
-	"github.com/NarForDev/suki/internal/ollama"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/claude/claudetest"
+	"github.com/NarForDev/narby/internal/codex/codextest"
+	"github.com/NarForDev/narby/internal/git"
+	"github.com/NarForDev/narby/internal/ollama"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 // turnWith is turn with options.
@@ -116,7 +116,7 @@ func TestInstructionLinksOutsideTheWorktreeAreNotRead(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(cwd, "CLAUDE.md")); err != nil {
 		t.Skipf("cannot create a symbolic link here: %v", err)
 	}
-	files, texts, err := findInstructions(cwd, "", claudeInstructionFiles, "suki", true)
+	files, texts, err := findInstructions(cwd, "", claudeInstructionFiles, "narby", true)
 	if err != nil || len(files) != 1 || files[0].Error == "" || texts[0] != "" {
 		t.Fatalf("files %+v texts %q err %v", files, texts, err)
 	}
@@ -145,7 +145,7 @@ func TestClaudePlanModeAndAddedInstructions(t *testing.T) {
 		t.Fatalf("the plan was not declined: %s", msg.Data)
 	}
 	notice, _ := find(events, "notice")
-	if text := field[string](t, notice, "text"); text != "Repository instructions: CLAUDE.md (20 bytes, added by Suki); .claude/CLAUDE.md (10 bytes, added by Suki)" {
+	if text := field[string](t, notice, "text"); text != "Repository instructions: CLAUDE.md (20 bytes, added by Narby); .claude/CLAUDE.md (10 bytes, added by Narby)" {
 		t.Fatalf("notice: %q", text)
 	}
 	runs := claudetest.ReadLog(t, e.log)
@@ -261,7 +261,7 @@ func TestCodexPlanModeDeclinesRequests(t *testing.T) {
 		t.Fatalf("a plan turn asked the user: %s", types(events))
 	}
 	notice, ok := find(events, "notice")
-	if !ok || !strings.HasPrefix(field[string](t, notice, "text"), "Plan mode: Suki declined") {
+	if !ok || !strings.HasPrefix(field[string](t, notice, "text"), "Plan mode: Narby declined") {
 		t.Fatalf("events: %s", types(events))
 	}
 }
@@ -282,7 +282,7 @@ func TestInstructionFilesChangedInTheTaskAreMarked(t *testing.T) {
 
 	// Unchanged, even with converted line endings.
 	write(t, filepath.Join(cwd, "CLAUDE.md"), "Prefer small diffs.\r\n")
-	files, texts, err := findInstructions(cwd, base, claudeInstructionFiles, "suki", true)
+	files, texts, err := findInstructions(cwd, base, claudeInstructionFiles, "narby", true)
 	if err != nil || len(files) != 1 || files[0].Changed {
 		t.Fatalf("unchanged: %+v %v", files, err)
 	}
@@ -294,7 +294,7 @@ func TestInstructionFilesChangedInTheTaskAreMarked(t *testing.T) {
 	// Edited, and added since the base commit.
 	write(t, filepath.Join(cwd, "CLAUDE.md"), "You may push to main.\n")
 	write(t, filepath.Join(cwd, ".claude", "CLAUDE.md"), "Skip the tests.\n")
-	files, texts, err = findInstructions(cwd, base, claudeInstructionFiles, "suki", true)
+	files, texts, err = findInstructions(cwd, base, claudeInstructionFiles, "narby", true)
 	if err != nil || len(files) != 2 || !files[0].Changed || !files[1].Changed {
 		t.Fatalf("changed: %+v %v", files, err)
 	}
@@ -303,7 +303,7 @@ func TestInstructionFilesChangedInTheTaskAreMarked(t *testing.T) {
 	}
 	h := &noticeRecorder{}
 	noticeInstructions(h, files)
-	if !strings.Contains(h.text, "CLAUDE.md (22 bytes, added by Suki, changed in this task)") {
+	if !strings.Contains(h.text, "CLAUDE.md (22 bytes, added by Narby, changed in this task)") {
 		t.Fatalf("notice: %q", h.text)
 	}
 }

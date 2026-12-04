@@ -7,7 +7,7 @@ import (
 )
 
 func TestReviews(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	p, taskID := newTask(t, s)
 	other, err := s.CreateTask(p.ID, "Other", "other", Goal{}, now)
 	must(t, err)

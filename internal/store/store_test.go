@@ -19,7 +19,7 @@ func open(t *testing.T, path string) *Store {
 }
 
 func TestRunsSurviveReopenAndUnfinishedRunsBecomeCrashes(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "suki.db")
+	path := filepath.Join(t.TempDir(), "narby.db")
 	start := time.UnixMilli(1_700_000_000_000)
 
 	s := open(t, path)
@@ -55,7 +55,7 @@ func TestRunsSurviveReopenAndUnfinishedRunsBecomeCrashes(t *testing.T) {
 }
 
 func TestCurrentSchemaIsNotBackedUpOrMigratedAgain(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "suki.db")
+	path := filepath.Join(t.TempDir(), "narby.db")
 	open(t, path).Close()
 	open(t, path).Close()
 	if _, err := os.Stat(path + ".bak"); !errors.Is(err, os.ErrNotExist) {
@@ -64,7 +64,7 @@ func TestCurrentSchemaIsNotBackedUpOrMigratedAgain(t *testing.T) {
 }
 
 func TestRejectsDatabaseFromNewerBuild(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "suki.db")
+	path := filepath.Join(t.TempDir(), "narby.db")
 	s := open(t, path)
 	if _, err := s.db.Exec(`PRAGMA user_version = 99`); err != nil {
 		t.Fatal(err)
@@ -76,7 +76,7 @@ func TestRejectsDatabaseFromNewerBuild(t *testing.T) {
 }
 
 func TestPendingMigrationBacksUpFirst(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "suki.db")
+	path := filepath.Join(t.TempDir(), "narby.db")
 	open(t, path).Close()
 	migrations = append(migrations, `CREATE TABLE extra (id INTEGER)`)
 	defer func() { migrations = migrations[:len(migrations)-1] }()

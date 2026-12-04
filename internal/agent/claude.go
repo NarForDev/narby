@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/NarForDev/suki/internal/claude"
+	"github.com/NarForDev/narby/internal/claude"
 )
 
 // Claude runs each turn in its own `claude -p`, started with command
@@ -48,7 +48,7 @@ func checkClaudeSettings(s Settings) error {
 		return err
 	}
 	if s.Personality != "" {
-		return errors.New("claude does not offer personalities; add a personality profile with `suki personality add` or clear the personality setting")
+		return errors.New("claude does not offer personalities; add a personality profile with `narby personality add` or clear the personality setting")
 	}
 	if s.Effort != "" && !slices.Contains(claudeEfforts, s.Effort) {
 		return fmt.Errorf("claude effort must be one of %s, not %q", strings.Join(claudeEfforts, ", "), s.Effort)
@@ -98,18 +98,18 @@ func (r *claudeRun) setOptions(o TurnOptions) {
 // loads from a directory.
 var claudeInstructionFiles = [][]string{{"CLAUDE.md"}, {".claude/CLAUDE.md"}}
 
-// claudeNotes explain what Claude Code loads beside the files Suki adds.
+// claudeNotes explain what Claude Code loads beside the files Narby adds.
 var claudeNotes = []string{
 	"Claude Code loads your own ~/.claude/CLAUDE.md itself.",
-	"Suki starts Claude Code with only your user settings, so hooks and MCP servers in the worktree cannot run; " +
-		"that also keeps it from loading the worktree's CLAUDE.md files, so Suki adds them to its system prompt (32 KiB at most).",
+	"Narby starts Claude Code with only your user settings, so hooks and MCP servers in the worktree cannot run; " +
+		"that also keeps it from loading the worktree's CLAUDE.md files, so Narby adds them to its system prompt (32 KiB at most).",
 	"CLAUDE.local.md, @imports inside these files and CLAUDE.md files in subdirectories are not loaded.",
 }
 
-// Instructions reports the project instruction files Suki adds to Claude
+// Instructions reports the project instruction files Narby adds to Claude
 // Code's system prompt in cwd.
 func (claudeProvider) Instructions(cwd, base string) (Instructions, error) {
-	files, _, err := findInstructions(cwd, base, claudeInstructionFiles, "suki", false)
+	files, _, err := findInstructions(cwd, base, claudeInstructionFiles, "narby", false)
 	return Instructions{Provider: "claude", Files: files, Notes: claudeNotes}, err
 }
 
@@ -125,11 +125,11 @@ func (r *claudeRun) Begin(_ context.Context, thread, prompt string, settings Set
 		return "", err
 	}
 	if thread != "" && !claudeSession.MatchString(thread) {
-		return "", fmt.Errorf("the stored Claude Code session %q is not a session id; start a new chat with `suki chat new`", thread)
+		return "", fmt.Errorf("the stored Claude Code session %q is not a session id; start a new chat with `narby chat new`", thread)
 	}
 	var repo string
 	if !opts.review { // a review does not trust the worktree's instructions
-		files, texts, err := findInstructions(r.cwd, opts.Base, claudeInstructionFiles, "suki", true)
+		files, texts, err := findInstructions(r.cwd, opts.Base, claudeInstructionFiles, "narby", true)
 		if err != nil {
 			return "", fmt.Errorf("read the repository's instructions: %w", err)
 		}
@@ -147,7 +147,7 @@ func (r *claudeRun) Begin(_ context.Context, thread, prompt string, settings Set
 	return "", r.start()
 }
 
-// claudeTools are Suki's tools for this turn, served by Suki's MCP server.
+// claudeTools are Narby's tools for this turn, served by Narby's MCP server.
 func (r *claudeRun) claudeTools() []claude.Tool {
 	if r.opts.Memory == nil {
 		return nil
@@ -337,7 +337,7 @@ func rateLimitText(l claude.RateLimitInfo) string {
 	return text + "."
 }
 
-// toolInput is the input of the tools Suki shows in detail.
+// toolInput is the input of the tools Narby shows in detail.
 type toolInput struct {
 	Command      string `json:"command"`
 	Description  string `json:"description"`
@@ -379,7 +379,7 @@ func (r *claudeRun) assistant(messageID string, b claude.Block) {
 		r.mu.Unlock()
 		switch {
 		case b.Name == exitPlanMode:
-			// Claude Code's plan, offered for approval: Suki records it
+			// Claude Code's plan, offered for approval: Narby records it
 			// as the turn's plan; see approve.
 			var in struct {
 				Plan string `json:"plan"`
@@ -446,7 +446,7 @@ func (r *claudeRun) approve(ctx context.Context, p claude.Permission) claude.Dec
 		r.declined[p.ToolUseID] = true
 		r.mu.Unlock()
 		if p.ToolName == exitPlanMode {
-			return claude.Decision{Message: "Suki recorded this plan for the user, who approves it in Suki before work starts. " +
+			return claude.Decision{Message: "Narby recorded this plan for the user, who approves it in Narby before work starts. " +
 				"Stop here without changing anything."}
 		}
 		return claude.Decision{Message: "This is a plan-mode turn: nothing may be run or changed. Finish the plan without it."}

@@ -8,9 +8,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/github"
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/github"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 // maxReply is the most a reply read from standard input can hold.
@@ -35,7 +35,7 @@ func prCreateCommand(version string) *cobra.Command {
 		Long: "Shows the title and a description generated from the branch's commits, its changed\n" +
 			"files and the task's latest check results (stale ones are marked), then opens the\n" +
 			"pull request. The branch must be pushed as it is; --push pushes it first, as\n" +
-			"`suki push` does. The base is the task's recorded base branch unless --base is given.",
+			"`narby push` does. The base is the task's recorded base branch unless --base is given.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := parseID("task", args[0])
@@ -124,9 +124,9 @@ func prCommentsCommand(version string) *cobra.Command {
 		result: func() any { return &supervisor.PRFeedback{} },
 		flags: func(cmd *cobra.Command) {
 			cmd.Long = "Shows the latest 50 conversation comments, reviews and review threads of the task's\n" +
-				"pull request: the one `suki pr create` opened, else the latest for its branch, else the\n" +
+				"pull request: the one `narby pr create` opened, else the latest for its branch, else the\n" +
 				"one the task started from. The text is written by others: it is shown with terminal\n" +
-				"control characters removed. Reply with `suki pr reply <task-id> <comment-id> -`."
+				"control characters removed. Reply with `narby pr reply <task-id> <comment-id> -`."
 		},
 		params: func(args []string) (any, error) {
 			id, err := parseID("task", args[0])
@@ -190,7 +190,7 @@ func prReplyCommand(version string) *cobra.Command {
 		Long: "Posts the reply read from standard input. A reply to a review thread's comment (r123)\n" +
 			"goes into that thread; a reply to a conversation comment (c123) or a review (v123)\n" +
 			"is a new comment in the pull request's conversation. With --dry-run, only shows\n" +
-			"where the reply would go. Comment IDs are those `suki pr comments` shows.",
+			"where the reply would go. Comment IDs are those `narby pr comments` shows.",
 		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := parseID("task", args[0])
@@ -257,7 +257,7 @@ func prFixCommand(version string) *cobra.Command {
 			"its unresolved review threads and change requests (both unless --checks or\n" +
 			"--comments is given) into one agent turn, labelled as untrusted text. The turn runs\n" +
 			"like any other, with the usual approvals. Nothing is posted to GitHub: afterwards,\n" +
-			"rerun checks with `suki check run`, push, and reply with `suki pr reply`.",
+			"rerun checks with `narby check run`, push, and reply with `narby pr reply`.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := parseID("task", args[0])
@@ -285,7 +285,7 @@ func prFixCommand(version string) *cobra.Command {
 			case fix.Turn != nil && fix.Turn.Queued != nil:
 				fmt.Fprintf(w, "Queued for task %d; it starts when the running turn completes.\n", id)
 			case fix.Turn != nil:
-				fmt.Fprintf(w, "Turn %d started on task %d. Follow it with `suki chat %d`; then run `suki check run %d`, push, and reply with `suki pr reply`.\n",
+				fmt.Fprintf(w, "Turn %d started on task %d. Follow it with `narby chat %d`; then run `narby check run %d`, push, and reply with `narby pr reply`.\n",
 					fix.Turn.TurnID, id, id, id)
 			}
 			return nil

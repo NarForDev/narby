@@ -3,7 +3,7 @@
 Implements the foundations of features 8 (repository import), 9 (isolated task
 workspaces), 10 (worktrees and branches), 13 (local backlog), 19 (persistent
 goals) and 64 (task status), CLI only. Features 9, 10 and 13 have since been
-marked `implemented` (priorities, labels and dependencies came with `suki
+marked `implemented` (priorities, labels and dependencies came with `narby
 task edit`, provider preferences with `--provider` and `--preset`). Features
 8 (no clone command), 19 (no constraints or next steps, and criteria cannot be
 marked met) and 64 (`task list --json` lacks provider, activity and check
@@ -14,22 +14,22 @@ status) stay `planned`.
 | Question | Decision |
 | --- | --- |
 | Git access | The installed `git`, run without a shell; no Go git library |
-| Worktree location | `<state dir>\wt\<repo id>\<task id>` (`%LOCALAPPDATA%\suki\wt` by default) |
-| Repository hooks | Run, as plain git would. Suki adds no sandbox around them |
+| Worktree location | `<state dir>\wt\<repo id>\<task id>` (`%LOCALAPPDATA%\narby\wt` by default) |
+| Repository hooks | Run, as plain git would. Narby adds no sandbox around them |
 | Interface | CLI only; no TUI view |
 | Upgrades | A client from another build replaces an idle supervisor automatically |
-| Branches | `suki/<task id>-<slug>`; Suki never deletes a branch |
+| Branches | `narby/<task id>-<slug>`; Narby never deletes a branch |
 | Identifiers | Repository and task IDs are never reused (`AUTOINCREMENT`) |
 | Paths | The worktree root is resolved to its real absolute path, as git records it |
 
 ## Commands
 
 ```
-suki repo add <path> | list | remove <repo-id>
-suki task new <repo-id> <title> [--objective ...] [--criterion ...]
-suki task list | show <id> | start <id> [--base REF] | done <id>
-suki task goal <id> [--objective ...] [--criterion ...] | note <id> <text>
-suki workspace remove <task-id> [--discard-ignored]
+narby repo add <path> | list | remove <repo-id>
+narby task new <repo-id> <title> [--objective ...] [--criterion ...]
+narby task list | show <id> | start <id> [--base REF] | done <id>
+narby task goal <id> [--objective ...] [--criterion ...] | note <id> <text>
+narby workspace remove <task-id> [--discard-ignored]
 ```
 
 Every command accepts `--json`.
@@ -61,7 +61,7 @@ is checked when read and reported as missing; it is never stored.
 5. `git worktree add`, then verify git lists the path on that branch and commit.
 6. Mark the workspace `ready` and the task `active` in one transaction.
 
-If step 5 fails, Suki removes only the worktree directory it just created and
+If step 5 fails, Narby removes only the worktree directory it just created and
 records `failed`; the branch is kept and resumed on the next start. If the
 supervisor is stopping, it leaves the record for reconciliation instead.
 
@@ -99,4 +99,4 @@ stopping the supervisor does, and reconciliation handles what is left.
 
 - Repository hooks run during worktree creation with the user's privileges.
 - Worktrees do not isolate ports, databases, or other shared resources.
-- Removing a repository deletes its tasks and goals from Suki; files are untouched.
+- Removing a repository deletes its tasks and goals from Narby; files are untouched.

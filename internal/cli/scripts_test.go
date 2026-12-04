@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/narby/internal/supervisor"
 )
 
 func TestScriptsCommandsReviewTrustAndRun(t *testing.T) {
@@ -35,11 +35,11 @@ func TestScriptsCommandsReviewTrustAndRun(t *testing.T) {
 		!strings.Contains(out, "GIT_AUTHOR_NAME=Ada") || !strings.Contains(out, "Not trusted") {
 		t.Fatalf("list: %v\n%s", err, out)
 	}
-	if _, _, err := execute("run", "1", "whoami"); err == nil || !strings.Contains(err.Error(), "suki scripts trust 1") {
+	if _, _, err := execute("run", "1", "whoami"); err == nil || !strings.Contains(err.Error(), "narby scripts trust 1") {
 		t.Fatalf("untrusted run: %v", err)
 	}
 	// The command to trust them is printed; run it as the user would.
-	trust := strings.Fields(out[strings.LastIndex(out, "suki scripts trust"):])
+	trust := strings.Fields(out[strings.LastIndex(out, "narby scripts trust"):])
 	if out, _, err := execute(trust[1:]...); err != nil || !strings.HasPrefix(out, "Trusted repo 1's scripts") {
 		t.Fatalf("trust %v: %v %q", trust, err, out)
 	}

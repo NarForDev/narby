@@ -12,9 +12,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 // failureLines is how much of a check's output is shown when it does not pass.
@@ -34,7 +34,7 @@ func checkCommand(version string) *cobra.Command {
 			use: "add <repo-id> <name> -- <command> [args...]", short: "Add a check to a repository",
 			args: func(cmd *cobra.Command, args []string) error {
 				if cmd.ArgsLenAtDash() != 2 || len(args) < 3 {
-					return usage(errors.New("usage: suki check add <repo-id> <name> -- <command> [args...]"))
+					return usage(errors.New("usage: narby check add <repo-id> <name> -- <command> [args...]"))
 				}
 				return nil
 			},
@@ -61,7 +61,7 @@ func checkCommand(version string) *cobra.Command {
 			print: func(w io.Writer, r any) error {
 				checks := *r.(*[]store.Check)
 				if len(checks) == 0 {
-					_, err := fmt.Fprintln(w, "No checks. Add one with `suki check add <repo-id> <name> -- <command>`.")
+					_, err := fmt.Fprintln(w, "No checks. Add one with `narby check add <repo-id> <name> -- <command>`.")
 					return err
 				}
 				t := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
@@ -203,7 +203,7 @@ func printRun(w io.Writer, run store.CheckRun) error {
 	}
 	lines := strings.Split(strings.TrimRight(transcript.Clean(run.Output), "\n"), "\n")
 	if len(lines) > failureLines {
-		fmt.Fprintf(w, "  │ … %d earlier lines; see `suki check results %d --json`\n", len(lines)-failureLines, run.TaskID)
+		fmt.Fprintf(w, "  │ … %d earlier lines; see `narby check results %d --json`\n", len(lines)-failureLines, run.TaskID)
 		lines = lines[len(lines)-failureLines:]
 	}
 	for _, line := range lines {

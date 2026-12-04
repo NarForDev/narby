@@ -8,9 +8,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/transcript"
-	"github.com/NarForDev/suki/internal/workspace"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/transcript"
+	"github.com/NarForDev/narby/internal/workspace"
 )
 
 func copyCommand(version string) *cobra.Command {
@@ -31,14 +31,14 @@ func copyCommand(version string) *cobra.Command {
 		},
 	}.build(version)
 	cmd.Long = "Files git ignores, such as .env, are not in a new worktree. List the ones\n" +
-		"tasks need in .suki/config.json, as paths or globs relative to the repository:\n\n" +
+		"tasks need in .narby/config.json, as paths or globs relative to the repository:\n\n" +
 		"  {\"version\": 1, \"copy\": [\".env\", \"config/*.local.yml\"]}\n\n" +
-		"`suki task start` copies them from the repository's checkout into each new\n" +
-		"worktree, before the setup script runs; `suki copy <task-id>` copies them again,\n" +
+		"`narby task start` copies them from the repository's checkout into each new\n" +
+		"worktree, before the setup script runs; `narby copy <task-id>` copies them again,\n" +
 		"keeping files the worktree has already unless --force. Only regular files git\n" +
 		"does not track are copied, with their permissions. The agent can read copied\n" +
 		"files: list secrets only if it needs them. The list arrives with the repository,\n" +
-		"so nothing is copied until you trust it with `suki scripts trust`."
+		"so nothing is copied until you trust it with `narby scripts trust`."
 	cmd.AddCommand(command{
 		use: "preview <repo-id>", short: "Show which files would be copied into new worktrees", args: cobra.ExactArgs(1),
 		timeout: quickTimeout, method: "copy.preview", result: func() any { return &supervisor.CopyPreview{} },
@@ -54,7 +54,7 @@ func copyCommand(version string) *cobra.Command {
 func printCopyPreview(w io.Writer, r any) error {
 	p := r.(*supervisor.CopyPreview)
 	if len(p.Patterns) == 0 {
-		_, err := fmt.Fprintln(w, "No files to copy. See `suki copy --help` to list some in .suki/config.json.")
+		_, err := fmt.Fprintln(w, "No files to copy. See `narby copy --help` to list some in .narby/config.json.")
 		return err
 	}
 	fmt.Fprintf(w, "Repo %d copies into each new worktree:\n", p.Repo)
@@ -73,7 +73,7 @@ func printCopyPreview(w io.Writer, r any) error {
 	}
 	fmt.Fprintln(w, "\nThe agent can read copied files: list secrets only if it needs them.")
 	if !p.Trusted {
-		_, err := fmt.Fprintf(w, "Not trusted: nothing is copied until you review `suki scripts %d` and trust it.\n", p.Repo)
+		_, err := fmt.Fprintf(w, "Not trusted: nothing is copied until you review `narby scripts %d` and trust it.\n", p.Repo)
 		return err
 	}
 	return nil

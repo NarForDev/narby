@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 func TestCleanRemovesTerminalControl(t *testing.T) {

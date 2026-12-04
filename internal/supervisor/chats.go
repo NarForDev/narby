@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/NarForDev/suki/internal/agent"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/agent"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 type chatNewParams struct {

@@ -15,7 +15,7 @@ import (
 
 // socketPath returns a short path; Unix socket paths are limited to ~104 bytes.
 func socketPath(t *testing.T) string {
-	dir, err := os.MkdirTemp("", "suki")
+	dir, err := os.MkdirTemp("", "narby")
 	if err != nil {
 		t.Fatal(err)
 	}

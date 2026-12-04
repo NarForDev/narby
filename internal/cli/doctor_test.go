@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/codex/codextest"
-	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/narby/internal/codex/codextest"
+	"github.com/NarForDev/narby/internal/supervisor"
 )
 
 func TestDoctorReportsNoSupervisorWithoutStartingOne(t *testing.T) {

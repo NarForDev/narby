@@ -21,20 +21,20 @@ func checkStateDir(dir string) error {
 		return err
 	}
 	if !info.IsDir() {
-		return fmt.Errorf("state directory %s is not a directory (a symbolic link is not accepted); set SUKI_STATE_DIR to a private directory", dir)
+		return fmt.Errorf("state directory %s is not a directory (a symbolic link is not accepted); set NARBY_STATE_DIR to a private directory", dir)
 	}
 	if st, ok := info.Sys().(*syscall.Stat_t); ok && int(st.Uid) != os.Getuid() {
-		return fmt.Errorf("state directory %s is owned by uid %d, not by you (uid %d), so its owner can control the supervisor; set SUKI_STATE_DIR to a private directory",
+		return fmt.Errorf("state directory %s is owned by uid %d, not by you (uid %d), so its owner can control the supervisor; set NARBY_STATE_DIR to a private directory",
 			dir, st.Uid, os.Getuid())
 	}
 	if perm := info.Mode().Perm(); perm&0o022 != 0 {
-		return fmt.Errorf("state directory %s is writable by other users (mode %04o), so they can control the supervisor; run chmod go-w %q or set SUKI_STATE_DIR to a private directory",
+		return fmt.Errorf("state directory %s is writable by other users (mode %04o), so they can control the supervisor; run chmod go-w %q or set NARBY_STATE_DIR to a private directory",
 			dir, perm, dir)
 	}
 	return nil
 }
 
-// restrictNewStateDir makes a state directory Suki just created private,
+// restrictNewStateDir makes a state directory Narby just created private,
 // whatever the umask.
 func restrictNewStateDir(dir string) error { return os.Chmod(dir, 0o700) }
 

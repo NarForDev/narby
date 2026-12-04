@@ -5,16 +5,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NarForDev/suki/internal/git"
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/git"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 const maxReviewPaths = 1000
 
 type reviewMarkParams struct {
 	Task  int64    `json:"task"`
-	Paths []string `json:"paths"` // relative to the worktree, as `suki diff` shows them
+	Paths []string `json:"paths"` // relative to the worktree, as `narby diff` shows them
 }
 
 // FileReview is the review state of a file the task changed: "reviewed",
@@ -63,7 +63,7 @@ func (s *supervisor) markReviewed(p reviewMarkParams) (any, error) {
 	for i, path := range p.Paths {
 		paths[i] = strings.TrimPrefix(strings.ReplaceAll(path, `\`, "/"), "./")
 		if !changed[paths[i]] {
-			return nil, ipc.Errorf("not_found", "task %d did not change %q; see `suki diff %d --stat`", p.Task, path, p.Task)
+			return nil, ipc.Errorf("not_found", "task %d did not change %q; see `narby diff %d --stat`", p.Task, path, p.Task)
 		}
 	}
 	blobs, err := git.BlobIDs(s.ops, w.Path, paths)

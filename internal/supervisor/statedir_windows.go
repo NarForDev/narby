@@ -42,12 +42,12 @@ func checkStateDir(dir string) error {
 		return fmt.Errorf("read the owner of state directory %s: %w", dir, err)
 	}
 	if !trusted(owner) {
-		return fmt.Errorf("state directory %s is owned by %s, not by you, so its owner can control the supervisor; take ownership of it (takeown /f \"%s\") or set SUKI_STATE_DIR to a private directory",
+		return fmt.Errorf("state directory %s is owned by %s, not by you, so its owner can control the supervisor; take ownership of it (takeown /f \"%s\") or set NARBY_STATE_DIR to a private directory",
 			dir, accountName(owner), dir)
 	}
 	dacl, _, err := sd.DACL()
 	if errors.Is(err, windows.ERROR_OBJECT_NOT_FOUND) || err == nil && dacl == nil {
-		return fmt.Errorf("state directory %s has no access control list (is it on a FAT or exFAT drive?), so every user can control the supervisor; set SUKI_STATE_DIR to a private directory on an NTFS drive", dir)
+		return fmt.Errorf("state directory %s has no access control list (is it on a FAT or exFAT drive?), so every user can control the supervisor; set NARBY_STATE_DIR to a private directory on an NTFS drive", dir)
 	}
 	if err != nil {
 		return fmt.Errorf("read the permissions of state directory %s: %w", dir, err)
@@ -67,13 +67,13 @@ func checkStateDir(dir string) error {
 			continue
 		}
 		name := accountName(sid)
-		return fmt.Errorf("state directory %s lets %s write to it (access mask %#x), so that principal can control the supervisor; remove the access (icacls \"%s\" /inheritance:d, then icacls \"%s\" /remove:g \"%s\") or set SUKI_STATE_DIR to a private directory",
+		return fmt.Errorf("state directory %s lets %s write to it (access mask %#x), so that principal can control the supervisor; remove the access (icacls \"%s\" /inheritance:d, then icacls \"%s\" /remove:g \"%s\") or set NARBY_STATE_DIR to a private directory",
 			dir, name, uint32(ace.Mask), dir, dir, name)
 	}
 	return nil
 }
 
-// restrictNewStateDir gives a state directory Suki just created a protected
+// restrictNewStateDir gives a state directory Narby just created a protected
 // DACL for the current user, SYSTEM and Administrators only, but only when
 // the permissions it inherited fail checkStateDir: benign inherited grants,
 // such as read access for an agent's sandbox users, are kept.

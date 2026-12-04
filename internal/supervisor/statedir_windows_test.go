@@ -49,11 +49,11 @@ func grantEveryone(t *testing.T, path string, mask windows.ACCESS_MASK, inherit 
 }
 
 func TestStateDirWritableByOthersIsRefused(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "suki")
+	dir := filepath.Join(t.TempDir(), "narby")
 	if err := ensureStateDir(dir); err != nil {
 		t.Fatalf("fresh state dir: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "suki.db"), nil, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "narby.db"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	grantEveryone(t, dir, modifyRights, windows.SUB_CONTAINERS_AND_OBJECTS_INHERIT)
@@ -74,7 +74,7 @@ func TestStateDirWritableByOthersIsRefused(t *testing.T) {
 }
 
 func TestStateDirReadOnlyGrantIsAllowed(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "suki")
+	dir := filepath.Join(t.TempDir(), "narby")
 	if err := ensureStateDir(dir); err != nil {
 		t.Fatal(err)
 	}
@@ -84,12 +84,12 @@ func TestStateDirReadOnlyGrantIsAllowed(t *testing.T) {
 	}
 }
 
-// TestNewStateDirUnderWritableParentIsMadePrivate: a state dir Suki creates
+// TestNewStateDirUnderWritableParentIsMadePrivate: a state dir Narby creates
 // where the parent lets everyone write (as D:\ does) does not inherit that.
 func TestNewStateDirUnderWritableParentIsMadePrivate(t *testing.T) {
 	parent := t.TempDir()
 	grantEveryone(t, parent, modifyRights, windows.SUB_CONTAINERS_AND_OBJECTS_INHERIT)
-	dir := filepath.Join(parent, "suki")
+	dir := filepath.Join(parent, "narby")
 	if err := checkStateDir(dir); err != nil {
 		t.Fatalf("a missing dir should pass: %v", err)
 	}
@@ -119,9 +119,9 @@ func TestSocketIsPrivate(t *testing.T) {
 }
 
 // TestEmptyStateDirIsMadePrivate: an existing empty directory, such as one
-// the user made for SUKI_STATE_DIR, holds nothing planted and is fixed.
+// the user made for NARBY_STATE_DIR, holds nothing planted and is fixed.
 func TestEmptyStateDirIsMadePrivate(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "suki")
+	dir := filepath.Join(t.TempDir(), "narby")
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}

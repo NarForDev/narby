@@ -10,8 +10,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 // agentReviewCommands are the `review` subcommands for agent reviews.
@@ -28,7 +28,7 @@ func agentReviewCommands(version string) []*cobra.Command {
 			print: func(w io.Writer, r any) error {
 				reviews := *r.(*[]supervisor.AgentReviewView)
 				if len(reviews) == 0 {
-					_, err := fmt.Fprintln(w, "No agent reviews. Run one with `suki review agent <task-id>`.")
+					_, err := fmt.Fprintln(w, "No agent reviews. Run one with `narby review agent <task-id>`.")
 					return err
 				}
 				t := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)

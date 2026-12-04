@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NarForDev/suki/internal/git"
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/workspace"
+	"github.com/NarForDev/narby/internal/git"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/workspace"
 )
 
 // newRepo creates a repository with one commit, optionally with a
@@ -283,7 +283,7 @@ func TestStartupReconcilesInBackground(t *testing.T) {
 	dir := stateDir(t)
 	repo := newRepo(t, "")
 	// A previous supervisor crashed after git created the worktree.
-	db, err := store.Open(filepath.Join(dir, "suki.db"))
+	db, err := store.Open(filepath.Join(dir, "narby.db"))
 	must(t, err)
 	p, err := db.AddProject("repo", repo, time.Now())
 	must(t, err)
@@ -294,9 +294,9 @@ func TestStartupReconcilesInBackground(t *testing.T) {
 	wt, err := filepath.EvalSymlinks(t.TempDir())
 	must(t, err)
 	path := filepath.Join(wt, "1")
-	_, err = db.InsertWorkspace(id, path, "suki/1-fix", head, time.Now())
+	_, err = db.InsertWorkspace(id, path, "narby/1-fix", head, time.Now())
 	must(t, err)
-	must(t, git.AddWorktree(context.Background(), repo, path, "suki/1-fix", head))
+	must(t, git.AddWorktree(context.Background(), repo, path, "narby/1-fix", head))
 	db.Close()
 
 	startServing(t, dir)

@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NarForDev/suki/internal/roadmap"
-	"github.com/NarForDev/suki/internal/runtimecheck"
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/narby/internal/roadmap"
+	"github.com/NarForDev/narby/internal/runtimecheck"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/supervisor"
 )
 
 var updateJSONFields = flag.Bool("update-json-fields", false, "rewrite testdata/json-fields.txt")

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 // details is the dashboard part of a task's home row: provider, branch,

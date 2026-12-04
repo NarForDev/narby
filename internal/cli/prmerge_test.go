@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/github/ghtest"
+	"github.com/NarForDev/narby/internal/github/ghtest"
 )
 
 func TestTodoBlocksPRMergeAndMergeNeedsYes(t *testing.T) {
@@ -32,7 +32,7 @@ func TestTodoBlocksPRMergeAndMergeNeedsYes(t *testing.T) {
 	}
 	out, _, err = execute("pr", "merge", "1", "--squash", "--yes")
 	if ExitCode(err) != ExitConflict || !strings.Contains(out, "Review:    review required") || !strings.Contains(out, "Todos:     1 open") ||
-		!strings.Contains(out, "Suki will not merge: 1 open blocking todo") {
+		!strings.Contains(out, "Narby will not merge: 1 open blocking todo") {
 		t.Fatalf("merge with an open todo: %v %q", err, out)
 	}
 	if _, _, err := execute("todo", "done", "1", "1"); err != nil {
@@ -43,7 +43,7 @@ func TestTodoBlocksPRMergeAndMergeNeedsYes(t *testing.T) {
 		t.Fatalf("todo list: %v %q", err, out)
 	}
 	out, _, err = execute("pr", "merge", "1", "--squash")
-	if err != nil || !strings.Contains(out, "Merge with: suki pr merge 1") {
+	if err != nil || !strings.Contains(out, "Merge with: narby pr merge 1") {
 		t.Fatalf("preview: %v %q", err, out)
 	}
 	if _, _, err := execute("pr", "merge", "1", "--squash", "--rebase", "--yes"); ExitCode(err) != ExitUsage {
@@ -68,7 +68,7 @@ func TestStackCommands(t *testing.T) {
 	activeTask(t)
 	for _, args := range [][]string{{"task", "new", "1", "Follow-up"}, {"task", "stack", "2", "--on", "1"}, {"task", "start", "2"}} {
 		if _, _, err := execute(args...); err != nil {
-			t.Fatalf("suki %v: %v", args, err)
+			t.Fatalf("narby %v: %v", args, err)
 		}
 	}
 	out, _, err := execute("stack", "show", "2")
@@ -76,7 +76,7 @@ func TestStackCommands(t *testing.T) {
 		t.Fatalf("stack show: %v %q", err, out)
 	}
 	out, _, err = execute("stack", "restack", "1")
-	if err != nil || !strings.Contains(out, "task 2: up to date from suki/1-fix-login") {
+	if err != nil || !strings.Contains(out, "task 2: up to date from narby/1-fix-login") {
 		t.Fatalf("restack: %v %q", err, out)
 	}
 	if _, _, err := execute("task", "stack", "2"); ExitCode(err) != ExitUsage {

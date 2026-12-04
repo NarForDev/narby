@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NarForDev/suki/internal/agent"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/agent"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 // modelProvider lists models but runs no turns; models nil means it cannot
@@ -149,7 +149,7 @@ func TestPresetsOverIPC(t *testing.T) {
 		t.Fatalf("show after removal: %v", err)
 	}
 
-	db, err := store.Open(filepath.Join(dir, "suki.db"))
+	db, err := store.Open(filepath.Join(dir, "narby.db"))
 	must(t, err)
 	defer db.Close()
 	for id, want := range map[int64]store.Session{
@@ -254,7 +254,7 @@ func TestPresetWithAPersonalityProfileRoundTrips(t *testing.T) {
 		t.Fatalf("imported %+v, want %+v", got, preset)
 	}
 
-	// A preset naming a profile this suki does not have is refused as such.
+	// A preset naming a profile this narby does not have is refused as such.
 	must(t, call(t, dir, "preset.remove", presetParams{Preset: store.Preset{Name: "brief"}}, nil))
 	must(t, call(t, dir, "personality.remove", personalityParams{Name: "terse"}, nil))
 	err := call(t, dir, "preset.import", presetParams{Data: string(raw)}, nil)

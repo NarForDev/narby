@@ -13,9 +13,9 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/NarForDev/suki/internal/git"
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/git"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 const (
@@ -260,7 +260,7 @@ func (s *supervisor) sendComments(p commentSendParams) (any, error) {
 		}
 	}
 	if len(chosen) == 0 {
-		return nil, ipc.Errorf("conflict", "task %d has no unsent comments; add one with `suki comment add`", p.Task)
+		return nil, ipc.Errorf("conflict", "task %d has no unsent comments; add one with `narby comment add`", p.Task)
 	}
 	views, err := s.commentViews(w.Path, chosen)
 	if err != nil {

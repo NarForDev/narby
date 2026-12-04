@@ -4,12 +4,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 func TestPlanCommands(t *testing.T) {
 	activeTask(t)
-	if _, _, err := execute("plan", "show", "1"); err == nil || !strings.Contains(err.Error(), "suki plan start 1") {
+	if _, _, err := execute("plan", "show", "1"); err == nil || !strings.Contains(err.Error(), "narby plan start 1") {
 		t.Fatalf("show with no plan: %v", err)
 	}
 	out, _, err := execute("plan", "start", "1")
@@ -26,10 +26,10 @@ func TestPlanCommands(t *testing.T) {
 	out, _, err = execute("plan", "show", "1")
 	planID := store.PlanID("Hello from fake codex.")
 	if err != nil || out != "Task 1 plan: plan mode (read-only turns); not approved\n\nHello from fake codex.\n\n"+
-		"Plan "+planID+". Approve it with `suki plan approve 1 "+planID+"`.\n" {
+		"Plan "+planID+". Approve it with `narby plan approve 1 "+planID+"`.\n" {
 		t.Fatalf("show: %v %q", err, out)
 	}
-	if _, _, err := execute("plan", "approve", "1", "p000000000000"); err == nil || !strings.Contains(err.Error(), "read it with `suki plan show 1`") {
+	if _, _, err := execute("plan", "approve", "1", "p000000000000"); err == nil || !strings.Contains(err.Error(), "read it with `narby plan show 1`") {
 		t.Fatalf("approve another plan: %v", err)
 	}
 	if out, _, err := execute("plan", "approve", "1", planID); err != nil || !strings.HasPrefix(out, "Approved the plan for task 1") {

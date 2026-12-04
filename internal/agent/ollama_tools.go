@@ -19,8 +19,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/NarForDev/suki/internal/checks"
-	"github.com/NarForDev/suki/internal/ollama"
+	"github.com/NarForDev/narby/internal/checks"
+	"github.com/NarForDev/narby/internal/ollama"
 )
 
 const (
@@ -432,7 +432,7 @@ func writeNew(root *os.Root, name, data string, perm os.FileMode) error {
 // writing into name: os.Root cannot tell a hard link from a file, and writing
 // into one would change its other names, which may be outside the worktree.
 func replaceFile(root *os.Root, name, data string, perm os.FileMode) error {
-	tmp := name + "." + rand.Text()[:8] + ".suki-tmp"
+	tmp := name + "." + rand.Text()[:8] + ".narby-tmp"
 	if err := writeNew(root, tmp, data, perm); err != nil {
 		return err
 	}

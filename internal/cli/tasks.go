@@ -11,8 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 const (
@@ -323,7 +323,7 @@ func printTask(w io.Writer, t *supervisor.TaskView) error {
 			fmt.Fprintf(w, "From:      %s #%d: %s\n           %s\n", kind, s.Number, transcript.Clean(s.Title), transcript.Clean(s.URL))
 		}
 		if s.BaseRef != "" {
-			fmt.Fprintf(w, "Base:      %s (suki update merges it)\n", s.BaseRef)
+			fmt.Fprintf(w, "Base:      %s (narby update merges it)\n", s.BaseRef)
 		}
 	}
 	if t.Description != "" {

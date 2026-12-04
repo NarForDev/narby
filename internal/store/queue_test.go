@@ -6,7 +6,7 @@ import (
 )
 
 func TestQueue(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	_, taskID := newTask(t, s)
 	first, err := s.Enqueue(taskID, "first", now)
 	must(t, err)

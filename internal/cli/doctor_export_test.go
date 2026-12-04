@@ -48,7 +48,7 @@ func TestDoctorExportRedactsSecretsAndHome(t *testing.T) {
 		"s3cr3t-bearer-token-value",
 	}
 	log := strings.Join([]string{
-		"2026/10/10 10:00:00 supervisor dev (pid 1) serving " + filepath.Join(home, "AppData", "suki", "supervisor.sock"),
+		"2026/10/10 10:00:00 supervisor dev (pid 1) serving " + filepath.Join(home, "AppData", "narby", "supervisor.sock"),
 		"codex: OPENAI_API_KEY=" + secrets[0],
 		"git push https://alice:" + secrets[2] + "@github.com/alice/repo.git",
 		"token " + secrets[1],

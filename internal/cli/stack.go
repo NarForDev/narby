@@ -7,9 +7,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 func newStack() any { return &supervisor.StackView{} }
@@ -38,7 +38,7 @@ func printStack(w io.Writer, r any) error {
 	return nil
 }
 
-// taskStackCommand is `suki task stack`: it declares the task a task builds on.
+// taskStackCommand is `narby task stack`: it declares the task a task builds on.
 func taskStackCommand(version string) *cobra.Command {
 	var on int64
 	var off bool
@@ -66,8 +66,8 @@ func taskStackCommand(version string) *cobra.Command {
 func stackCommand(version string) *cobra.Command {
 	stack := &cobra.Command{
 		Use: "stack", Short: "Show and update stacked tasks", Args: cobra.NoArgs,
-		Long: "A stacked task builds on its parent task's branch (`suki task stack <id> --on <parent>`):\n" +
-			"it starts from it, `suki update` merges from it, and its pull request targets it.\n" +
+		Long: "A stacked task builds on its parent task's branch (`narby task stack <id> --on <parent>`):\n" +
+			"it starts from it, `narby update` merges from it, and its pull request targets it.\n" +
 			"Nothing is rebased or force-pushed: restacking merges, and retargeting happens only\n" +
 			"when you run it.",
 	}
@@ -85,7 +85,7 @@ func stackCommand(version string) *cobra.Command {
 		Use:   "restack <task-id>",
 		Short: "Merge each parent's branch into the task and the tasks stacked above it, in order",
 		Long: "Updates the task from its parent (if it is stacked), then every task stacked above\n" +
-			"it, parents first, each by merging its parent's branch like `suki update`. It stops\n" +
+			"it, parents first, each by merging its parent's branch like `narby update`. It stops\n" +
 			"at the first task that conflicts, has uncommitted changes or is running a turn;\n" +
 			"that task and those after it are left as they were.",
 		Args: cobra.ExactArgs(1),
@@ -129,7 +129,7 @@ func stackCommand(version string) *cobra.Command {
 			cmd.Long = "Only once GitHub has merged the parent's pull request: changes the task's open\n" +
 				"pull request's base to the parent's base with `gh pr edit --base`, and makes that\n" +
 				"base the branch the task updates from, only with --yes; without it, only\n" +
-				"previews. Run `suki update` afterwards to merge the new base."
+				"previews. Run `narby update` afterwards to merge the new base."
 			cmd.Flags().BoolVar(&yes, "yes", false, "Change the pull request base; without it, only preview")
 		},
 		params: func(args []string) (any, error) {
@@ -150,10 +150,10 @@ func stackCommand(version string) *cobra.Command {
 				fmt.Fprintf(w, "Pull request #%d would target %s (now %s).\n", p.PR, transcript.Clean(p.NewBase), transcript.Clean(p.PRBase))
 			}
 			if !p.Retargeted {
-				_, err := fmt.Fprintf(w, "Retarget with: suki stack retarget %d --yes\n", p.Task)
+				_, err := fmt.Fprintf(w, "Retarget with: narby stack retarget %d --yes\n", p.Task)
 				return err
 			}
-			_, err := fmt.Fprintf(w, "Task %d now updates from %s; run `suki update %d`.\n", p.Task, transcript.Clean(p.NewBase), p.Task)
+			_, err := fmt.Fprintf(w, "Task %d now updates from %s; run `narby update %d`.\n", p.Task, transcript.Clean(p.NewBase), p.Task)
 			return err
 		},
 	}.build(version))

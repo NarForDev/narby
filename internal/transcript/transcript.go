@@ -1,5 +1,5 @@
 // Package transcript turns a session's stored events into the lines shown to
-// the user, the same way in `suki chat` and the TUI. All agent-provided text
+// the user, the same way in `narby chat` and the TUI. All agent-provided text
 // is cleaned of terminal control.
 package transcript
 
@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 // Kind says what a line means, so a client can color it.

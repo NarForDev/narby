@@ -10,7 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 // palette is a searchable list of actions and commands, opened with Ctrl+P
@@ -52,7 +52,7 @@ func (p *palette) entries(a *app) []entry {
 		{"Sessions", "tasks and repositories (Ctrl+O)", "/sessions", true},
 		{"Attention", "what needs you", "/attention", true},
 		{"Review changes", "the open task's diff: mark files reviewed, comment for the agent", "/review", true},
-		{"Quit", "leave Suki; agents keep running", "/quit", true},
+		{"Quit", "leave Narby; agents keep running", "/quit", true},
 	}
 	for _, t := range a.tasks {
 		if t.State != "done" {

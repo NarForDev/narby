@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/config"
-	"github.com/NarForDev/suki/internal/git"
+	"github.com/NarForDev/narby/internal/config"
+	"github.com/NarForDev/narby/internal/git"
 )
 
 func runScript(t *testing.T, dir string, p scriptRunParams) (ScriptRun, error) {
@@ -58,7 +58,7 @@ func TestScriptsOverIPC(t *testing.T) {
 	must(t, call(t, dir, "task.create", taskCreateParams{Project: project.ID, Title: "Fix"}, &task))
 
 	// Nothing runs, and no worktree is created, until the scripts are trusted.
-	if err := call(t, dir, "task.start", taskStartParams{ID: task.ID}, nil); errCode(err) != "untrusted" || !strings.Contains(err.Error(), "suki scripts trust") {
+	if err := call(t, dir, "task.start", taskStartParams{ID: task.ID}, nil); errCode(err) != "untrusted" || !strings.Contains(err.Error(), "narby scripts trust") {
 		t.Fatalf("untrusted start: %v", err)
 	}
 	must(t, call(t, dir, "task.show", idParams{ID: task.ID}, &task))
@@ -238,7 +238,7 @@ func TestSilentScriptFailureHasNoEmptyExcerpt(t *testing.T) {
 	must(t, call(t, dir, "script.trust", scriptTrustParams{Repo: project, Digest: scripts.Digest}, nil))
 	task := newTaskIn(t, dir, project, "Fix")
 	err := call(t, dir, "task.start", taskStartParams{ID: task.ID}, nil)
-	if errCode(err) != "script_failed" || !strings.HasSuffix(err.Error(), fmt.Sprintf("run `suki run %d setup`", task.ID)) {
+	if errCode(err) != "script_failed" || !strings.HasSuffix(err.Error(), fmt.Sprintf("run `narby run %d setup`", task.ID)) {
 		t.Fatalf("silent failure: %q", err)
 	}
 }

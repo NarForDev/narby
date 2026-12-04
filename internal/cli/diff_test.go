@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/narby/internal/supervisor"
 )
 
 func TestDiffShowsWorktreeChanges(t *testing.T) {
 	activeTask(t)
 	out, _, err := execute("diff", "1")
-	if err != nil || !strings.HasPrefix(out, "No changes on suki/1-fix-login since ") {
+	if err != nil || !strings.HasPrefix(out, "No changes on narby/1-fix-login since ") {
 		t.Fatalf("clean diff: %v %q", err, out)
 	}
 	show, _, err := execute("task", "show", "1", "--json")
@@ -34,7 +34,7 @@ func TestDiffShowsWorktreeChanges(t *testing.T) {
 		t.Fatalf("diff: %v %q", err, out)
 	}
 	out, _, err = execute("diff", "1", "--stat")
-	if err != nil || !strings.Contains(out, " fix.go | +1 -0\n") || !strings.Contains(out, "1 file changed, +1 -0 on suki/1-fix-login") {
+	if err != nil || !strings.Contains(out, " fix.go | +1 -0\n") || !strings.Contains(out, "1 file changed, +1 -0 on narby/1-fix-login") {
 		t.Fatalf("stat: %v %q", err, out)
 	}
 }
@@ -85,7 +85,7 @@ func TestDiffSelectsACommitOrUncommittedChanges(t *testing.T) {
 	}
 
 	out, _, err := execute("diff", "1", "--worktree")
-	if err != nil || !strings.HasPrefix(out, "No changes uncommitted on suki/1-fix-login since ") {
+	if err != nil || !strings.HasPrefix(out, "No changes uncommitted on narby/1-fix-login since ") {
 		t.Fatalf("worktree: %v %q", err, out)
 	}
 	out, _, err = execute("diff", "1", "--commit", "HEAD", "--stat")

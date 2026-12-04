@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 // ownCommands are the "/" commands the TUI handles itself, described for
@@ -21,7 +21,7 @@ var ownCommands = []Command{
 	{"model", "List the provider's models, or choose one: /model <id> [effort]"},
 	{"effort", "Choose the next turns' reasoning effort: /effort <level>"},
 	{"help", "How the TUI works"},
-	{"quit", "Leave Suki; agents keep running"},
+	{"quit", "Leave Narby; agents keep running"},
 }
 
 // slashGroups order the popup: each lists the top-level commands it holds,

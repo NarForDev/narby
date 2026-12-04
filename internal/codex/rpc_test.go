@@ -14,19 +14,19 @@ import (
 
 // peer is the Codex side of an in-memory connection.
 type peer struct {
-	in  *bufio.Scanner // what Suki wrote
-	out io.WriteCloser // what Suki reads
+	in  *bufio.Scanner // what Narby wrote
+	out io.WriteCloser // what Narby reads
 }
 
 func pipeConn(t *testing.T, notify func(Notification)) (*Conn, *peer) {
 	t.Helper()
-	toCodex, fromSuki := io.Pipe()
-	fromCodex, toSuki := io.Pipe()
-	t.Cleanup(func() { toSuki.Close(); toCodex.Close() })
-	c := NewConn(fromCodex, fromSuki, notify, nil)
+	toCodex, fromNarby := io.Pipe()
+	fromCodex, toNarby := io.Pipe()
+	t.Cleanup(func() { toNarby.Close(); toCodex.Close() })
+	c := NewConn(fromCodex, fromNarby, notify, nil)
 	in := bufio.NewScanner(toCodex)
 	in.Buffer(nil, maxLine)
-	return c, &peer{in: in, out: toSuki}
+	return c, &peer{in: in, out: toNarby}
 }
 
 func (p *peer) read(t *testing.T) message {

@@ -31,7 +31,7 @@ import (
 	"testing"
 )
 
-const marker = "suki-fake-claude"
+const marker = "narby-fake-claude"
 
 // Options configure the fake.
 type Options struct {
@@ -251,7 +251,7 @@ func (f fake) ask(name string, input map[string]string) (behavior, message strin
 	if err != nil || json.Unmarshal(data, &config) != nil {
 		fail("read --mcp-config: %v", err)
 	}
-	server := config.MCPServers["suki"]
+	server := config.MCPServers["narby"]
 	call := func(id int, method string, params any) json.RawMessage {
 		body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
 		req, _ := http.NewRequest(http.MethodPost, server.URL, bytes.NewReader(body))

@@ -3,7 +3,7 @@ package agent
 import (
 	"testing"
 
-	"github.com/NarForDev/suki/internal/codex"
+	"github.com/NarForDev/narby/internal/codex"
 )
 
 func tokenReport(turn string, last, total int64) codex.TokenUsageNotification {

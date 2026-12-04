@@ -8,8 +8,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 func newPersonality() any { return &store.Personality{} }
@@ -18,7 +18,7 @@ func personalityCommand(version string) *cobra.Command {
 	personality := &cobra.Command{
 		Use:   "personality",
 		Short: "Named instruction profiles for agents",
-		Long: "A personality is a named profile of instructions. `suki task set <task-id> --personality <name>`\n" +
+		Long: "A personality is a named profile of instructions. `narby task set <task-id> --personality <name>`\n" +
 			"gives it to the task's agent through the provider's own instruction channel: Codex's developer\n" +
 			"instructions, Claude Code's appended system prompt, or the Ollama model's system prompt.",
 		Args: cobra.NoArgs,
@@ -40,7 +40,7 @@ func personalityCommand(version string) *cobra.Command {
 				}
 				return map[string]string{"name": args[0], "instructions": text}, nil
 			},
-			print: printLine("Saved personality %s; use it with `suki task set <task-id> --personality %[1]s`",
+			print: printLine("Saved personality %s; use it with `narby task set <task-id> --personality %[1]s`",
 				func(r any) []any { return []any{r.(*store.Personality).Name} }),
 		}.build(version),
 		command{
@@ -50,7 +50,7 @@ func personalityCommand(version string) *cobra.Command {
 			print: func(w io.Writer, r any) error {
 				list := *r.(*[]store.Personality)
 				if len(list) == 0 {
-					_, err := fmt.Fprintln(w, "No personalities. Save one with `suki personality add <name> <instructions>`.")
+					_, err := fmt.Fprintln(w, "No personalities. Save one with `narby personality add <name> <instructions>`.")
 					return err
 				}
 				t := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)

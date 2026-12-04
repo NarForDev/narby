@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 func TestChatNewListSelectAndFork(t *testing.T) {
@@ -24,7 +24,7 @@ func TestChatNewListSelectAndFork(t *testing.T) {
 		t.Fatal("new chat with an unknown provider")
 	}
 	// The task's next message goes to the current chat; --chat sends to another.
-	if out, _, err := execute("chat", "1", "hello", "--detach"); err != nil || !strings.Contains(out, "Follow it with `suki chat 1`") {
+	if out, _, err := execute("chat", "1", "hello", "--detach"); err != nil || !strings.Contains(out, "Follow it with `narby chat 1`") {
 		t.Fatalf("send to current: %v\n%s", err, out)
 	}
 	if _, _, err := execute("chat", "1"); err != nil {

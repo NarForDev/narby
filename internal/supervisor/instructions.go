@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/NarForDev/suki/internal/agent"
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/workspace"
+	"github.com/NarForDev/narby/internal/agent"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/workspace"
 )
 
 // TaskInstructions are the repository instructions the task's next turn
@@ -32,7 +32,7 @@ func (s *supervisor) taskInstructions(p taskParams) (any, error) {
 		return nil, err
 	}
 	if !ok || w.State != "ready" {
-		return nil, ipc.Errorf("conflict", "task %d has no ready workspace; start it with `suki task start %d`", p.Task, p.Task)
+		return nil, ipc.Errorf("conflict", "task %d has no ready workspace; start it with `narby task start %d`", p.Task, p.Task)
 	}
 	if exists, err := workspace.PathExists(w.Path); err != nil {
 		return nil, err

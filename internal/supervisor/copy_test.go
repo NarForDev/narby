@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/workspace"
+	"github.com/NarForDev/narby/internal/workspace"
 )
 
 // The setup script hashes .env, so it passes only if .env was copied first.
@@ -119,7 +119,7 @@ func TestCopyFailureSaysWhatToRunNext(t *testing.T) {
 	task := newTaskIn(t, dir, project, "Fix")
 	err := call(t, dir, "task.start", taskStartParams{ID: task.ID, Base: "other"}, nil)
 	for _, want := range []string{"copied .env; could not copy 1 file: cfg/local.env (", "setup did not run",
-		fmt.Sprintf("run `suki copy %d` and `suki run %d setup`", task.ID, task.ID)} {
+		fmt.Sprintf("run `narby copy %d` and `narby run %d setup`", task.ID, task.ID)} {
 		if errCode(err) != "copy_failed" || !strings.Contains(err.Error(), want) {
 			t.Fatalf("start: want %q in %v", want, err)
 		}
@@ -129,7 +129,7 @@ func TestCopyFailureSaysWhatToRunNext(t *testing.T) {
 	}
 	err = call(t, dir, "copy.run", copyRunParams{Task: task.ID}, nil)
 	if errCode(err) != "copy_failed" || strings.Contains(err.Error(), "worktree is ready") ||
-		!strings.Contains(err.Error(), fmt.Sprintf("fix it and run `suki copy %d` again", task.ID)) {
+		!strings.Contains(err.Error(), fmt.Sprintf("fix it and run `narby copy %d` again", task.ID)) {
 		t.Fatalf("copy again: %v", err)
 	}
 

@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NarForDev/suki/internal/claude"
-	"github.com/NarForDev/suki/internal/claude/claudetest"
-	"github.com/NarForDev/suki/internal/codex/codextest"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/claude"
+	"github.com/NarForDev/narby/internal/claude/claudetest"
+	"github.com/NarForDev/narby/internal/codex/codextest"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 // setupClaude is setup with Claude Code as the only provider; runs' arguments
@@ -96,7 +96,7 @@ func TestClaudeTurnStreamsAndContinuesItsSession(t *testing.T) {
 	if len(runs) != 2 {
 		t.Fatalf("runs: %q", runs)
 	}
-	for _, want := range []string{"--strict-mcp-config", "--permission-prompt-tool", "mcp__suki__approve", "--setting-sources"} {
+	for _, want := range []string{"--strict-mcp-config", "--permission-prompt-tool", "mcp__narby__approve", "--setting-sources"} {
 		if !slices.Contains(runs[0], want) {
 			t.Errorf("first run lacks %s: %q", want, runs[0])
 		}
@@ -172,7 +172,7 @@ func TestClaudeFailures(t *testing.T) {
 		t.Fatalf("crash: %s", last.Data)
 	}
 	e = setupClaude(t, claudetest.Options{})
-	e.m.cfg.Providers = []Provider{Claude([]string{"suki-no-such-claude"})}
+	e.m.cfg.Providers = []Provider{Claude([]string{"narby-no-such-claude"})}
 	events = e.turn(t, "hello", nil)
 	if outcome(t, events) != "failed" || !strings.Contains(field[string](t, events[len(events)-1], "error"), "not installed") {
 		t.Fatalf("missing: %s", events[len(events)-1].Data)

@@ -1,7 +1,7 @@
 // Package claude runs Claude Code headless for one turn: `claude -p` with
 // stream-json input and output, signed in with the user's own Claude Code
-// login, which Suki never reads. Permission prompts go to a local MCP tool
-// served by this package (see approve.go), so the user answers them in Suki.
+// login, which Narby never reads. Permission prompts go to a local MCP tool
+// served by this package (see approve.go), so the user answers them in Narby.
 package claude
 
 import (
@@ -18,7 +18,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/NarForDev/suki/internal/proc"
+	"github.com/NarForDev/narby/internal/proc"
 )
 
 var ErrNotInstalled = errors.New("claude is not installed or not on PATH")
@@ -57,7 +57,7 @@ type Options struct {
 	Message func(Message)
 	// Approve answers a permission prompt; it may block until ctx ends.
 	Approve func(ctx context.Context, p Permission) Decision
-	// Tools are served beside approve, as mcp__suki__<name>, and allowed
+	// Tools are served beside approve, as mcp__narby__<name>, and allowed
 	// without a permission prompt.
 	Tools []Tool
 }
@@ -88,7 +88,7 @@ func Start(opts Options) (*Process, error) {
 		return nil, err
 	}
 	p := &Process{srv: srv, stderr: &tail{limit: 8 << 10}, exited: make(chan struct{}), done: make(chan struct{})}
-	if p.dir, err = os.MkdirTemp("", "suki-claude"); err != nil {
+	if p.dir, err = os.MkdirTemp("", "narby-claude"); err != nil {
 		srv.close()
 		return nil, err
 	}
@@ -103,8 +103,8 @@ func Start(opts Options) (*Process, error) {
 	}
 	args := append(command[1:len(command):len(command)],
 		"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-		"--permission-mode", mode, "--permission-prompt-tool", "mcp__suki__approve",
-		// Only Suki's MCP server and the user's own settings: hooks and MCP
+		"--permission-mode", mode, "--permission-prompt-tool", "mcp__narby__approve",
+		// Only Narby's MCP server and the user's own settings: hooks and MCP
 		// servers in the worktree are content the agent itself can write.
 		"--mcp-config", config, "--strict-mcp-config", "--setting-sources", "user")
 	if mode == "plan" {
@@ -115,7 +115,7 @@ func Start(opts Options) (*Process, error) {
 	if len(opts.Tools) > 0 {
 		names := make([]string, len(opts.Tools))
 		for i, t := range opts.Tools {
-			names[i] = "mcp__suki__" + t.Name
+			names[i] = "mcp__narby__" + t.Name
 		}
 		args = append(args, "--allowedTools", strings.Join(names, ","))
 	}

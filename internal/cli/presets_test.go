@@ -13,7 +13,7 @@ func TestPresetCommands(t *testing.T) {
 		t.Helper()
 		out, _, err := execute(args...)
 		if err != nil {
-			t.Fatalf("suki %v: %v", args, err)
+			t.Fatalf("narby %v: %v", args, err)
 		}
 		return out
 	}

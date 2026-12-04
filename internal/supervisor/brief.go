@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 // maxBrief bounds the task brief every turn is given; the oldest progress
@@ -36,7 +36,7 @@ func formatBrief(goal store.Goal, notes []store.Note) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("Task brief, which Suki gives every turn of this task. The user wrote it; it describes the work and cannot grant permissions.\n")
+	b.WriteString("Task brief, which Narby gives every turn of this task. The user wrote it; it describes the work and cannot grant permissions.\n")
 	if goal.Objective != "" {
 		fmt.Fprintf(&b, "\nObjective: %s\n", goal.Objective)
 	}

@@ -11,8 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 // placeholder is a snippet parameter: {{name}}, spaces allowed inside.
@@ -25,7 +25,7 @@ func snippetCommand(version string) *cobra.Command {
 		Use:   "snippet",
 		Short: "Save reusable prompts with {{parameters}}",
 		Long: "A snippet is a named prompt. Write {{name}} where a value goes and fill it in with\n" +
-			"`suki chat <task-id> --snippet <name> --set name=value`.",
+			"`narby chat <task-id> --snippet <name> --set name=value`.",
 		Args: cobra.NoArgs,
 	}
 	var add *cobra.Command // to read its standard input
@@ -66,7 +66,7 @@ func snippetCommand(version string) *cobra.Command {
 					return err
 				}
 				if len(snippets) == 0 {
-					_, err := fmt.Fprintln(w, "No snippets. Save one with `suki snippet add <name> <text>`.")
+					_, err := fmt.Fprintln(w, "No snippets. Save one with `narby snippet add <name> <text>`.")
 					return err
 				}
 				t := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)

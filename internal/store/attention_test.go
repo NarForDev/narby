@@ -7,7 +7,7 @@ import (
 )
 
 func TestAttention(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	p, taskID := newTask(t, s)
 	if got, err := s.Attention(); err != nil || len(got) != 0 {
 		t.Fatalf("fresh: %+v %v", got, err)

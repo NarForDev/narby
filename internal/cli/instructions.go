@@ -7,8 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 func taskInstructionsCommand(version string) *cobra.Command {
@@ -32,12 +32,12 @@ func printInstructions(w io.Writer, in *supervisor.TaskInstructions) error {
 		fmt.Fprintln(t, "FILE\tBYTES\tLOADED BY")
 		for _, f := range in.Files {
 			if f.Error != "" {
-				fmt.Fprintf(t, "%s\t-\tSuki could not read it: %s\n", transcript.Clean(f.Path), transcript.Clean(f.Error))
+				fmt.Fprintf(t, "%s\t-\tNarby could not read it: %s\n", transcript.Clean(f.Path), transcript.Clean(f.Error))
 				continue
 			}
 			by := f.LoadedBy
-			if by == "suki" {
-				by = "Suki (added to the agent's instructions)"
+			if by == "narby" {
+				by = "Narby (added to the agent's instructions)"
 			}
 			if f.Truncated {
 				by += ", cut to the 32 KiB limit"

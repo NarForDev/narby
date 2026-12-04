@@ -7,7 +7,7 @@ import (
 )
 
 func TestMemories(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	p, err := s.AddProject("repo", "/repo", now)
 	if err != nil {
 		t.Fatal(err)

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NarForDev/suki/internal/git"
+	"github.com/NarForDev/narby/internal/git"
 )
 
 func TestTaskDiffSelectsCommitsRangesAndTheWorktree(t *testing.T) {

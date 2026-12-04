@@ -7,9 +7,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 func usageCommand(version string) *cobra.Command {
@@ -109,8 +109,8 @@ func printClaudeStatus(w io.Writer, st supervisor.ClaudeStatus) error {
 		lines = append(lines, "ANTHROPIC_API_KEY is also set, but Claude Code prefers the credential above.")
 	}
 	lines = append(lines,
-		"This is the supervisor's environment, which Suki passes to `claude -p`; restart the",
-		"supervisor (`suki supervisor stop`) after changing it. Suki does not check that a key works.")
+		"This is the supervisor's environment, which Narby passes to `claude -p`; restart the",
+		"supervisor (`narby supervisor stop`) after changing it. Narby does not check that a key works.")
 	for _, l := range lines {
 		if _, err := fmt.Fprintln(w, l); err != nil {
 			return err

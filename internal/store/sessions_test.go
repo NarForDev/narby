@@ -7,7 +7,7 @@ import (
 )
 
 func TestSessionTurnsEventsAndApprovals(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	p, taskID := newTask(t, s)
 	session, err := s.Session(taskID, "codex", now)
 	if err != nil {
@@ -69,7 +69,7 @@ func TestSessionTurnsEventsAndApprovals(t *testing.T) {
 }
 
 func TestRecoverTurnsMarksRunningTurnsLost(t *testing.T) {
-	s := open(t, filepath.Join(t.TempDir(), "suki.db"))
+	s := open(t, filepath.Join(t.TempDir(), "narby.db"))
 	_, taskID := newTask(t, s)
 	session, err := s.Session(taskID, "codex", now)
 	must(t, err)

@@ -15,7 +15,7 @@ type TaskSource struct {
 	Body        string `json:"body,omitempty"`
 	HeadRef     string `json:"head_ref,omitempty"`  // the branch, or the pull request's head branch
 	StartRef    string `json:"start_ref,omitempty"` // what task start uses without --base
-	BaseRef     string `json:"base_ref,omitempty"`  // the branch suki update merges from
+	BaseRef     string `json:"base_ref,omitempty"`  // the branch narby update merges from
 	ContextSent bool   `json:"context_sent"`        // the title and body went to the agent
 	FromFork    bool   `json:"from_fork,omitempty"` // the pull request's head is in a fork
 }

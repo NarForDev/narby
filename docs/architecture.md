@@ -10,7 +10,7 @@ views. A per-user supervisor owns the SQLite database and serves clients over a
 local socket. It registers repositories, stores tasks and goals, and creates and
 removes task worktrees by running git. Each agent turn runs in the task's
 worktree through one of three providers: `codex app-server` (also used for the
-Codex sign-in), `claude -p` with your own Claude Code sign-in, or Suki's own
+Codex sign-in), `claude -p` with your own Claude Code sign-in, or Narby's own
 tool loop against a local Ollama server; events are stored and streamed to
 clients, and approval requests wait for the user. It shows a task's diff against
 its base commit and runs each repository's checks in task worktrees. Line
@@ -26,7 +26,7 @@ One executable will have CLI, TUI, local-supervisor, and MCP-server modes. Clien
 reach the supervisor through a versioned user-restricted local transport. The
 supervisor owns durable state, agent sessions, approvals, workspace coordination,
 commands, and routines. It connects directly to user-selected services; there is
-no Suki-hosted inference proxy or hosted task database.
+no Narby-hosted inference proxy or hosted task database.
 
 Windows is the first target. Unix implementations must be tested before claiming
 support for the full application. CI runs the full test suite and builds on
@@ -92,7 +92,7 @@ alongside are not distinguished yet.
 A fork is a new chat recording its parent chat and event. At the parent's
 latest event, a provider implementing `agent.Forker` copies the thread itself
 at the fork's first turn (`agent.ForkRun.BeginFork`): Codex `thread/fork`,
-Claude Code `--resume --fork-session`, Ollama a copy of Suki's history file.
+Claude Code `--resume --fork-session`, Ollama a copy of Narby's history file.
 Otherwise the parent's user and agent messages up to the event are replayed
 as text before the first prompt. The fork's label and first-turn notice say
 which, and a native fork that fails ends the turn rather than starting over.
@@ -106,10 +106,10 @@ happens through `agent.Handler`. Codex (`internal/agent/codex.go`) and Claude
 Code (`internal/agent/claude.go`, `internal/claude`) implement it; a task's
 session records which one it uses. Claude Code's permission prompts arrive at a
 per-turn loopback MCP server (`--permission-prompt-tool`) that requires a random
-bearer token and turns them into ordinary Suki approvals. Ollama
+bearer token and turns them into ordinary Narby approvals. Ollama
 (`internal/agent/ollama.go`, `internal/ollama`) has no agent of its own: the
 provider runs the tool loop, confines its tools to the worktree, sends every
-command through a Suki approval, and keeps each thread's bounded message
+command through a Narby approval, and keeps each thread's bounded message
 history in the state directory.
 
 - Codex: documented app-server protocol; initialization, threads, turns, approvals,
@@ -118,7 +118,7 @@ history in the state directory.
   MCP permission-prompt tool as a Go-native approval bridge. Validate restrictions
   and version requirements before adopting it. Subscription authorization is a
   separate release dependency. A direct API client is not the full Claude harness.
-- Ollama: local HTTP inference plus Suki-owned context/tool loop, permissions,
+- Ollama: local HTTP inference plus Narby-owned context/tool loop, permissions,
   bounded outputs, loop limits, version-checked writes, and actual command results.
 - API keys: supported native provider path where available; explicit separate
   harness path when needed. Preserve authentication identity and usage distinctions.
@@ -192,7 +192,7 @@ Gloss):
   the supervisor's file lock and detached launch, starting children without a
   console, process statistics for `doctor`, and the state directory's access
   control.
-- `github.com/charmbracelet/x/term` (Suki does not use `golang.org/x/term`):
+- `github.com/charmbracelet/x/term` (Narby does not use `golang.org/x/term`):
   terminal detection and reading an API key without echo, from the same family
   as the TUI libraries.
 - `github.com/charmbracelet/x/ansi`: measuring, cutting and wrapping text that

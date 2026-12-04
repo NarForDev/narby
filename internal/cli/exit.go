@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/ipc"
+	"github.com/NarForDev/narby/internal/ipc"
 )
 
 // Exit codes. Scripts depend on them; docs/automation.md documents them.
@@ -61,7 +61,7 @@ func markUsageErrors(c *cobra.Command) {
 	c.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return usage(err) })
 	if c.HasSubCommands() && !c.Runnable() {
 		// Cobra validates no arguments of a group without a run function, so
-		// `suki task bogus` would print help and succeed.
+		// `narby task bogus` would print help and succeed.
 		c.RunE = func(cmd *cobra.Command, _ []string) error { return cmd.Help() }
 	}
 	if args := c.Args; args != nil {

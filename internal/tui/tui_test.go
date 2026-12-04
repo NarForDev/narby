@@ -17,11 +17,11 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/NarForDev/suki/internal/codex/codextest"
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/codex/codextest"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 func TestMain(m *testing.M) {
@@ -36,7 +36,7 @@ func TestMain(m *testing.M) {
 // serve runs a supervisor with the fake Codex and returns its state directory.
 func serve(t *testing.T) string {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "suki") // short: socket paths have a length limit
+	dir, err := os.MkdirTemp("", "narby") // short: socket paths have a length limit
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func serve(t *testing.T) string {
 	go func() {
 		// No real Claude Code, Ollama or gh: only the fake Codex answers.
 		done <- supervisor.Run(ctx, supervisor.Config{Dir: dir, Version: "test", Codex: codextest.Command(t, codextest.Options{}),
-			Claude: []string{"suki-no-such-claude"}, Ollama: "http://127.0.0.1:1", GH: "suki-no-such-gh"})
+			Claude: []string{"narby-no-such-claude"}, Ollama: "http://127.0.0.1:1", GH: "narby-no-such-gh"})
 	}()
 	t.Cleanup(func() { cancel(); <-done; os.RemoveAll(dir) })
 	conn, err := supervisor.Connect(ctx, dir, "test", func() error { return nil })
@@ -179,7 +179,7 @@ func TestHomeRegistersARepositoryAndStartsATask(t *testing.T) {
 	h.key("n")
 	h.typeLine("Fix login")
 	h.until("Fix login · idle")
-	h.until("suki/1-fix-login")
+	h.until("narby/1-fix-login")
 }
 
 func TestChatTurnApprovalSteerQueueAndStop(t *testing.T) {
@@ -374,7 +374,7 @@ func TestAttentionQueue(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.until("✗ #1   Fix  checks failing: lint")
-	h.until("idle · codex · suki/1-fix · now · ✗ 0/1 checks") // the dashboard row
+	h.until("idle · codex · narby/1-fix · now · ✗ 0/1 checks") // the dashboard row
 	if v := h.view(); strings.Index(v, "turn failed") > strings.Index(v, "checks failing") {
 		t.Fatalf("failed turns come before failing checks:\n%s", v)
 	}
@@ -419,8 +419,8 @@ func TestDetails(t *testing.T) {
 	now := time.Now()
 	a := newApp(Options{})
 	a.attention = []store.Attention{{TaskID: 1, Provider: "claude", ActiveAt: now.Add(-3 * time.Hour), PassedChecks: 2}}
-	task := supervisor.TaskView{Task: store.Task{ID: 1, UpdatedAt: now}, Workspace: &store.Workspace{Branch: "suki/1-x"}}
-	if got := ansi.Strip(a.details(task, now)); got != "claude · suki/1-x · 3h ago · ✓ 2/2 checks" {
+	task := supervisor.TaskView{Task: store.Task{ID: 1, UpdatedAt: now}, Workspace: &store.Workspace{Branch: "narby/1-x"}}
+	if got := ansi.Strip(a.details(task, now)); got != "claude · narby/1-x · 3h ago · ✓ 2/2 checks" {
 		t.Fatalf("details: %q", got)
 	}
 	// Without a session or checks: the task's own update time.
@@ -827,7 +827,7 @@ func TestStdinCommandsAreRefused(t *testing.T) {
 	if cmd := a.command("/pr reply 12 -", 7); cmd != nil || ran {
 		t.Fatal("ran a command that reads standard input")
 	}
-	if l := a.tabs.focused().lines; !strings.Contains(l[len(l)-1].Text, "run suki pr reply 7 12 - in a terminal") {
+	if l := a.tabs.focused().lines; !strings.Contains(l[len(l)-1].Text, "run narby pr reply 7 12 - in a terminal") {
 		t.Fatalf("refusal: %v", l)
 	}
 	if readsStdin([]string{"check", "add", "1", "t", "--", "cat", "-"}) {

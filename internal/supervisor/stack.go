@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/NarForDev/suki/internal/git"
-	"github.com/NarForDev/suki/internal/ipc"
+	"github.com/NarForDev/narby/internal/git"
+	"github.com/NarForDev/narby/internal/ipc"
 )
 
 type stackSetParams struct {
@@ -262,7 +262,7 @@ func (s *supervisor) restack(p taskParams) (any, error) {
 		return nil, err
 	}
 	if len(order) == 0 {
-		return nil, badRequest("task %d is not stacked and nothing is stacked on it; stack it with `suki task stack %d --on <parent>`", p.Task, p.Task)
+		return nil, badRequest("task %d is not stacked and nothing is stacked on it; stack it with `narby task stack %d --on <parent>`", p.Task, p.Task)
 	}
 	r := RestackResult{Task: p.Task, Updated: []UpdateResult{}, Skipped: []int64{}}
 	for _, id := range order {

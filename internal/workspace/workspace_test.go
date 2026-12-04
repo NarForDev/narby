@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NarForDev/suki/internal/git"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/git"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 var ctx = context.Background()
@@ -24,7 +24,7 @@ type fixture struct {
 
 func setup(t *testing.T) *fixture {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "suki.db"))
+	st, err := store.Open(filepath.Join(t.TempDir(), "narby.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,10 +88,10 @@ func TestCreateChecksOutTaskBranchWithoutTouchingMainCheckout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w.Branch != "suki/1-fix-login" || w.State != "ready" || !Within(w.Path, f.m.Root()) {
+	if w.Branch != "narby/1-fix-login" || w.State != "ready" || !Within(w.Path, f.m.Root()) {
 		t.Fatalf("workspace: %+v", w)
 	}
-	if got := f.gitRun(w.Path, "rev-parse", "--abbrev-ref", "HEAD"); got != "suki/1-fix-login\n" {
+	if got := f.gitRun(w.Path, "rev-parse", "--abbrev-ref", "HEAD"); got != "narby/1-fix-login\n" {
 		t.Fatalf("worktree on %q", got)
 	}
 	if after := f.gitRun(task.ProjectRoot, "rev-parse", "HEAD"); after != head {
@@ -108,7 +108,7 @@ func TestCreateChecksOutTaskBranchWithoutTouchingMainCheckout(t *testing.T) {
 func TestCreateRefusesForeignBranchAndLeavesNothing(t *testing.T) {
 	f := setup(t)
 	task := f.task("Fix login")
-	f.gitRun(task.ProjectRoot, "branch", "suki/1-fix-login")
+	f.gitRun(task.ProjectRoot, "branch", "narby/1-fix-login")
 	_, err := f.m.Create(ctx, task, "HEAD")
 	if !errors.Is(err, ErrConflict) {
 		t.Fatalf("err=%v", err)
@@ -192,10 +192,10 @@ func TestReconcileFinishesCompletedCreate(t *testing.T) {
 	path := filepath.Join(f.m.Root(), "1", "1")
 	head := f.gitRun(task.ProjectRoot, "rev-parse", "HEAD")
 	head = head[:len(head)-1]
-	if _, err := f.store.InsertWorkspace(task.ID, path, "suki/1-fix-login", head, time.Now()); err != nil {
+	if _, err := f.store.InsertWorkspace(task.ID, path, "narby/1-fix-login", head, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if err := git.AddWorktree(ctx, task.ProjectRoot, path, "suki/1-fix-login", head); err != nil {
+	if err := git.AddWorktree(ctx, task.ProjectRoot, path, "narby/1-fix-login", head); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.m.Reconcile(ctx); err != nil {
@@ -217,7 +217,7 @@ func TestReconcileUndoesPartialCreate(t *testing.T) {
 	if err := os.MkdirAll(path, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.store.InsertWorkspace(task.ID, path, "suki/1-fix-login", "0000000000000000000000000000000000000000", time.Now()); err != nil {
+	if _, err := f.store.InsertWorkspace(task.ID, path, "narby/1-fix-login", "0000000000000000000000000000000000000000", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.m.Reconcile(ctx); err != nil {

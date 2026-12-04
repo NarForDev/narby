@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NarForDev/suki/internal/agent"
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/store"
-	"github.com/NarForDev/suki/internal/workspace"
+	"github.com/NarForDev/narby/internal/agent"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/store"
+	"github.com/NarForDev/narby/internal/workspace"
 )
 
 // maxPrompt bounds one message to the agent.
@@ -98,7 +98,7 @@ func (s *supervisor) startTurn(p turnStartParams) (any, error) {
 			if cur, ok, err := s.store.TaskSession(p.Task); err != nil {
 				return nil, err
 			} else if p.Chat != 0 && (!ok || cur.ID != p.Chat) {
-				return nil, ipc.Errorf("conflict", "queued messages start on task %d's current chat; select chat %d with `suki chat select %d %d` first",
+				return nil, ipc.Errorf("conflict", "queued messages start on task %d's current chat; select chat %d with `narby chat select %d %d` first",
 					p.Task, p.Chat, p.Task, p.Chat)
 			}
 			q, err := s.store.Enqueue(p.Task, text, time.Now())
@@ -130,7 +130,7 @@ func (s *supervisor) beginChatTurn(taskID, chatID int64, text string) (agent.Sta
 		return agent.Started{}, fmt.Errorf("task %d: %w", taskID, err)
 	}
 	if task.State != "active" {
-		return agent.Started{}, ipc.Errorf("conflict", "task %d is %s; start it with `suki task start %d` first", task.ID, task.State, task.ID)
+		return agent.Started{}, ipc.Errorf("conflict", "task %d is %s; start it with `narby task start %d` first", task.ID, task.State, task.ID)
 	}
 	w, ok, err := s.store.LatestWorkspace(task.ID)
 	if err != nil {

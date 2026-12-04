@@ -10,10 +10,10 @@ import (
 	"time"
 )
 
-const marker = "suki-fake-script"
+const marker = "narby-fake-script"
 
 // TestMain makes the test binary a script when started with marker:
-// `<binary> suki-fake-script <action>`.
+// `<binary> narby-fake-script <action>`.
 func TestMain(m *testing.M) {
 	if len(os.Args) >= 3 && os.Args[1] == marker {
 		os.Exit(fake(os.Args[2]))
@@ -25,7 +25,7 @@ func fake(action string) int {
 	switch action {
 	case "env":
 		wd, _ := os.Getwd()
-		fmt.Printf("%s %s\n", filepath.Base(wd), os.Getenv("SUKI_TEST_VALUE"))
+		fmt.Printf("%s %s\n", filepath.Base(wd), os.Getenv("NARBY_TEST_VALUE"))
 		return 0
 	case "fail":
 		fmt.Fprintln(os.Stderr, "setup broke")
@@ -41,7 +41,7 @@ func script(action string) []string { return []string{os.Args[0], marker, action
 func TestRunUsesDirAndEnv(t *testing.T) {
 	dir := t.TempDir()
 	r := Run(context.Background(), Command{
-		Argv: script("env"), Dir: dir, Env: append(os.Environ(), "SUKI_TEST_VALUE=from-config"), Timeout: time.Minute,
+		Argv: script("env"), Dir: dir, Env: append(os.Environ(), "NARBY_TEST_VALUE=from-config"), Timeout: time.Minute,
 	})
 	if r.State != "passed" || *r.ExitCode != 0 || r.Output != filepath.Base(dir)+" from-config\n" {
 		t.Fatalf("%+v", r)

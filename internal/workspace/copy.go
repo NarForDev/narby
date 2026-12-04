@@ -14,7 +14,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/NarForDev/suki/internal/git"
+	"github.com/NarForDev/narby/internal/git"
 )
 
 // MaxCopySize bounds one file copied into a worktree.
@@ -227,7 +227,7 @@ func copyFile(src, dst *os.Root, name string, perm fs.FileMode, old fs.FileInfo)
 	}
 	target := name
 	if old != nil {
-		target = name + ".suki-" + rand.Text()[:8] + ".tmp"
+		target = name + ".narby-" + rand.Text()[:8] + ".tmp"
 	}
 	out, err := dst.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {

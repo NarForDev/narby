@@ -48,7 +48,7 @@ func TestLoadRejectsInvalidFiles(t *testing.T) {
 		"not JSON":        {`version = 1`, "invalid JSON"},
 		"trailing data":   {`{"version": 1} {"version": 1}`, "invalid JSON"},
 		"bad env name":    {`{"version": 1, "env": {"A-B": "x"}}`, `invalid variable name "A-B"`},
-		"reserved prefix": {`{"version": 1, "env": {"suki_port": "1"}}`, "reserved"},
+		"reserved prefix": {`{"version": 1, "env": {"narby_port": "1"}}`, "reserved"},
 		"NUL value":       {`{"version": 1, "env": {"A": "a\u0000b"}}`, "NUL"},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -7,9 +7,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/git"
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/transcript"
+	"github.com/NarForDev/narby/internal/git"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/transcript"
 )
 
 // remoteTimeout covers a push and the hooks it runs (git allows 5 minutes).
@@ -48,7 +48,7 @@ func commitCommand(version string) *cobra.Command {
 				if err := printBranchStatus(cmd.OutOrStdout(), st); err != nil {
 					return err
 				}
-				_, err := fmt.Fprintln(cmd.OutOrStdout(), "Commit with: suki commit", id, `-m "message" [--all]`)
+				_, err := fmt.Fprintln(cmd.OutOrStdout(), "Commit with: narby commit", id, `-m "message" [--all]`)
 				return err
 			}
 			var result supervisor.CommitResult
@@ -188,7 +188,7 @@ func updateCommand(version string) *cobra.Command {
 		result: func() any { return &supervisor.UpdateResult{} },
 		flags: func(cmd *cobra.Command) {
 			cmd.Long = "Merges the branch the task started from (or --base) into the task's branch.\n" +
-				"Suki merges rather than rebases: a pushed task branch keeps its commits, so the\n" +
+				"Narby merges rather than rebases: a pushed task branch keeps its commits, so the\n" +
 				"next push needs no force. The worktree must have no uncommitted changes. If the\n" +
 				"merge conflicts, it is aborted, nothing changes, and the files are listed."
 			cmd.Flags().StringVar(&base, "base", "", "The branch to merge; the task's recorded base if not given")

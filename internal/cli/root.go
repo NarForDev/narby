@@ -12,9 +12,9 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/roadmap"
-	"github.com/NarForDev/suki/internal/supervisor"
-	"github.com/NarForDev/suki/internal/tui"
+	"github.com/NarForDev/narby/internal/roadmap"
+	"github.com/NarForDev/narby/internal/supervisor"
+	"github.com/NarForDev/narby/internal/tui"
 )
 
 func NewCommand(version string) *cobra.Command {
@@ -25,11 +25,11 @@ func NewCommand(version string) *cobra.Command {
 
 func newRoot(version string) *cobra.Command {
 	root := &cobra.Command{
-		Use:   "suki",
+		Use:   "narby",
 		Short: "A local-first coding-agent workspace",
-		Long: "Suki runs your own coding agents in isolated task worktrees: Codex, Claude Code\n" +
-			"or local Ollama models. Talk to a task's agent with `suki chat`. Sign-in stays with\n" +
-			"each provider's own tools. Run `suki` with no arguments in a terminal for the interface.",
+		Long: "Narby runs your own coding agents in isolated task worktrees: Codex, Claude Code\n" +
+			"or local Ollama models. Talk to a task's agent with `narby chat`. Sign-in stays with\n" +
+			"each provider's own tools. Run `narby` with no arguments in a terminal for the interface.",
 		Args:          cobra.NoArgs,
 		SilenceErrors: true,
 		SilenceUsage:  true,
@@ -41,11 +41,11 @@ func newRoot(version string) *cobra.Command {
 		},
 	}
 	root.Version = version
-	root.SetVersionTemplate("suki {{.Version}}\n")
+	root.SetVersionTemplate("narby {{.Version}}\n")
 	root.AddCommand(&cobra.Command{
 		Use: "version", Short: "Print the build version", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			_, err := fmt.Fprintln(cmd.OutOrStdout(), "suki", version)
+			_, err := fmt.Fprintln(cmd.OutOrStdout(), "narby", version)
 			return err
 		},
 	})

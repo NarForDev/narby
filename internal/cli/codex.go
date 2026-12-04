@@ -13,7 +13,7 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
-	"github.com/NarForDev/suki/internal/supervisor"
+	"github.com/NarForDev/narby/internal/supervisor"
 )
 
 func codexCommand(version string) *cobra.Command {
@@ -42,9 +42,9 @@ func codexLoginCommand(version string) *cobra.Command {
 		Use:   "login",
 		Short: "Sign in to Codex with ChatGPT or an API key (Codex stores the credentials)",
 		Long: "Sign in to Codex with ChatGPT. Codex runs the sign-in and stores the credentials;\n" +
-			"Suki never sees them. With --json, writes the started sign-in, then the result.\n\n" +
+			"Narby never sees them. With --json, writes the started sign-in, then the result.\n\n" +
 			"With --with-api-key, reads an OpenAI API key from stdin (typed without echo at a\n" +
-			"terminal) and hands it to Codex's own API-key sign-in. Codex stores the key; Suki\n" +
+			"terminal) and hands it to Codex's own API-key sign-in. Codex stores the key; Narby\n" +
 			"keeps no copy. Codex does not check the key until a turn uses it.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -140,7 +140,7 @@ func printLoginInstructions(cmd *cobra.Command, login supervisor.CodexLogin) {
 		fmt.Fprintf(out, "Sign in to Codex in your browser:\n  %s\n", login.AuthURL)
 		if isTerminal(out) {
 			if err := openBrowser(login.AuthURL); err != nil {
-				fmt.Fprintf(cmd.ErrOrStderr(), "suki: could not open a browser: %v\n", err)
+				fmt.Fprintf(cmd.ErrOrStderr(), "narby: could not open a browser: %v\n", err)
 			}
 		}
 	}
@@ -149,7 +149,7 @@ func printLoginInstructions(cmd *cobra.Command, login supervisor.CodexLogin) {
 
 func printCodexStatus(w io.Writer, st supervisor.CodexStatus) error {
 	if !st.SignedIn {
-		_, err := fmt.Fprintf(w, "Codex %s: not signed in. Run `suki codex login`.\n", st.Version)
+		_, err := fmt.Fprintf(w, "Codex %s: not signed in. Run `narby codex login`.\n", st.Version)
 		return err
 	}
 	how := map[string]string{"chatgpt": "ChatGPT", "apiKey": "an API key", "amazonBedrock": "Amazon Bedrock"}[st.Account.Type]

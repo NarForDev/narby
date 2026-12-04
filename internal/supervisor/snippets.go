@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NarForDev/suki/internal/ipc"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/ipc"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 var snippetName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$`)
@@ -38,7 +38,7 @@ func (s *supervisor) addSnippet(p snippetParams) (any, error) {
 	}
 	sn, err := s.store.AddSnippet(p.Name, p.Body, time.Now())
 	if errors.Is(err, store.ErrConflict) {
-		return nil, ipc.Errorf("conflict", "a snippet named %s already exists; remove it first with `suki snippet rm %s`", p.Name, p.Name)
+		return nil, ipc.Errorf("conflict", "a snippet named %s already exists; remove it first with `narby snippet rm %s`", p.Name, p.Name)
 	}
 	return sn, err
 }

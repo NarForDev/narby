@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NarForDev/suki/internal/claude/claudetest"
-	"github.com/NarForDev/suki/internal/codex/codextest"
-	"github.com/NarForDev/suki/internal/ollama"
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/claude/claudetest"
+	"github.com/NarForDev/narby/internal/codex/codextest"
+	"github.com/NarForDev/narby/internal/ollama"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 // turnOn runs prompt on the task's chat (its current one if 0) and returns
@@ -389,7 +389,7 @@ func TestForkToAnotherProviderReplays(t *testing.T) {
 		t.Fatalf("replay: %q", e.chat(t, fork.ID).Fork.Replay)
 	}
 	if _, err := e.m.ForkTo(e.task, fork.Fork.From, 0, "nope"); err == nil {
-		t.Fatal("fork to a provider this suki cannot run")
+		t.Fatal("fork to a provider this narby cannot run")
 	}
 	// Naming the chat's own provider is a plain fork, copied natively.
 	same, err := e.m.ForkTo(e.task, fork.Fork.From, 0, e.m.cfg.Providers[0].Name())

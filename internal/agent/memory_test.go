@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/narby/internal/store"
 )
 
 type fakeMemory struct{ kept []string }

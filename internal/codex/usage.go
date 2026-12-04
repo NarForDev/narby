@@ -61,7 +61,7 @@ func (s *Server) RateLimits(ctx context.Context) (RateLimits, error) {
 	return r, err
 }
 
-// LoginWithAPIKey hands an OpenAI API key to Codex, which stores it; Suki
+// LoginWithAPIKey hands an OpenAI API key to Codex, which stores it; Narby
 // keeps no copy. Codex does not check the key until it is used.
 func (s *Server) LoginWithAPIKey(ctx context.Context, key string) error {
 	return s.Call(ctx, "account/login/start", loginAccountParams{Type: "apiKey", APIKey: key}, nil)
