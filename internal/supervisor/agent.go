@@ -223,6 +223,7 @@ func (s *supervisor) sendQueue(p taskParams) (any, error) {
 // more work until the user sends a message or `queue send`.
 func (s *supervisor) turnEnded(taskID, turnID int64, state string) {
 	s.planGiven(taskID, turnID, state)
+	go s.delegatedTurnEnded(taskID, turnID, state) // commits, so not on the agent's goroutine
 	if state != "completed" || s.ops.Err() != nil {
 		return
 	}

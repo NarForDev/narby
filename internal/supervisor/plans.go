@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/NarForDev/suki/internal/agent"
@@ -61,6 +62,19 @@ func (s *supervisor) approvePlan(p planApproveParams) (any, error) {
 	if s.agents.Running(p.Task) {
 		return nil, ipc.Errorf("conflict", "task %d has a running turn; approve its plan once it completes", p.Task)
 	}
+	task, err := s.store.Task(p.Task)
+	if err != nil {
+		return nil, fmt.Errorf("task %d: %w", p.Task, err)
+	}
+	// A lead's plan may delegate: its block is checked before approving.
+	var specs []delegateSpec
+	if lead, err := s.store.IsLead(p.Task); err != nil {
+		return nil, err
+	} else if proposed, err := s.store.Plan(p.Task); lead && err == nil && proposed.ID == p.ID {
+		if specs, err = parseDelegation(proposed.Text); err != nil {
+			return nil, ipc.Errorf("conflict", "task %d's plan cannot be approved: %v; ask its agent to correct the plan", p.Task, err)
+		}
+	}
 	plan, err := s.store.ApprovePlan(p.Task, p.ID, time.Now())
 	switch {
 	case errors.Is(err, store.ErrNotFound):
@@ -72,8 +86,17 @@ func (s *supervisor) approvePlan(p planApproveParams) (any, error) {
 			p.Task, plan.ID, p.ID, p.Task)
 	case errors.Is(err, store.ErrConflict):
 		return nil, ipc.Errorf("conflict", "task %d's plan is %s, not waiting for approval", p.Task, plan.State)
+	case err != nil || len(specs) == 0:
+		return ApprovedPlan{Plan: plan}, err
 	}
-	return plan, err
+	delegated, err := s.delegate(task, plan, specs)
+	return ApprovedPlan{Plan: plan, Delegated: delegated}, err
+}
+
+// ApprovedPlan is an approved plan and the tasks it delegated.
+type ApprovedPlan struct {
+	store.Plan
+	Delegated []int64 `json:"delegated,omitempty"`
 }
 
 // cancelPlan ends plan mode and forgets the plan.
@@ -99,6 +122,14 @@ func (s *supervisor) startAgentTurn(taskID, chatID int64, cwd, base, text string
 	if err != nil {
 		return agent.Started{}, err
 	}
+	task, err := s.store.Task(taskID)
+	if err != nil {
+		return agent.Started{}, err
+	}
+	if opts.Brief, err = s.brief(task); err != nil {
+		return agent.Started{}, err
+	}
+	opts.Memory = taskMemory{s: s, project: task.ProjectID, task: taskID, provider: provider.Name()}
 	if settings.Personality != "" {
 		profile, err := s.store.Personality(settings.Personality)
 		switch {
@@ -115,11 +146,25 @@ func (s *supervisor) startAgentTurn(taskID, chatID int64, cwd, base, text string
 		return agent.Started{}, err
 	}
 	prompt := text
+	given := false // the approved plan is given to this turn
 	switch plan.State {
 	case "planning":
 		opts.Plan = true
+		lead, err := s.leadPrompt(taskID)
+		if err != nil {
+			return agent.Started{}, err
+		}
+		opts.Brief = strings.TrimSpace(opts.Brief + "\n\n" + lead)
 	case "approved":
-		prompt = "The user approved this plan. Carry it out now.\n\n" + plan.Text + "\n\n---\n\n" + text
+		// A lead whose delegated tasks are still working is given the plan
+		// with their reports.
+		pending, err := s.delegationsPending(taskID, plan.ID)
+		if err != nil {
+			return agent.Started{}, err
+		}
+		if !pending {
+			prompt, given = "The user approved this plan. Carry it out now.\n\n"+plan.Text+"\n\n---\n\n"+text, true
+		}
 	}
 	if (opts.Plan || opts.Personality != "") && !agent.TakesTurnOptions(provider) {
 		return agent.Started{}, ipc.Errorf("conflict", "%s cannot run plan mode or personality profiles", provider.Name())
@@ -129,7 +174,7 @@ func (s *supervisor) startAgentTurn(taskID, chatID int64, cwd, base, text string
 	s.planMu.Lock()
 	defer s.planMu.Unlock()
 	started, err := s.agents.StartChatWith(taskID, chatID, cwd, prompt, opts)
-	if err == nil && plan.State == "approved" {
+	if err == nil && given {
 		s.planTurns[taskID] = started.TurnID
 	}
 	return started, err

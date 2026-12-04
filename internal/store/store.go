@@ -315,6 +315,26 @@ var migrations = []string{
 		at      INTEGER NOT NULL,
 		seen    INTEGER NOT NULL DEFAULT 0
 	);`,
+	`CREATE TABLE memories (
+		id         INTEGER PRIMARY KEY,
+		project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+		task_id    INTEGER REFERENCES tasks(id) ON DELETE SET NULL, -- the task whose agent wrote it; NULL if the user did
+		source     TEXT    NOT NULL, -- 'user', or the provider whose agent wrote it
+		text       TEXT    NOT NULL,
+		created_at INTEGER NOT NULL
+	);`,
+	`CREATE TABLE task_leads ( -- tasks whose approved plans may delegate work to child tasks
+		task_id INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE
+	);
+	CREATE TABLE delegations (
+		task_id  INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE, -- the child task
+		lead_id  INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+		plan_id  TEXT    NOT NULL,            -- the approved plan that delegated it
+		prompt   TEXT    NOT NULL,            -- its first message
+		state    TEXT    NOT NULL,            -- 'waiting', 'running', or how it ended: 'completed', 'failed', 'interrupted', 'lost', 'error'
+		result   TEXT    NOT NULL DEFAULT '', -- its agent's last message, or why it could not run
+		reported INTEGER NOT NULL DEFAULT 0   -- the result was given to the lead
+	);`,
 }
 
 type Store struct {

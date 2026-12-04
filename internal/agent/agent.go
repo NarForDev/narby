@@ -332,6 +332,9 @@ func (m *Manager) StartChatWith(taskID, chatID int64, cwd, prompt string, opts T
 		started["plan"] = true
 	}
 	seq := s.emitLocked(t, "turn.started", started)
+	if opts.Brief != "" {
+		s.emitLocked(t, "notice", map[string]string{"text": "The task brief (its goal, progress notes and repository memory) was added to the agent's instructions."})
+	}
 	var fork store.Fork
 	if s.threadID == "" && (s.fork.Native || s.fork.Replay != "") { // the chat's conversation starts as a copy
 		fork = s.fork

@@ -138,9 +138,37 @@ func (r *claudeRun) Begin(_ context.Context, thread, prompt string, settings Set
 	}
 	r.mu.Lock()
 	r.prompt, r.resume, r.settings = prompt, thread, settings
-	r.system = joinInstructions(repo, opts.Personality)
+	var memory string
+	if opts.Memory != nil {
+		memory = memoryPrompt
+	}
+	r.system = joinInstructions(memory, repo, opts.Brief, opts.Personality)
 	r.mu.Unlock()
 	return "", r.start()
+}
+
+// claudeTools are Suki's tools for this turn, served by Suki's MCP server.
+func (r *claudeRun) claudeTools() []claude.Tool {
+	if r.opts.Memory == nil {
+		return nil
+	}
+	tools := make([]claude.Tool, len(memoryTools))
+	for i, t := range memoryTools {
+		name := t.Function.Name
+		tools[i] = claude.Tool{Name: name, Description: t.Function.Description, InputSchema: t.Function.Parameters,
+			Call: func(_ context.Context, args json.RawMessage) string {
+				var in toolArgs
+				if len(args) > 0 && json.Unmarshal(args, &in) != nil {
+					return "error: the arguments of " + name + " are not valid"
+				}
+				arg := in.Text
+				if name == "recall" {
+					arg = in.Query
+				}
+				return callMemory(r.h, r.opts.Memory, name, arg)
+			}}
+	}
+	return tools
 }
 
 // BeginFork resumes the session from with --fork-session, which continues
@@ -167,7 +195,7 @@ func (r *claudeRun) start() error {
 	}
 	opts := claude.Options{Command: r.command, Cwd: r.cwd, Resume: r.resume, Fork: r.fork,
 		Model: r.settings.Model, Effort: r.settings.Effort, Message: r.onMessage, Approve: r.approve,
-		AppendSystemPrompt: r.system}
+		AppendSystemPrompt: r.system, Tools: r.claudeTools()}
 	if r.opts.readOnly() {
 		opts.PermissionMode = "plan" // Claude Code's read-only mode
 	}

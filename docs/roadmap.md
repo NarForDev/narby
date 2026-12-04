@@ -6,7 +6,7 @@ The machine-readable source is `internal/roadmap/features.json`; this table is g
 
 | ID | Feature | Delivery | Status | Implementation direction |
 | --- | --- | --- | --- | --- |
-| 1 | Parallel agents | Native | planned | Run concurrent sessions with separate workspaces, concurrency limits, and an attention queue. |
+| 1 | Parallel agents | Native | implemented | Run concurrent sessions in separate workspaces; a lead task's approved plan can delegate parts to agents of any provider and model, at most three running at once, with the TUI attention queue. |
 | 2 | Own Claude/Codex accounts | Conditional | planned | Supported provider sign-in flows; account eligibility and third-party permissions must be resolved. |
 | 3 | Local Ollama | Native | implemented | Detect the local server, discover models, and run Suki’s tool loop against it. |
 | 4 | Own API keys | Conditional | planned | Local credential profiles for supported provider paths; secure storage and explicit authentication selection. |
@@ -24,7 +24,7 @@ The machine-readable source is `internal/roadmap/features.json`; this table is g
 | 16 | Plan mode + approval | Native + conditional | implemented | Store a proposed plan and approval. Enforce read-oriented access using supported runtime controls. |
 | 17 | Fast/reasoning controls | Conditional | implemented | Expose only settings actually supported by the selected provider and model. |
 | 18 | Agent personalities | Conditional | implemented | Named instruction profiles; native personality controls where available. |
-| 19 | Persistent task goals | Native | planned | Store objective, constraints, acceptance criteria, progress, and next steps across sessions. |
+| 19 | Persistent task goals | Native | implemented | Store objective, acceptance criteria and progress notes across sessions, and give them, with repository memory, to every turn of every chat and provider. |
 | 20 | Repository instructions | Native + conditional | implemented | Discover applicable instructions and show what was loaded; preserve provider-specific precedence. |
 | 21 | Local skills/slash commands | Native + conditional | planned | Searchable local commands and reusable prompts; integrate native provider skills separately. |
 | 22 | Own MCP servers | Conditional | planned | Configure local or remote MCP connections, capabilities, authentication, and permissions. |

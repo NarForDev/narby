@@ -57,6 +57,9 @@ type Options struct {
 	Message func(Message)
 	// Approve answers a permission prompt; it may block until ctx ends.
 	Approve func(ctx context.Context, p Permission) Decision
+	// Tools are served beside approve, as mcp__suki__<name>, and allowed
+	// without a permission prompt.
+	Tools []Tool
 }
 
 // Process is a running `claude -p`. Closing it kills it and everything it
@@ -80,7 +83,7 @@ func Start(opts Options) (*Process, error) {
 	if len(command) == 0 {
 		command = DefaultCommand
 	}
-	srv, err := serveApprovals(opts.Approve)
+	srv, err := serveApprovals(opts.Approve, opts.Tools)
 	if err != nil {
 		return nil, err
 	}
@@ -108,6 +111,13 @@ func Start(opts Options) (*Process, error) {
 		// Plan mode alone still honours the user's permissions.allow rules,
 		// so a read-only run also removes the tools that can change things.
 		args = append(args, "--disallowedTools", "Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch")
+	}
+	if len(opts.Tools) > 0 {
+		names := make([]string, len(opts.Tools))
+		for i, t := range opts.Tools {
+			names[i] = "mcp__suki__" + t.Name
+		}
+		args = append(args, "--allowedTools", strings.Join(names, ","))
 	}
 	if opts.Resume != "" {
 		args = append(args, "--resume", opts.Resume)

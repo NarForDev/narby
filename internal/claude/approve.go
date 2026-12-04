@@ -25,19 +25,31 @@ type Decision struct {
 	Message string
 }
 
+// Tool is another tool Suki's MCP server offers Claude Code, which may call
+// it without a permission prompt.
+type Tool struct {
+	Name        string
+	Description string
+	InputSchema json.RawMessage
+	// Call runs the tool and returns what Claude gets back.
+	Call func(ctx context.Context, args json.RawMessage) string
+}
+
 // approvalServer is the MCP server (streamable HTTP, JSON responses only)
-// whose one tool, approve, is Claude Code's --permission-prompt-tool. It
-// listens on loopback and accepts only requests bearing its random token.
+// whose tool approve is Claude Code's --permission-prompt-tool; it also
+// serves the Tools Suki adds. It listens on loopback and accepts only
+// requests bearing its random token.
 type approvalServer struct {
 	ln      net.Listener
 	srv     *http.Server
 	token   string
 	approve func(context.Context, Permission) Decision
+	tools   []Tool
 	ctx     context.Context // cancelled by close: waiting prompts are denied
 	cancel  context.CancelFunc
 }
 
-func serveApprovals(approve func(context.Context, Permission) Decision) (*approvalServer, error) {
+func serveApprovals(approve func(context.Context, Permission) Decision, tools []Tool) (*approvalServer, error) {
 	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
 		return nil, err
@@ -46,7 +58,7 @@ func serveApprovals(approve func(context.Context, Permission) Decision) (*approv
 	if err != nil {
 		return nil, err
 	}
-	s := &approvalServer{ln: ln, token: hex.EncodeToString(key), approve: approve}
+	s := &approvalServer{ln: ln, token: hex.EncodeToString(key), approve: approve, tools: tools}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	s.srv = &http.Server{Handler: s, ReadHeaderTimeout: 10 * time.Second}
 	go s.srv.Serve(ln)
@@ -148,8 +160,22 @@ func (s *approvalServer) handle(ctx context.Context, req rpcRequest) (any, *rpcE
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
-		return map[string]any{"tools": []any{approveTool}}, nil
+		tools := []any{approveTool}
+		for _, t := range s.tools {
+			tools = append(tools, map[string]any{"name": t.Name, "description": t.Description, "inputSchema": t.InputSchema})
+		}
+		return map[string]any{"tools": tools}, nil
 	case "tools/call":
+		var named struct {
+			Name      string          `json:"name"`
+			Arguments json.RawMessage `json:"arguments"`
+		}
+		_ = json.Unmarshal(req.Params, &named)
+		for _, t := range s.tools {
+			if named.Name == t.Name {
+				return map[string]any{"content": []any{map[string]string{"type": "text", "text": t.Call(ctx, named.Arguments)}}}, nil
+			}
+		}
 		var p struct {
 			Name      string     `json:"name"`
 			Arguments Permission `json:"arguments"`

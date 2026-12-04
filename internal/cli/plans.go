@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/NarForDev/suki/internal/store"
+	"github.com/NarForDev/suki/internal/supervisor"
 	"github.com/NarForDev/suki/internal/transcript"
 )
 
@@ -42,13 +43,26 @@ func planCommand(version string) *cobra.Command {
 		}.build(version),
 		command{
 			use: "approve <task-id> <plan-id>", short: "Approve the plan `plan show` showed, by its id; the next turn carries it out",
-			args: cobra.ExactArgs(2), timeout: quickTimeout, method: "plan.approve", result: newPlan,
+			args: cobra.ExactArgs(2), timeout: quickTimeout, method: "plan.approve", result: func() any { return &supervisor.ApprovedPlan{} },
 			params: func(args []string) (any, error) {
 				id, err := parseID("task", args[0])
 				return map[string]any{"task": id, "id": args[1]}, err
 			},
-			print: printLine("Approved the plan for task %[1]d; plan mode is over. Your next message starts the work: `suki chat %[1]d \"go ahead\"`.",
-				func(r any) []any { return []any{r.(*store.Plan).TaskID} }),
+			print: func(w io.Writer, r any) error {
+				p := r.(*supervisor.ApprovedPlan)
+				if len(p.Delegated) == 0 {
+					_, err := fmt.Fprintf(w, "Approved the plan for task %[1]d; plan mode is over. Your next message starts the work: `suki chat %[1]d \"go ahead\"`.\n", p.TaskID)
+					return err
+				}
+				ids := make([]string, len(p.Delegated))
+				for i, id := range p.Delegated {
+					ids[i] = fmt.Sprint(id)
+				}
+				_, err := fmt.Fprintf(w, "Approved the plan for task %d and delegated tasks %s; at most %d run at once.\n"+
+					"Their reports come back to task %d when all have ended. Follow them with `suki delegate list %d`.\n",
+					p.TaskID, strings.Join(ids, ", "), supervisor.MaxRunningDelegations, p.TaskID, p.TaskID)
+				return err
+			},
 		}.build(version),
 		command{
 			use: "cancel <task-id>", short: "Leave plan mode without approving a plan", args: cobra.ExactArgs(1),

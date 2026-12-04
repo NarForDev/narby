@@ -187,13 +187,13 @@ func (r *codexRun) begin(ctx context.Context, thread, from, prompt string, setti
 }
 
 // developerInstructions are what Suki adds to Codex's instructions for the
-// turn: what plan mode is for, and the personality profile.
+// turn: what plan mode is for, the task brief and the personality profile.
 func (r *codexRun) developerInstructions() string {
 	var plan string
 	if r.opts.Plan {
 		plan = planInstructions
 	}
-	return joinInstructions(plan, r.opts.Personality)
+	return joinInstructions(plan, r.opts.Brief, r.opts.Personality)
 }
 
 // turnSettings is what the turn asks Codex for. Codex keeps a thread's

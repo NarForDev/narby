@@ -59,6 +59,8 @@ type toolArgs struct {
 	SHA256  string   `json:"sha256"`
 	Argv    []string `json:"argv"`
 	Reason  string   `json:"reason"`
+	Text    string   `json:"text"`
+	Query   string   `json:"query"`
 }
 
 // call runs one tool call with item id id and returns what the model gets
@@ -93,6 +95,15 @@ func (r *ollamaRun) call(id string, f ollama.FunctionCall) (result string, cance
 			return r.writeFile(id, in), false
 		}
 		return r.runCommand(id, in)
+	case "remember", "recall":
+		if r.opts.Memory == nil {
+			return fmt.Sprintf("error: %s is not available in this turn", f.Name), false
+		}
+		arg := in.Text
+		if f.Name == "recall" {
+			arg = in.Query
+		}
+		return callMemory(r.h, r.opts.Memory, f.Name, arg), false
 	}
 	return fmt.Sprintf("error: there is no tool %q; use read_file, list_dir, write_file or run_command", f.Name), false
 }

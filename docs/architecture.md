@@ -129,6 +129,15 @@ Unsupported settings are rejected or explained, never silently simulated.
 Plan mode and personality profiles reach a provider as `agent.TurnOptions`
 (`Manager.StartWith`); the supervisor resolves them from the task's plan and
 personality setting, and a provider that cannot take them fails the turn.
+The task brief (goal, progress notes and repository memory) and the memory
+behind the `remember`/`recall` tools (`agent.Memory`) travel the same way, in
+every turn's `startAgentTurn`. They only inform, so a provider without options
+runs without them. Delegation lives in the supervisor (`delegate.go`): parts
+come from the approved plan's text, not from a provider tool, so every
+provider can lead or be delegated to. Child tasks are ordinary stacked tasks
+started through the same `createTask`/`startTask`/`beginTurn` paths, and the
+`turnEnded` callback drives their commits, the running limit and the report
+to the lead.
 Providers report the repository instruction files they use
 (`agent.InstructionReporter`) by their own precedence rules.
 

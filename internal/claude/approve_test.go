@@ -28,7 +28,7 @@ func post(t *testing.T, s *approvalServer, auth, body string) (*http.Response, m
 
 func TestApprovalServerNeedsItsToken(t *testing.T) {
 	called := false
-	s, err := serveApprovals(func(context.Context, Permission) Decision { called = true; return Decision{Allow: true} })
+	s, err := serveApprovals(func(context.Context, Permission) Decision { called = true; return Decision{Allow: true} }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestClosingDeniesWaitingPrompts(t *testing.T) {
 		d := Decision{Message: "stopped"}
 		ended <- d
 		return d
-	})
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,5 +88,25 @@ func TestClosingDeniesWaitingPrompts(t *testing.T) {
 	case <-ended:
 	case <-time.After(5 * time.Second):
 		t.Fatal("a waiting prompt outlived the server")
+	}
+}
+
+func TestApprovalServerServesSukiTools(t *testing.T) {
+	var got string
+	tool := Tool{Name: "remember", Description: "Keep a note", InputSchema: json.RawMessage(`{"type":"object"}`),
+		Call: func(_ context.Context, args json.RawMessage) string { got = string(args); return "kept" }}
+	s, err := serveApprovals(func(context.Context, Permission) Decision { return Decision{} }, []Tool{tool})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	auth := "Bearer " + s.token
+	_, reply := post(t, s, auth, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+	if !strings.Contains(string(reply["result"]), `"name":"approve"`) || !strings.Contains(string(reply["result"]), `"name":"remember"`) {
+		t.Fatalf("tools/list: %s", reply["result"])
+	}
+	_, reply = post(t, s, auth, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"remember","arguments":{"text":"use decimal"}}}`)
+	if got != `{"text":"use decimal"}` || !strings.Contains(string(reply["result"]), `"text":"kept"`) {
+		t.Fatalf("call: args %s, reply %s", got, reply["result"])
 	}
 }

@@ -169,6 +169,9 @@ type supervisor struct {
 	// (task id → turn id), until it ends.
 	planMu    sync.Mutex
 	planTurns map[int64]int64
+
+	// delegateMu orders starting delegated tasks, so no more than MaxRunningDelegations run.
+	delegateMu sync.Mutex
 }
 
 // Run serves until ctx is cancelled, a client requests shutdown, or no client
@@ -223,6 +226,8 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	maps.Copy(s.handlers, s.checkHandlers())
 	maps.Copy(s.handlers, s.sessionHandlers())
 	maps.Copy(s.handlers, s.snippetHandlers())
+	maps.Copy(s.handlers, s.memoryHandlers())
+	maps.Copy(s.handlers, s.delegateHandlers())
 	maps.Copy(s.handlers, s.configHandlers())
 	maps.Copy(s.handlers, s.copyHandlers())
 	maps.Copy(s.handlers, s.attachmentHandlers())
@@ -282,6 +287,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		if err := s.ws.Reconcile(ops); err != nil {
 			log.Printf("reconcile workspaces: %v", err) // left pending; retried next start
 		}
+		s.recoverDelegations() // after reconciling: it may start worktrees
 	}()
 	log.Printf("supervisor %s (pid %d) serving %s", cfg.Version, os.Getpid(), socketPath(cfg.Dir))
 	s.startWatches()

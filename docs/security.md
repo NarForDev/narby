@@ -148,6 +148,32 @@ recognise every secret. Do not treat an installed executable as trusted or
 authenticated. The TUI is a client like the CLI: it shows supervisor state,
 sends the same supervisor requests, and runs `/` commands through the CLI's
 own command tree.
+Every turn's instructions carry the task brief: the user's objective,
+criteria and progress notes, and the repository's newest memory notes,
+labelled as unable to grant permissions. Memory notes come from the user or
+from Ollama and Claude Code agents' `remember` tool, which writes only to
+Suki's database (Claude Code may call `remember` and `recall` without a
+permission prompt for that reason; they are served by the same token-protected
+loopback MCP server as `approve`). An agent that read hostile content could
+keep a misleading note that later turns of other tasks are given, so notes from
+agents are marked as possibly wrong, each shows which provider and task wrote
+it, every `remember` call is shown in its turn, and `suki memory list` and
+`forget` let the user review and delete them. Notes are cleaned of terminal
+control characters, limited to 2000 bytes and should never hold secrets;
+`suki export` does not include them. Review turns get no brief and no memory.
+Delegation needs the user twice: `suki delegate on` makes a task a lead, and
+only a plan the user approves by its id can delegate. The parts are read from
+that plan's text, checked (provider codex, claude or ollama, valid model names,
+at most 6 parts with bounded text, no unknown fields), and a plan with an
+invalid block is refused, not partly approved. Delegated tasks are ordinary
+tasks in the same repository: each runs with its provider's own sandbox and
+approval rules, its approvals reach the user like any other, and delegated
+tasks cannot delegate further. At most three run at once. Suki commits a
+completed delegated task's worktree to its branch through `suki commit`'s
+checks (changed hooks refused); it never merges or pushes them. The lead's agent
+merges them in its own worktree with the commands its provider lets it run.
+The lead receives the delegated agents' reports as agent-written text, cut to
+4 KiB each.
 
 ## Required boundaries for later milestones
 

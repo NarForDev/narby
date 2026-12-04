@@ -428,6 +428,15 @@ func (f *fake) runTurn(turn, prompt, cwd string, interrupt <-chan struct{}) {
 	f.notify("turn/started", map[string]any{"threadId": f.thread, "turn": map[string]any{"id": turn, "status": "inProgress", "items": []any{}}})
 	f.item("item/completed", map[string]any{"type": "reasoning", "id": "r-1", "summary": []string{"Planning the change"}})
 	switch {
+	case strings.HasPrefix(prompt, "echo:"): // replies with the rest of the prompt
+		f.message(strings.TrimPrefix(prompt, "echo:"))
+	case strings.Contains(prompt, "touch:"): // writes the file named after it into the worktree
+		name := strings.Fields(prompt[strings.Index(prompt, "touch:")+len("touch:"):])[0]
+		if err := os.WriteFile(filepath.Join(cwd, name), []byte("written by fake codex\n"), 0o644); err != nil {
+			f.message("could not write " + name)
+		} else {
+			f.message("Wrote " + name + ".")
+		}
 	case strings.Contains(prompt, "narrate"):
 		// Reasoning and command output stream before their items complete.
 		f.notify("item/reasoning/summaryTextDelta", map[string]any{"threadId": f.thread, "turnId": turn, "itemId": "r-2", "delta": "Look", "summaryIndex": 0})

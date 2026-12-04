@@ -31,8 +31,8 @@ var slashGroups = []struct {
 	name     string
 	commands []string
 }{
-	{"Chat", []string{"new", "model", "effort", "switch", "plan", "fork", "chat", "sessions", "home", "attention",
-		"steer", "stop", "queue", "approvals", "approve", "deny", "snippet", "search", "export", "help", "quit"}},
+	{"Chat", []string{"new", "model", "effort", "switch", "plan", "delegate", "fork", "chat", "sessions", "home", "attention",
+		"steer", "stop", "queue", "approvals", "approve", "deny", "snippet", "memory", "search", "export", "help", "quit"}},
 	{"Review & ship", []string{"diff", "review", "comment", "check", "run", "commit", "push", "update",
 		"pr", "ci", "todo", "stack"}},
 	{"Setup", []string{"repo", "task", "preset", "personality", "models", "config", "scripts", "copy", "workspace",

@@ -11,8 +11,9 @@ today: the local supervisor with its SQLite state, repositories, tasks and
 their worktrees and branches, and agent turns in task worktrees with
 streaming output, approvals, stopping, steering and queuing, with three
 providers: Codex, Claude Code (your own `claude` sign-in) and local Ollama
-models. Model and effort choice, presets, plan mode, diffs, checks, file and
-agent reviews, pull requests and GitHub polling through your own `gh` sign-in,
+models. Model and effort choice, presets, plan mode, task briefs and
+repository memory given to every turn, delegation from a lead task to other
+agents, diffs, checks, file and agent reviews, pull requests and GitHub polling through your own `gh` sign-in,
 and a tabbed interactive TUI work too. The [Phase 1](docs/phase-1-design.md)
 (core runtime), [Phase 2](docs/phase-2-design.md) (repositories and tasks)
 and [Phase 3](docs/phase-3-design.md) (Codex end to end) designs cover the
@@ -208,6 +209,50 @@ plan is the latest completed plan-mode turn's plan, or else its last message.
 `plan show` prints the plan's id; `plan approve` needs it and refuses if a newer
 plan was proposed since. Approving ends plan mode, and the next message starts
 with the plan.
+
+Every turn is given the task brief in its instructions: the task's objective,
+acceptance criteria and progress notes (`task goal`, `task note`), and the
+repository's newest memory notes. So a new chat, a fork to another provider or a
+supervisor restart does not lose them. The brief is at most 8 KiB of goal and
+notes (the oldest progress notes are left out first) plus 4 KiB of memory.
+
+```sh
+suki memory add 1 "Reports use decimal, never float"   # a note for every agent in repository 1
+suki memory list 1 [query]            # newest first, or those containing query
+suki memory forget 1 4                # delete note 4
+```
+
+Ollama and Claude Code agents also keep and search notes themselves, with
+`remember` and `recall` tools (Claude Code's through Suki's own MCP server,
+allowed without a prompt); each call is shown in the turn. Codex agents read the
+notes in their brief but have no tool to add them.
+
+```sh
+suki delegate on 7                    # task 7 is a lead: its plans may delegate
+suki plan start 7
+suki chat 7 "add CSV export with tests and docs; split the work"
+suki plan show 7                      # the plan ends with a suki-delegate block
+suki plan approve 7 p…                # creates and starts the delegated tasks
+suki delegate list 7                  # their states and reports
+```
+
+A lead's plan-mode turns are told how to delegate: the plan ends with a
+`suki-delegate` block, a JSON list of parts, each with a title, a provider
+(codex, claude or ollama), an optional model and instructions. Approving the
+plan checks the block (at most 6 parts) and creates a task for each part,
+stacked on the lead so its branch starts from the lead's branch. Its first
+message holds its part and the other parts' names. At most three delegated
+tasks run at once, across leads; the rest wait. Each runs with its own
+provider's sandbox and asks you for approvals as usual. When one's turn
+completes, Suki commits everything in its worktree to its branch, through the
+same checks as `suki commit`. When all of a plan's tasks have ended, Suki sends
+the lead their reports (each agent's last message, cut to 4 KiB) as its next
+message, queued if a turn is running, together with the approved plan. The
+lead's agent then merges their branches and finishes the work. Until then, the
+lead's turns are not given the plan. Delegated tasks cannot delegate further.
+If the supervisor stops while they run, they are marked lost at its next start
+and reported. A lead whose report turn cannot start (for example, it was
+archived) is not retried; `delegate list` keeps the reports.
 
 ```sh
 suki personality add terse "Answer in one or two sentences."   # or - to read standard input

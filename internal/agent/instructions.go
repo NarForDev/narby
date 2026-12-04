@@ -22,6 +22,14 @@ type TurnOptions struct {
 	// Personality is the text of the personality profile the settings
 	// name, delivered through the provider's supported instruction channel.
 	Personality string
+	// Brief is the task's goal and progress notes, added to the agent's
+	// instructions on every turn; "" adds none. It only informs, so a
+	// provider that cannot take options runs the turn without it.
+	Brief string
+	// Memory, if set, is offered to the agent as remember and recall tools
+	// where Suki controls its tools; the brief carries the newest notes to
+	// every provider.
+	Memory Memory
 	// Base is the commit the task's worktree started from, so instruction
 	// files changed in the task can be marked; "" marks none.
 	Base string

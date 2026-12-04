@@ -3,8 +3,8 @@
     "id": 1,
     "name": "Parallel agents",
     "delivery": "Native",
-    "description": "Run concurrent sessions with separate workspaces, concurrency limits, and an attention queue.",
-    "status": "planned"
+    "description": "Run concurrent sessions in separate workspaces; a lead task's approved plan can delegate parts to agents of any provider and model, at most three running at once, with the TUI attention queue.",
+    "status": "implemented"
   },
   {
     "id": 2,
@@ -129,8 +129,8 @@
     "id": 19,
     "name": "Persistent task goals",
     "delivery": "Native",
-    "description": "Store objective, constraints, acceptance criteria, progress, and next steps across sessions.",
-    "status": "planned"
+    "description": "Store objective, acceptance criteria and progress notes across sessions, and give them, with repository memory, to every turn of every chat and provider.",
+    "status": "implemented"
   },
   {
     "id": 20,

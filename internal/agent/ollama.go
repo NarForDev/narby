@@ -151,7 +151,7 @@ func (ollamaProvider) Instructions(cwd, base string) (Instructions, error) {
 }
 
 // systemPrompt is the turn's system prompt: the tools it may use, the
-// repository's instructions and the personality profile.
+// repository's instructions, the task brief and the personality profile.
 func (r *ollamaRun) systemPrompt(repo string) string {
 	base := ollamaSystemPrompt
 	switch {
@@ -160,7 +160,11 @@ func (r *ollamaRun) systemPrompt(repo string) string {
 	case r.opts.Plan:
 		base = ollamaPlanPrompt
 	}
-	return joinInstructions(base, repo, r.opts.Personality)
+	var memory string
+	if r.opts.Memory != nil {
+		memory = memoryPrompt
+	}
+	return joinInstructions(base, memory, repo, r.opts.Brief, r.opts.Personality)
 }
 
 const ollamaPlanPrompt = `You are a coding agent working in a git worktree through tools.
@@ -349,6 +353,9 @@ func (r *ollamaRun) converse(thread, model, system string, msgs []ollama.Message
 	tools := ollamaTools
 	if r.opts.readOnly() {
 		tools = ollamaReadTools
+	}
+	if r.opts.Memory != nil {
+		tools = append(tools[:len(tools):len(tools)], memoryTools...)
 	}
 	for round := 0; round < ollamaMaxRounds; round++ {
 		id := fmt.Sprintf("ollama-%s-%d", tag, round)
